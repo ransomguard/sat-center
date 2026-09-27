@@ -1,0 +1,26 @@
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from typing import Optional, List
+from datetime import datetime
+from app.schemas.device import DeviceResponse
+
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    name: str
+    position: Optional[str] = None
+    department_name: Optional[str] = None
+
+
+class UserResponse(BaseModel):
+    id: int
+    email: str
+    name: str
+    position: Optional[str]
+    department_id: Optional[int]
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserDetailResponse(UserResponse):
+    devices: List[DeviceResponse] = []

@@ -1,0 +1,580 @@
+/* RansomGuard SAT Center Dashboard JS */
+const API_BASE = '/api/v1';
+let threatChart = null;
+let currentTargetUserIdForDevice = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  initNavigation();
+  loadOverviewStats();
+  loadRecentEvents(false);
+  loadRecentEvents(true);
+
+  // 최초 로드 시 URL Hash 검사하여 탭 전환
+  handleInitialHash();
+
+  // 자동 새로고침 (5초마다 대시보드 통계 및 이벤트 피드 동기화)
+  setInterval(() => {
+    loadOverviewStats();
+    loadRecentEvents(false);
+    loadRecentEvents(true);
+  }, 5000);
+});
+
+/* Navigation Tab Switcher with URL Hash Support */
+function initNavigation() {
+  const navItems = document.querySelectorAll('.nav-item');
+  navItems.forEach(item => {
+    item.addEventListener('click', () => {
+      const targetTab = item.getAttribute('data-tab');
+      const hashName = targetTab.replace('-tab', '');
+      window.location.hash = hashName; // URL 주소창 Hash 변경 (예: #users)
+    });
+  });
+
+  // URL Hash 변경 수신기 (새로고침, 뒤로가기, 해시 변경 감지)
+  window.addEventListener('hashchange', () => {
+    switchTabFromHash();
+  });
+}
+
+function handleInitialHash() {
+  if (window.location.hash) {
+    switchTabFromHash();
+  } else {
+    // 디폴트 overview
+    switchTab('overview-tab');
+  }
+}
+
+function switchTabFromHash() {
+  const hash = window.location.hash.replace('#', '');
+  if (!hash) return;
+  const targetTabId = `${hash}-tab`;
+  if (document.getElementById(targetTabId)) {
+    switchTab(targetTabId);
+  }
+}
+
+function switchTab(targetTabId) {
+  const navItems = document.querySelectorAll('.nav-item');
+  navItems.forEach(i => {
+    if (i.getAttribute('data-tab') === targetTabId) {
+      i.classList.add('active');
+    } else {
+      i.classList.remove('active');
+    }
+  });
+
+  document.querySelectorAll('.tab-content').forEach(tab => {
+    tab.classList.remove('active');
+  });
+
+  const activeTabEl = document.getElementById(targetTabId);
+  if (activeTabEl) {
+    activeTabEl.classList.add('active');
+  }
+
+  // 탭별 데이터 로드
+  if (targetTabId === 'users-tab') {
+    loadUsersAndDevices();
+  } else if (targetTabId === 'equipments-tab') {
+    loadTrainingEquipments();
+  } else if (targetTabId === 'overview-tab') {
+    loadOverviewStats();
+    loadRecentEvents(false);
+  } else if (targetTabId === 'simulator-tab') {
+    loadRecentEvents(true);
+  }
+}
+
+/* 1. Overview KPI Stats & Chart */
+async function loadOverviewStats() {
+  try {
+    const res = await fetch(`${API_BASE}/stats/overview?is_simulation=false`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    document.getElementById('kpi-total-users').innerText = data.total_users;
+    document.getElementById('kpi-total-devices').innerText = data.total_devices || 0;
+    document.getElementById('kpi-total-equipments').innerText = data.total_equipments || 0;
+    document.getElementById('kpi-total-events').innerText = data.total_events;
+
+    // 통합 위험 행위 유형별 수치 & 비율(%) 렌더링
+    renderDynamicThreatTypes(data.event_type_counts || {}, data.total_events || 0);
+    renderThreatChart(data);
+  } catch (err) {
+    console.error('Failed to fetch overview stats:', err);
+  }
+}
+
+function renderDynamicThreatTypes(countsMap, totalEvents) {
+  const container = document.getElementById('dynamicThreatTypeList');
+  if (!container) return;
+
+  const typeConfig = {
+    'email_open': { name: '피싱 이메일 개봉', icon: 'fa-envelope-open-text', badgeClass: 'badge-email_open', color: '#22d3ee' },
+    'link_click': { name: '피싱 링크 클릭', icon: 'fa-arrow-pointer', badgeClass: 'badge-link_click', color: '#fbbf24' },
+    'form_submit': { name: '비밀번호 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
+    'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' }
+  };
+
+  const allTypes = Array.from(new Set([...Object.keys(typeConfig), ...Object.keys(countsMap)]));
+
+  if (allTypes.length === 0) {
+    container.innerHTML = '<div style="color: var(--text-sub); font-size: 0.88rem;">수집된 위협 정보가 없습니다.</div>';
+    return;
+  }
+
+  container.innerHTML = allTypes.map(typeKey => {
+    const config = typeConfig[typeKey] || {
+      name: typeKey.toUpperCase().replace('_', ' '),
+      icon: 'fa-shield-cat',
+      badgeClass: 'badge-email_open',
+      color: '#22d3ee'
+    };
+    const count = countsMap[typeKey] || 0;
+    const percent = totalEvents > 0 ? ((count / totalEvents) * 100).toFixed(1) : 0;
+
+    return `
+      <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-left: 4px solid ${config.color}; border-radius: 8px; padding: 0.75rem 0.9rem; display: flex; align-items: center; justify-content: space-between;">
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <i class="fa-solid ${config.icon}" style="color: ${config.color}; font-size: 1rem;"></i>
+          <div>
+            <div style="font-weight: 600; font-size: 0.88rem; color: #fff;">${config.name}</div>
+            <div style="font-size: 0.75rem; color: var(--text-sub);">유형: ${typeKey}</div>
+          </div>
+        </div>
+        <div style="text-align: right;">
+          <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.15rem; font-weight: 800; color: #fff;">${count}</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 4px;">건 (${percent}%)</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderThreatChart(stats) {
+  const ctx = document.getElementById('threatDistributionChart');
+  if (!ctx) return;
+
+  const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count];
+
+  if (threatChart) {
+    // 수치 변동 여부 확인
+    const currentData = threatChart.data.datasets[0].data;
+    const isChanged = newData.some((val, idx) => val !== currentData[idx]);
+
+    if (isChanged) {
+      threatChart.data.datasets[0].data = newData;
+      threatChart.update('none'); // 애니메이션 재시작 없이 수치만 부드럽게 갱신
+    }
+  } else {
+    threatChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)'],
+        datasets: [{
+          data: newData,
+          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc'],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+          duration: 750 // 최초 생성 시만 애니메이션 적용
+        },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#94a3b8', font: { family: 'Inter', size: 12 } }
+          }
+        },
+        cutout: '70%'
+      }
+    });
+  }
+}
+
+/* 2. Recent Events Timeline (Separated for Simulation) */
+async function loadRecentEvents(isSim = false) {
+  try {
+    const res = await fetch(`${API_BASE}/stats/events?limit=20&is_simulation=${isSim}`);
+    if (!res.ok) return;
+    const events = await res.json();
+
+    const targetFeedId = isSim ? 'simEventFeedList' : 'eventFeedList';
+    const feedEl = document.getElementById(targetFeedId);
+    if (!feedEl) return;
+
+    if (events.length === 0) {
+      feedEl.innerHTML = `<div style="color: var(--text-sub); text-align: center; padding: 2rem;">수집된 ${isSim ? '시뮬레이션 모의' : '실제 훈련'} 위협 이벤트가 없습니다.</div>`;
+      return;
+    }
+
+    feedEl.innerHTML = events.map(evt => {
+      const timeStr = new Date(evt.timestamp).toLocaleTimeString();
+      let payloadStr = '';
+      if (evt.payload_details) {
+        if (evt.payload_details.hostname) payloadStr = `[Host: ${evt.payload_details.hostname}]`;
+        else if (evt.payload_details.masked_password) payloadStr = `[User: ${evt.payload_details.username_or_email}]`;
+      }
+
+      const simTag = evt.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
+
+      return `
+        <div class="event-item">
+          <div>
+            ${simTag}
+            <span class="badge badge-${evt.event_type}">${evt.event_type}</span>
+            <span style="margin-left: 0.5rem; color: var(--text-main);">${evt.ip_address}</span>
+            <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${payloadStr}</span>
+          </div>
+          <div style="color: var(--text-sub); font-size: 0.78rem;">${timeStr}</div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('Failed to load events:', err);
+  }
+}
+
+/* 3. Users & Personal Devices */
+async function loadUsersAndDevices() {
+  try {
+    const res = await fetch(`${API_BASE}/users/`);
+    if (!res.ok) return;
+    const users = await res.json();
+
+    const container = document.getElementById('usersGridContainer');
+    if (!container) return;
+
+    if (users.length === 0) {
+      container.innerHTML = '<div style="color: var(--text-sub); text-align: center; grid-column: 1/-1; padding: 3rem;">등록된 사용자가 없습니다. "신규 사용자 추가" 버튼을 눌러 등록해 주세요.</div>';
+      return;
+    }
+
+    // Populate Creator Select in Equipment Modal
+    const creatorSelect = document.getElementById('eqCreatorSelect');
+    if (creatorSelect) {
+      creatorSelect.innerHTML = '<option value="">-- 선택 안함 (시스템 기본) --</option>' + 
+        users.map(u => `<option value="${u.id}">${u.name} (${u.email})</option>`).join('');
+    }
+
+    // Fetch details with devices for each user
+    const userCards = await Promise.all(users.map(async (u) => {
+      const detailRes = await fetch(`${API_BASE}/users/${u.id}`);
+      const detail = detailRes.ok ? await detailRes.json() : { devices: [] };
+      return renderUserCard(u, detail.devices || []);
+    }));
+
+    container.innerHTML = userCards.join('');
+  } catch (err) {
+    console.error('Failed to load users:', err);
+  }
+}
+
+function renderUserCard(user, devices) {
+  const deviceChips = devices.map(d => {
+    let icon = 'fa-desktop';
+    if (d.device_type === 'mobile') icon = 'fa-mobile-screen-button';
+    if (d.device_type === 'laptop') icon = 'fa-laptop';
+    if (d.device_type === 'tablet') icon = 'fa-tablet-screen-button';
+
+    return `
+      <div class="device-chip">
+        <i class="fa-solid ${icon}"></i> ${d.device_name}
+        <i class="fa-solid fa-xmark" style="cursor:pointer; margin-left:4px; color: var(--danger);" onclick="deleteDevice(${d.id})"></i>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="user-card">
+      <div class="user-header">
+        <div class="user-avatar">${user.name.charAt(0)}</div>
+        <div style="flex:1;">
+          <div style="font-weight:700; color:#fff;">${user.name} <span style="font-size:0.78rem; color:var(--text-sub); font-weight:normal;">(${user.position || '직원'})</span></div>
+          <div style="font-size:0.8rem; color:var(--text-muted);">${user.email}</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="deleteUser(${user.id})" title="사용자 삭제">
+          <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
+        </button>
+      </div>
+
+      <div style="font-size:0.8rem; color:var(--text-sub); margin-bottom:0.5rem; display:flex; justify-content:space-between; align-items:center;">
+        <span>개인/업무용 기기 (${devices.length}개)</span>
+        <button class="btn btn-secondary btn-sm" onclick="openAddDeviceModal(${user.id}, '${user.name}')">
+          <i class="fa-solid fa-plus"></i> 기기 연결
+        </button>
+      </div>
+
+      <div class="device-chip-list">
+        ${deviceChips || '<span style="font-size:0.75rem; color:var(--text-sub);">등록된 기기 없음</span>'}
+      </div>
+    </div>
+  `;
+}
+
+/* 4. Training Equipments (Top-Level Shared) */
+async function loadTrainingEquipments() {
+  try {
+    const res = await fetch(`${API_BASE}/equipments/`);
+    if (!res.ok) return;
+    const equipments = await res.json();
+
+    const container = document.getElementById('equipmentsGridContainer');
+    if (!container) return;
+
+    if (equipments.length === 0) {
+      container.innerHTML = '<div style="color: var(--text-sub); text-align: center; grid-column: 1/-1; padding: 3rem;">등록된 훈련용 전용 장비가 없습니다. "훈련 장비 등록" 버튼을 눌러 추가해 주세요.</div>';
+      return;
+    }
+
+    container.innerHTML = equipments.map(eq => {
+      let icon = 'fa-usb';
+      if (eq.equipment_type === 'wifi_pineapple') icon = 'fa-wifi';
+      else if (eq.equipment_type === 'usb_drop') icon = 'fa-hard-drive';
+
+      const creatorText = eq.created_by_user_id ? `등록자 User ID: ${eq.created_by_user_id}` : '시스템 등록';
+
+      return `
+        <div class="user-card" style="border-top: 4px solid var(--primary);">
+          <div class="user-header">
+            <div class="user-avatar" style="background: linear-gradient(135deg, var(--secondary), var(--primary));">
+              <i class="fa-solid ${icon}"></i>
+            </div>
+            <div style="flex:1;">
+              <div style="font-weight:700; color:#fff;">${eq.equipment_name}</div>
+              <div style="font-size:0.8rem; color:var(--text-muted);">${eq.equipment_type} | Serial: ${eq.serial_number || 'N/A'}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="deleteEquipment(${eq.id})" title="장비 삭제">
+              <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
+            </button>
+          </div>
+
+          <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.4rem;">
+            ${eq.description || '설명 없음'}
+          </div>
+
+          <div style="font-size:0.75rem; color:var(--text-sub); border-top:1px solid var(--border-color); padding-top:0.5rem; display:flex; justify-content:space-between;">
+            <span><i class="fa-solid fa-user-pen"></i> ${creatorText}</span>
+            <span>Token: ${eq.device_token.substring(0, 10)}...</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('Failed to load equipments:', err);
+  }
+}
+
+/* Modals & Forms */
+function openAddUserModal() {
+  document.getElementById('addUserModal').classList.add('open');
+}
+
+function closeAddUserModal() {
+  document.getElementById('addUserModal').classList.remove('open');
+}
+
+async function handleAddUserSubmit(e) {
+  e.preventDefault();
+  const name = document.getElementById('userNameInput').value;
+  const email = document.getElementById('userEmailInput').value;
+  const position = document.getElementById('userPositionInput').value;
+  const department_name = document.getElementById('userDeptInput').value;
+
+  try {
+    const res = await fetch(`${API_BASE}/users/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, position, department_name })
+    });
+
+    if (res.ok) {
+      closeAddUserModal();
+      document.getElementById('addUserForm').reset();
+      loadUsersAndDevices();
+      loadOverviewStats();
+    } else {
+      alert('사용자 등록에 실패하였습니다.');
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function openAddDeviceModal(userId, userName) {
+  currentTargetUserIdForDevice = userId;
+  document.getElementById('targetUserNameSpan').innerText = userName;
+  document.getElementById('addDeviceModal').classList.add('open');
+}
+
+function closeAddDeviceModal() {
+  document.getElementById('addDeviceModal').classList.remove('open');
+}
+
+async function handleAddDeviceSubmit(e) {
+  e.preventDefault();
+  if (!currentTargetUserIdForDevice) return;
+
+  const device_name = document.getElementById('deviceNameInput').value;
+  const device_type = document.getElementById('deviceTypeSelect').value;
+  const os_info = document.getElementById('deviceOsInput').value;
+
+  try {
+    const res = await fetch(`${API_BASE}/users/${currentTargetUserIdForDevice}/devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_name, device_type, os_info })
+    });
+
+    if (res.ok) {
+      closeAddDeviceModal();
+      document.getElementById('addDeviceForm').reset();
+      loadUsersAndDevices();
+    } else {
+      alert('기기 등록에 실패하였습니다.');
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function openAddEquipmentModal() {
+  document.getElementById('addEquipmentModal').classList.add('open');
+}
+
+function closeAddEquipmentModal() {
+  document.getElementById('addEquipmentModal').classList.remove('open');
+}
+
+async function handleAddEquipmentSubmit(e) {
+  e.preventDefault();
+  const equipment_name = document.getElementById('eqNameInput').value;
+  const equipment_type = document.getElementById('eqTypeSelect').value;
+  const serial_number = document.getElementById('eqSerialInput').value;
+  const description = document.getElementById('eqDescInput').value;
+  const creatorVal = document.getElementById('eqCreatorSelect').value;
+  const created_by_user_id = creatorVal ? parseInt(creatorVal) : null;
+
+  try {
+    const res = await fetch(`${API_BASE}/equipments/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ equipment_name, equipment_type, serial_number, description, created_by_user_id })
+    });
+
+    if (res.ok) {
+      closeAddEquipmentModal();
+      document.getElementById('addEquipmentForm').reset();
+      loadTrainingEquipments();
+    } else {
+      alert('훈련 장비 등록에 실패하였습니다.');
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function deleteDevice(deviceId) {
+  if (!confirm('이 개인 기기를 삭제하시겠습니까?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/devices/${deviceId}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadUsersAndDevices();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function deleteEquipment(equipmentId) {
+  if (!confirm('이 훈련 전용 장비를 삭제하시겠습니까?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/equipments/${equipmentId}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadTrainingEquipments();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function deleteUser(userId) {
+  if (!confirm('이 사용자 및 연결된 기기를 모두 삭제하시겠습니까?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/users/${userId}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadUsersAndDevices();
+      loadOverviewStats();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+/* 5. Beacon Simulator Playground (is_simulation = true) */
+async function simulatePixel() {
+  const token = 'TE-SIM-PIXEL-001';
+  await fetch(`${API_BASE}/track/pixel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: token, user_email: 'user1@ransomguard.com', is_simulation: true })
+  });
+  alert(`[시뮬레이터] 피싱 이메일 개봉 픽셀 모의 POST 요청이 전송되었습니다. (Equipment Token: ${token})`);
+  loadRecentEvents(true);
+}
+
+async function simulateClick() {
+  const token = 'TE-SIM-CLICK-001';
+  await fetch(`${API_BASE}/track/click`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: token, user_email: 'user2@ransomguard.com', target_url: 'https://phish.ransomguard.com/login', is_simulation: true })
+  });
+  alert(`[시뮬레이터] 피싱 링크 클릭 모의 POST 요청이 전송되었습니다. (Equipment Token: ${token})`);
+  loadRecentEvents(true);
+}
+
+async function simulateFormSubmit() {
+  const token = 'TE-SIM-FORM-001';
+  const res = await fetch(`${API_BASE}/track/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: token,
+      user_email: 'user3@ransomguard.com',
+      submitted_email_or_id: 'user3@ransomguard.com',
+      password: 'SuperSecretPassword123!',
+      is_simulation: true
+    })
+  });
+  const data = await res.json();
+  alert(`[시뮬레이터] 피싱 폼 비밀번호 입력 시도가 로깅되었습니다.\n결과: ${data.message}`);
+  loadRecentEvents(true);
+}
+
+async function simulateDuckyBeacon() {
+  const token = 'TE-RUBBERDUCKY-001';
+  const res = await fetch(`${API_BASE}/track/beacon`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: token,
+      user_email: 'user4@ransomguard.com',
+      secret_token: 'rg_ducky_secret_beacon_2026',
+      hostname: 'VICTIM-PC-SIMULATOR',
+      is_simulation: true
+    })
+  });
+  if (res.ok) {
+    alert('[시뮬레이터] USB 러버더키 비콘 신호가 수신되어 시뮬레이션 전용 피드에 기록되었습니다!');
+    loadRecentEvents(true);
+  } else {
+    alert('비콘 시크릿 토큰 인증 실패');
+  }
+}
+

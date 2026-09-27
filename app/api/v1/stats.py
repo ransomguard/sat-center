@@ -1,0 +1,77 @@
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
+from typing import List, Dict, Optional
+
+from app.core.database import get_db
+from app.models.campaign import Campaign
+from app.models.user import User
+from app.models.device import Device
+from app.models.equipment import TrainingEquipment
+from app.models.event_log import EventLog, EventType
+from app.schemas.campaign import StatsOverview
+from app.schemas.tracking import EventLogResponse
+
+router = APIRouter(prefix="/stats", tags=["API Statistics & Dashboard"])
+
+
+@router.get("/overview", response_model=StatsOverview)
+async def get_stats_overview(
+    is_simulation: Optional[bool] = Query(False, description="시뮬레이션 핑 포함 여부 (기본값: False - 실제 훈련 수집만 집계)"),
+    db: AsyncSession = Depends(get_db)
+):
+    """센터 전체 훈련, 사용자, 기기, 최상위 장비 및 동적 위험 행위 수치 집계"""
+    total_campaigns = (await db.execute(select(func.count(Campaign.id)))).scalar() or 0
+    total_users = (await db.execute(select(func.count(User.id)))).scalar() or 0
+    total_devices = (await db.execute(select(func.count(Device.id)))).scalar() or 0
+    total_equipments = (await db.execute(select(func.count(TrainingEquipment.id)))).scalar() or 0
+
+    # EventLog 필터링 (is_simulation 조건 적용)
+    event_query = select(EventLog)
+    if is_simulation is not None:
+        event_query = event_query.where(EventLog.is_simulation == is_simulation)
+
+    total_events = (await db.execute(select(func.count()).select_from(event_query.subquery()))).scalar() or 0
+
+    # 유형별 동적 집계 (group by event_type)
+    type_stmt = select(EventLog.event_type, func.count(EventLog.id))
+    if is_simulation is not None:
+        type_stmt = type_stmt.where(EventLog.is_simulation == is_simulation)
+    type_stmt = type_stmt.group_by(EventLog.event_type)
+
+    type_res = await db.execute(type_stmt)
+    event_type_counts: Dict[str, int] = {str(evt_type.value if hasattr(evt_type, 'value') else evt_type): count for evt_type, count in type_res.all()}
+
+    open_count = event_type_counts.get("email_open", 0)
+    click_count = event_type_counts.get("link_click", 0)
+    submit_count = event_type_counts.get("form_submit", 0)
+    ducky_count = event_type_counts.get("ducky_beacon", 0)
+
+    return StatsOverview(
+        total_campaigns=total_campaigns,
+        total_users=total_users,
+        total_devices=total_devices,
+        total_equipments=total_equipments,
+        total_events=total_events,
+        email_open_count=open_count,
+        link_click_count=click_count,
+        form_submit_count=submit_count,
+        ducky_beacon_count=ducky_count,
+        event_type_counts=event_type_counts
+    )
+
+
+@router.get("/events", response_model=List[EventLogResponse])
+async def list_recent_events(
+    limit: int = 50,
+    is_simulation: Optional[bool] = Query(False, description="시뮬레이션 모의 핑 포함/필터 여부 (False: 실제만, True: 시뮬레이션만, None: 전체)"),
+    db: AsyncSession = Depends(get_db)
+):
+    """최근 감지된 위험 행위 이벤트 로그 목록"""
+    stmt = select(EventLog)
+    if is_simulation is not None:
+        stmt = stmt.where(EventLog.is_simulation == is_simulation)
+    stmt = stmt.order_by(EventLog.timestamp.desc()).limit(limit)
+
+    res = await db.execute(stmt)
+    return res.scalars().all()
