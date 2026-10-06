@@ -70,24 +70,24 @@
                     </ul>
                 </li>
                 <li class="nav-group">
-                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('emails') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
+                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('phishing') or active_tab.startswith('emails') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
                         <div style="display: flex; align-items: center; gap: 0.75rem;">
                             <i class="fa-solid fa-envelope"></i>
                             <span>피싱 메일 훈련</span>
                         </div>
                         <i class="fa-solid fa-chevron-down nav-chevron"></i>
                     </button>
-                    <ul class="nav-sub-menu {% if active_tab.startswith('emails') %}open{% endif %}">
+                    <ul class="nav-sub-menu {% if active_tab.startswith('phishing') or active_tab.startswith('emails') %}open{% endif %}">
                         <li>
-                            <a href="/emails/dispatch" class="nav-sub-item {% if active_tab == 'emails_dispatch' %}active{% endif %}">
+                            <a href="/phishing/dispatch" class="nav-sub-item {% if active_tab == 'phishing_dispatch' or active_tab == 'emails_dispatch' %}active{% endif %}">
                                 <i class="fa-solid fa-paper-plane"></i>
-                                <span>메일 훈련 발송 & 미리보기</span>
+                                <span>피싱 메일 발송 & 미리보기</span>
                             </a>
                         </li>
                         <li>
-                            <a href="/emails/list" class="nav-sub-item {% if active_tab == 'emails_list' %}active{% endif %}">
+                            <a href="/phishing/list" class="nav-sub-item {% if active_tab == 'phishing_list' or active_tab == 'emails_list' %}active{% endif %}">
                                 <i class="fa-solid fa-envelope-open-text"></i>
-                                <span>메일 발송 내역 & 목록</span>
+                                <span>피싱 메일 발송 내역 & 목록</span>
                             </a>
                         </li>
                     </ul>

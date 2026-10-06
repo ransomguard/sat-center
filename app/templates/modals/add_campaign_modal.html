@@ -8,7 +8,7 @@
         <form id="addCampaignForm" onsubmit="handleAddCampaignSubmit(event)">
             <div class="form-group">
                 <label>캠페인 명칭</label>
-                <input type="text" id="campaignNameInput" class="form-control" placeholder="예: 2026년 2분기 사내 피싱 대응 훈련" required>
+                <input type="text" id="campaignNameInput" class="form-control" placeholder="예: 2026년 2분기 사내 보안 교육 훈련" required>
             </div>
             <div class="form-group">
                 <label>훈련 대상 부서</label>
@@ -22,7 +22,7 @@
                 </select>
             </div>
             <div class="form-group">
-                <label>사용 피싱 메일 템플릿</label>
+                <label>사용 캠페인 이메일 템플릿</label>
                 <select id="campaignTemplateSelect" class="form-control">
                     {% for tmpl in campaign_templates %}
                     <option value="{{ tmpl.id }}">{{ tmpl.name }}</option>
@@ -31,7 +31,7 @@
             </div>
             <div class="form-group">
                 <label>캠페인 설명 및 목표</label>
-                <textarea id="campaignDescInput" class="form-control" rows="3" placeholder="예: 인사/보안 공지 위장 피싱 이메일을 통한 임직원 수신/클릭률 측정 및 보안 인식 고취"></textarea>
+                <textarea id="campaignDescInput" class="form-control" rows="3" placeholder="예: 정기 보안 교육 공지 및 자가 점검 설문을 통한 사내 임직원 보안 인식 고취"></textarea>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddCampaignModal()">취소</button>

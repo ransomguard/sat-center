@@ -9,15 +9,15 @@ async def test_campaign_crud_flow():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. Campaign 생성
         create_res = await ac.post("/api/v1/campaigns/", json={
-            "name": "2026년 2분기 사내 피싱 훈련",
+            "name": "2026년 2분기 사내 보안 교육 훈련",
             "description": "보안 인식 고취 훈련 프로젝트",
             "target_department": "정보보안팀",
-            "template_code": "phishing_sample"
+            "template_code": "campaign_annual_training"
         })
         assert create_res.status_code == 201
         campaign = create_res.json()
         campaign_id = campaign["id"]
-        assert campaign["name"] == "2026년 2분기 사내 피싱 훈련"
+        assert campaign["name"] == "2026년 2분기 사내 보안 교육 훈련"
         assert campaign["target_department"] == "정보보안팀"
         assert campaign["status"] == "draft"
 

@@ -17,12 +17,12 @@ async def create_campaign(
     db: AsyncSession = Depends(get_db)
 ):
     """신규 보안 훈련 캠페인 생성"""
+    tmpl_code = payload.template_code.value if hasattr(payload.template_code, "value") else payload.template_code
     campaign = Campaign(
         name=payload.name,
         description=payload.description,
         target_department=payload.target_department,
-        template_code=payload.template_code,
-        template_id=payload.template_id,
+        template_code=tmpl_code,
         status=CampaignStatus.DRAFT
     )
     db.add(campaign)

@@ -5,7 +5,7 @@ from app.core.config import settings
 
 
 def generate_tracking_token(length: int = 16) -> str:
-    """캠페인 대상자 고유 추적 토큰 생성"""
+    """고유 추적 토큰 생성"""
     return secrets.token_urlsafe(length)
 
 

@@ -7,11 +7,11 @@ from app.main import app
 async def test_email_send_simulation_mode():
     """고유 email_token 생성 및 모의 시뮬레이션 이메일 발송 API 테스트"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        res = await ac.post("/api/v1/emails/send", json={
+        res = await ac.post("/api/v1/emails/phishing/send", json={
             "target_email": "test.user@company.com",
             "target_name": "테스트사용자",
             "subject": "[긴급] 테스트 보안 인증",
-            "template_id": "phishing_sample",
+            "template_id": "security_notice",
             "is_simulation": True
         })
         assert res.status_code == 200
@@ -32,7 +32,7 @@ async def test_email_dispatch_and_get_tracking():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
         # 1. 훈련 메일 발송 (User ID 1 = admin.kim@company.com)
-        send_res = await ac.post("/api/v1/emails/send", json={
+        send_res = await ac.post("/api/v1/emails/phishing/send", json={
             "user_id": 1,
             "template_id": "hr_salary_update",
             "subject": "[인사팀] 연봉 조정 안내",
@@ -61,7 +61,7 @@ async def test_email_send_registered_user():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
         # User id 1 is seeded (admin.kim@company.com)
-        res = await ac.post("/api/v1/emails/send", json={
+        res = await ac.post("/api/v1/emails/phishing/send", json={
             "user_id": 1,
             "subject": "[보안공지] 계정 점검",
             "is_simulation": True
@@ -83,14 +83,14 @@ async def test_list_email_templates():
         templates = res.json()
         assert len(templates) >= 6
         tmpl_ids = [t["id"] for t in templates]
-        assert "phishing_sample" in tmpl_ids
+        assert "security_notice" in tmpl_ids
         assert "campaign_annual_training" in tmpl_ids
 
-        # 1. email 전용 템플릿 필터링
-        email_res = await ac.get("/api/v1/emails/templates?type=email")
+        # 1. phishing 전용 템플릿 필터링
+        email_res = await ac.get("/api/v1/emails/templates?type=phishing")
         assert email_res.status_code == 200
         email_tmpls = email_res.json()
-        assert all(t["type"] == "email" for t in email_tmpls)
+        assert all(t["type"] == "phishing" for t in email_tmpls)
         assert len(email_tmpls) == 3
 
         # 2. campaign 전용 템플릿 필터링
@@ -106,7 +106,7 @@ async def test_email_template_preview():
     """다중 템플릿 실시간 HTML 미리보기 API 테스트"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. 기본 템플릿
-        res1 = await ac.get("/api/v1/emails/template/preview?template_id=phishing_sample")
+        res1 = await ac.get("/api/v1/emails/template/preview?template_id=security_notice")
         assert res1.status_code == 200
         assert "[긴급] 사내 계정 보안 인증 업데이트" in res1.text
 

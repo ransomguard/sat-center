@@ -61,7 +61,8 @@ center/
 │   ├── templates/
 │   │   ├── dashboard.html      # 대시보드 메인 HTML 템플릿
 │   │   └── emails/
-│   │       └── phishing_sample.html  # 피싱 템플릿 샘플
+│   │       ├── phishing/       # 피싱 메일 훈련용 HTML 템플릿 (security_notice.html 등)
+│   │       └── campaigns/      # 캠페인 훈련 전용 HTML 템플릿 (campaign_annual_training.html 등)
 │   └── main.py             # FastAPI App 엔트리포인트 및 마운트
 ├── tests/
 │   └── test_tracking.py    # 트래킹 및 시뮬레이션 분리 pytest

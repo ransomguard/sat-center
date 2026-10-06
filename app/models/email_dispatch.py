@@ -17,7 +17,7 @@ class EmailDispatch(Base):
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     target_email: Mapped[str] = mapped_column(String(255), index=True)
     target_name: Mapped[str] = mapped_column(String(100))
-    template_id: Mapped[str] = mapped_column(String(100), default="phishing_sample")
+    template_id: Mapped[str] = mapped_column(String(100), default="security_notice")
     subject: Mapped[str] = mapped_column(String(255))
 
     is_simulation: Mapped[bool] = mapped_column(Boolean, default=False, index=True)

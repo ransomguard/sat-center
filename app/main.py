@@ -77,7 +77,8 @@ async def _render_page(
             "page_title": page_title,
             "page_desc": page_desc,
             "users": users,
-            "email_templates": get_available_templates(template_type="email"),
+            "phishing_templates": get_available_templates(template_type="phishing"),
+            "email_templates": get_available_templates(template_type="phishing"),
             "campaign_templates": get_available_templates(template_type="campaign"),
             "all_templates": get_available_templates()
         }
@@ -123,32 +124,32 @@ async def get_equipments_page(request: Request, db: AsyncSession = Depends(get_d
     )
 
 
-@app.get("/emails", include_in_schema=False)
-async def get_emails_page():
-    return RedirectResponse(url="/emails/dispatch")
+@app.get("/phishing", include_in_schema=False)
+async def get_phishing_page():
+    return RedirectResponse(url="/phishing/dispatch")
 
 
-@app.get("/emails/dispatch", include_in_schema=False)
-async def get_emails_dispatch_page(request: Request, db: AsyncSession = Depends(get_db)):
+@app.get("/phishing/dispatch", include_in_schema=False)
+async def get_phishing_dispatch_page(request: Request, db: AsyncSession = Depends(get_db)):
     """피싱 메일 훈련 발송 & 미리보기 뷰"""
     return await _render_page(
         request=request,
-        template_name="emails.html",
-        active_tab="emails_dispatch",
-        page_title="메일 훈련 발송 & 미리보기",
+        template_name="phishing_dispatch.html",
+        active_tab="phishing_dispatch",
+        page_title="피싱 메일 훈련 발송 & 미리보기",
         page_desc="피싱 이메일 템플릿 미리보기 및 즉시 훈련 발송",
         db=db
     )
 
 
-@app.get("/emails/list", include_in_schema=False)
-async def get_emails_list_page(request: Request, db: AsyncSession = Depends(get_db)):
+@app.get("/phishing/list", include_in_schema=False)
+async def get_phishing_list_page(request: Request, db: AsyncSession = Depends(get_db)):
     """피싱 메일 발송 내역 & 목록 뷰"""
     return await _render_page(
         request=request,
-        template_name="email_list.html",
-        active_tab="emails_list",
-        page_title="메일 발송 내역 & 목록",
+        template_name="phishing_list.html",
+        active_tab="phishing_list",
+        page_title="피싱 메일 발송 내역 & 목록",
         page_desc="사내 임직원 대상 발송된 피싱 훈련 이메일 전송 결과 및 고유 토큰 관리",
         db=db
     )
@@ -167,7 +168,7 @@ async def get_campaigns_dispatch_page(request: Request, db: AsyncSession = Depen
         template_name="campaign_dispatch.html",
         active_tab="campaigns_dispatch",
         page_title="캠페인 훈련 발송 & 미리보기",
-        page_desc="캠페인 전용 피싱 이메일 템플릿 미리보기 및 훈련 발송",
+        page_desc="캠페인 전용 안내 이메일 템플릿 미리보기 및 훈련 발송",
         db=db
     )
 

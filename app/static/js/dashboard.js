@@ -568,7 +568,7 @@ function updateEmailTemplatePreview() {
   const iframe = document.getElementById('emailTemplatePreviewIframe');
   if (!templateSelect || !iframe) return;
 
-  const templateId = templateSelect.value || 'phishing_sample';
+  const templateId = templateSelect.value || 'security_notice';
   const targetName = (targetNameInput && targetNameInput.value.trim()) ? targetNameInput.value.trim() : '홍길동';
 
   iframe.src = `${API_BASE}/emails/template/preview?template_id=${templateId}&target_name=${encodeURIComponent(targetName)}`;
@@ -636,12 +636,12 @@ async function handleSendEmailSubmit(e) {
       user_id: userIdVal ? parseInt(userIdVal, 10) : null,
       target_email: targetEmail,
       target_name: targetName,
-      template_id: templateId || 'phishing_sample',
+      template_id: templateId || 'security_notice',
       subject: subject,
       is_simulation: isSimulation
     };
 
-    const res = await fetch(`${API_BASE}/emails/send`, {
+    const res = await fetch(`${API_BASE}/emails/phishing/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -712,7 +712,7 @@ async function loadCampaigns() {
         <div class="glass-card" style="grid-column: 1 / -1; text-align: center; padding: 3rem 1rem;">
           <i class="fa-solid fa-flag" style="font-size: 2.5rem; color: var(--text-sub); margin-bottom: 1rem;"></i>
           <h4 style="color: #fff; margin-bottom: 0.5rem;">등록된 보안 훈련 캠페인이 없습니다.</h4>
-          <p style="color: var(--text-sub); font-size: 0.88rem; margin-bottom: 1.5rem;">새로운 사내 피싱 훈련 캠페인을 등록하고 임직원 보안 수신률을 모니터링해보세요.</p>
+          <p style="color: var(--text-sub); font-size: 0.88rem; margin-bottom: 1.5rem;">새로운 사내 보안 인식 훈련 캠페인을 등록하고 임직원 참여율을 모니터링해보세요.</p>
           <button class="btn btn-primary" onclick="openAddCampaignModal()">
             <i class="fa-solid fa-plus"></i> 신규 훈련 캠페인 생성
           </button>
@@ -842,7 +842,7 @@ async function loadEmailDispatches() {
 
   try {
     const includeSim = getIncludeSimulationState();
-    let url = `${API_BASE}/emails/dispatches`;
+    let url = `${API_BASE}/emails/phishing/dispatches`;
     if (!includeSim) {
       url += `?is_simulation=false`;
     }
