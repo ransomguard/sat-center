@@ -75,6 +75,27 @@ async def test_seeded_ten_users_and_phishing_events():
 
 
 @pytest.mark.asyncio
+async def test_include_simulation_toggle_query():
+    """시뮬레이션 모의 핑 데이터 포함(include_simulation=true) 조회 기능 검증"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. 시뮬레이션 모의 핑 전송
+        res_sim = await ac.post("/api/v1/track/pixel", json={"token": "RD-2026-001", "is_simulation": True})
+        assert res_sim.status_code == 200
+
+        # 2. include_simulation=false (기본값) 통계 조회 -> 시뮬레이션 미포함
+        res_false = await ac.get("/api/v1/stats/overview?include_simulation=false")
+        assert res_false.status_code == 200
+        count_false = res_false.json()["total_events"]
+
+        # 3. include_simulation=true 통계 조회 -> 시뮬레이션 데이터 포함하여 건수 증가 확인
+        res_true = await ac.get("/api/v1/stats/overview?include_simulation=true")
+        assert res_true.status_code == 200
+        count_true = res_true.json()["total_events"]
+
+        assert count_true > count_false
+
+
+@pytest.mark.asyncio
 async def test_pixel_tracking():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. 등록된 훈련 장비 시리얼로 POST body 요청 (수집 성공)

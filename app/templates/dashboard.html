@@ -70,9 +70,19 @@
                     <h1>보안 인식 훈련 센터 대시보드</h1>
                     <p>사내 직원 훈련용 피싱 메일, 폼 제출 및 최상위 훈련 장비(러버더키 등) 모니터링</p>
                 </div>
-                <div class="status-pill">
-                    <div class="status-dot"></div>
-                    <span>수집 센터 정상 가동 중</span>
+                <div style="display: flex; align-items: center; gap: 1rem;">
+                    <!-- Simulation Data Toggle Switch (LocalStorage Saved) -->
+                    <div class="simulation-toggle-wrapper">
+                        <label class="toggle-label" for="includeSimulationToggle">🧪 시뮬레이션 데이터 포함</label>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="includeSimulationToggle">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="status-pill">
+                        <div class="status-dot"></div>
+                        <span>수집 센터 정상 가동 중</span>
+                    </div>
                 </div>
             </header>
 

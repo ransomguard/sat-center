@@ -1,10 +1,39 @@
 /* RansomGuard SAT Center Dashboard JS */
 const API_BASE = '/api/v1';
+const LS_KEY_INCLUDE_SIMULATION = 'rg_include_simulation';
 let threatChart = null;
 let currentTargetUserIdForDevice = null;
 
+/* LocalStorage Simulation Toggle Helpers */
+function getIncludeSimulationState() {
+  return localStorage.getItem(LS_KEY_INCLUDE_SIMULATION) === 'true';
+}
+
+function handleSimulationToggleChange(checked) {
+  localStorage.setItem(LS_KEY_INCLUDE_SIMULATION, checked ? 'true' : 'false');
+  loadOverviewStats();
+  loadRecentEvents(false);
+}
+
+function initSimulationToggle() {
+  const toggleEl = document.getElementById('includeSimulationToggle');
+  if (toggleEl) {
+    toggleEl.checked = getIncludeSimulationState();
+    toggleEl.addEventListener('change', function(e) {
+      handleSimulationToggleChange(e.target.checked);
+    });
+  }
+}
+
+// 전역 window 바인딩
+window.getIncludeSimulationState = getIncludeSimulationState;
+window.initSimulationToggle = initSimulationToggle;
+window.handleSimulationToggleChange = handleSimulationToggleChange;
+window.toggleIncludeSimulation = handleSimulationToggleChange;
+
 document.addEventListener('DOMContentLoaded', () => {
   initNavigation();
+  initSimulationToggle();
   loadOverviewStats();
   loadRecentEvents(false);
   loadRecentEvents(true);
@@ -90,7 +119,8 @@ function switchTab(targetTabId) {
 /* 1. Overview KPI Stats & Chart */
 async function loadOverviewStats() {
   try {
-    const res = await fetch(`${API_BASE}/stats/overview?is_simulation=false`);
+    const includeSim = getIncludeSimulationState();
+    const res = await fetch(`${API_BASE}/stats/overview?include_simulation=${includeSim}`);
     if (!res.ok) return;
     const data = await res.json();
 
@@ -160,14 +190,8 @@ function renderThreatChart(stats) {
   const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count];
 
   if (threatChart) {
-    // 수치 변동 여부 확인
-    const currentData = threatChart.data.datasets[0].data;
-    const isChanged = newData.some((val, idx) => val !== currentData[idx]);
-
-    if (isChanged) {
-      threatChart.data.datasets[0].data = newData;
-      threatChart.update('none'); // 애니메이션 재시작 없이 수치만 부드럽게 갱신
-    }
+    threatChart.data.datasets[0].data = newData;
+    threatChart.update();
   } else {
     threatChart = new Chart(ctx, {
       type: 'doughnut',
@@ -200,7 +224,14 @@ function renderThreatChart(stats) {
 /* 2. Recent Events Timeline (Separated for Simulation) */
 async function loadRecentEvents(isSim = false) {
   try {
-    const res = await fetch(`${API_BASE}/stats/events?limit=20&is_simulation=${isSim}`);
+    let url = `${API_BASE}/stats/events?limit=20`;
+    if (isSim) {
+      url += `&is_simulation=true`;
+    } else {
+      const includeSim = getIncludeSimulationState();
+      url += `&include_simulation=${includeSim}`;
+    }
+    const res = await fetch(url);
     if (!res.ok) return;
     const events = await res.json();
 

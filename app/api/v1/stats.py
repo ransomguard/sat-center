@@ -17,7 +17,8 @@ router = APIRouter(prefix="/stats", tags=["API Statistics & Dashboard"])
 
 @router.get("/overview", response_model=StatsOverview)
 async def get_stats_overview(
-    is_simulation: Optional[bool] = Query(False, description="시뮬레이션 핑 포함 여부 (기본값: False - 실제 훈련 수집만 집계)"),
+    is_simulation: Optional[bool] = Query(None, description="시뮬레이션 핑만 집계 여부"),
+    include_simulation: bool = Query(False, description="시뮬레이션 모의 핑 포함 여부 (True: 실제 + 시뮬레이션 전체 집계)"),
     db: AsyncSession = Depends(get_db)
 ):
     """센터 전체 훈련, 사용자, 기기, 최상위 장비 및 동적 위험 행위 수치 집계"""
@@ -26,17 +27,25 @@ async def get_stats_overview(
     total_devices = (await db.execute(select(func.count(Device.id)))).scalar() or 0
     total_equipments = (await db.execute(select(func.count(TrainingEquipment.id)))).scalar() or 0
 
-    # EventLog 필터링 (is_simulation 조건 적용)
+    # EventLog 필터링 (include_simulation 또는 is_simulation 조건 적용)
     event_query = select(EventLog)
-    if is_simulation is not None:
+    if include_simulation:
+        pass  # 실제 데이터 + 시뮬레이션 데이터 전체 집계
+    elif is_simulation is not None:
         event_query = event_query.where(EventLog.is_simulation == is_simulation)
+    else:
+        event_query = event_query.where(EventLog.is_simulation == False)
 
     total_events = (await db.execute(select(func.count()).select_from(event_query.subquery()))).scalar() or 0
 
     # 유형별 동적 집계 (group by event_type)
     type_stmt = select(EventLog.event_type, func.count(EventLog.id))
-    if is_simulation is not None:
+    if include_simulation:
+        pass
+    elif is_simulation is not None:
         type_stmt = type_stmt.where(EventLog.is_simulation == is_simulation)
+    else:
+        type_stmt = type_stmt.where(EventLog.is_simulation == False)
     type_stmt = type_stmt.group_by(EventLog.event_type)
 
     type_res = await db.execute(type_stmt)
@@ -64,13 +73,19 @@ async def get_stats_overview(
 @router.get("/events", response_model=List[EventLogResponse])
 async def list_recent_events(
     limit: int = 50,
-    is_simulation: Optional[bool] = Query(False, description="시뮬레이션 모의 핑 포함/필터 여부 (False: 실제만, True: 시뮬레이션만, None: 전체)"),
+    is_simulation: Optional[bool] = Query(None, description="시뮬레이션 모의 핑 필터 (False: 실제만, True: 시뮬레이션만)"),
+    include_simulation: bool = Query(False, description="시뮬레이션 모의 핑 포함 여부 (True: 실제 + 시뮬레이션 전체 목록)"),
     db: AsyncSession = Depends(get_db)
 ):
     """최근 감지된 위험 행위 이벤트 로그 목록"""
     stmt = select(EventLog)
-    if is_simulation is not None:
+    if include_simulation:
+        pass  # 실제 + 시뮬레이션 전체 목록
+    elif is_simulation is not None:
         stmt = stmt.where(EventLog.is_simulation == is_simulation)
+    else:
+        stmt = stmt.where(EventLog.is_simulation == False)
+
     stmt = stmt.order_by(EventLog.timestamp.desc()).limit(limit)
 
     res = await db.execute(stmt)
