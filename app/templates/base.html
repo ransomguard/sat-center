@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title | default("RansomGuard SAT Center") }} - RansomGuard</title>
+
+    <!-- FontAwesome & Chart.js -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Custom Dashboard Styles -->
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div>
+                    <div class="brand-title">RansomGuard</div>
+                    <div style="font-size: 0.72rem; color: var(--text-sub);">SAT Training Center</div>
+                </div>
+            </div>
+
+            <ul class="nav-menu">
+                <li>
+                    <a href="/dashboard" class="nav-item {% if active_tab == 'overview' %}active{% endif %}" style="text-decoration: none;">
+                        <i class="fa-solid fa-chart-pie"></i>
+                        <span>종합 현황</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="/users" class="nav-item {% if active_tab == 'users' %}active{% endif %}" style="text-decoration: none;">
+                        <i class="fa-solid fa-users"></i>
+                        <span>사용자 & 개인기기</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="/equipments" class="nav-item {% if active_tab == 'equipments' %}active{% endif %}" style="text-decoration: none;">
+                        <i class="fa-solid fa-microchip"></i>
+                        <span>훈련용 전용 장비</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="/campaigns" class="nav-item {% if active_tab == 'campaigns' %}active{% endif %}" style="text-decoration: none;">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>훈련 캠페인</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="/simulator" class="nav-item {% if active_tab == 'simulator' %}active{% endif %}" style="text-decoration: none;">
+                        <i class="fa-solid fa-vial-virus"></i>
+                        <span>비콘 시뮬레이터</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="sidebar-footer">
+                <a href="/scalar" target="_blank" style="color: var(--text-muted); font-size: 0.82rem; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                    <i class="fa-solid fa-layer-group" style="color: var(--secondary);"></i> Scalar API Reference
+                </a>
+                <a href="/swagger" target="_blank" style="color: var(--text-sub); font-size: 0.82rem; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                    <i class="fa-solid fa-code" style="color: var(--primary);"></i> Swagger UI Docs
+                </a>
+                <a href="/redoc" target="_blank" style="color: var(--text-sub); font-size: 0.82rem; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                    <i class="fa-solid fa-book-open" style="color: #c084fc;"></i> ReDoc API Docs
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Top Header Bar -->
+            <header class="top-bar">
+                <div class="page-title">
+                    <h1 id="pageMainTitle">{{ page_title }}</h1>
+                    <p id="pageMainDesc">{{ page_desc }}</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 1rem;">
+                    <!-- Seed Data Creation Button in Top Bar Header -->
+                    {% if not users %}
+                    <button class="btn btn-secondary" onclick="seedUsers()" style="border-color: var(--primary); color: #a5b4fc; background: rgba(99, 102, 241, 0.15);">
+                        <i class="fa-solid fa-seedling" style="color: var(--primary);"></i> 시드 데이터 삽입 (10명)
+                    </button>
+                    {% else %}
+                    <!-- Simulation Data Toggle Switch (LocalStorage Saved) -->
+                    <div class="simulation-toggle-wrapper">
+                        <label class="toggle-label" for="includeSimulationToggle">🧪 시뮬레이션 데이터 포함</label>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="includeSimulationToggle">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    {% endif %}
+                    <div class="status-pill">
+                        <div class="status-dot"></div>
+                        <span>수집 센터 정상 가동 중</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Page Specific Content Block -->
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Add User Modal -->
+    <div class="modal-overlay" id="addUserModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 style="font-size: 1.2rem;">신규 사용자(직원) 등록</h3>
+                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddUserModal()"></i>
+            </div>
+            <form id="addUserForm" onsubmit="handleAddUserSubmit(event)">
+                <div class="form-group">
+                    <label>이름</label>
+                    <input type="text" id="userNameInput" class="form-control" placeholder="예: 홍길동" required>
+                </div>
+                <div class="form-group">
+                    <label>이메일 주소</label>
+                    <input type="email" id="userEmailInput" class="form-control" placeholder="gildong@company.com" required>
+                </div>
+                <div class="form-group">
+                    <label>직급</label>
+                    <input type="text" id="userPositionInput" class="form-control" placeholder="예: 보안팀 수석">
+                </div>
+                <div class="form-group">
+                    <label>부서명</label>
+                    <input type="text" id="userDeptInput" class="form-control" placeholder="예: 정보보안팀">
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-secondary" onclick="closeAddUserModal()">취소</button>
+                    <button type="submit" class="btn btn-primary">등록하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Personal Device Modal -->
+    <div class="modal-overlay" id="addDeviceModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 style="font-size: 1.2rem;"><span id="targetUserNameSpan"></span> 님에게 개인 기기 연결</h3>
+                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddDeviceModal()"></i>
+            </div>
+            <form id="addDeviceForm" onsubmit="handleAddDeviceSubmit(event)">
+                <div class="form-group">
+                    <label>기기 명칭</label>
+                    <input type="text" id="deviceNameInput" class="form-control" placeholder="예: 업무용 랩탑, 개인 스마트폰" required>
+                </div>
+                <div class="form-group">
+                    <label>기기 유형</label>
+                    <select id="deviceTypeSelect" class="form-control">
+                        <option value="pc">데스크톱 PC</option>
+                        <option value="laptop">노트북 (Laptop)</option>
+                        <option value="mobile">모바일 스마트폰</option>
+                        <option value="tablet">태블릿</option>
+                        <option value="other">기타 개인 장비</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>OS 및 환경 정보</label>
+                    <input type="text" id="deviceOsInput" class="form-control" placeholder="예: Windows 11, iOS 17.4, macOS">
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-secondary" onclick="closeAddDeviceModal()">취소</button>
+                    <button type="submit" class="btn btn-primary">기기 연결 등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Training Equipment Modal -->
+    <div class="modal-overlay" id="addEquipmentModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 style="font-size: 1.2rem;">최상위 훈련 전용 장비 등록</h3>
+                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddEquipmentModal()"></i>
+            </div>
+            <form id="addEquipmentForm" onsubmit="handleAddEquipmentSubmit(event)">
+                <div class="form-group">
+                    <label>장비명</label>
+                    <input type="text" id="eqNameInput" class="form-control" placeholder="예: 보안팀 훈련용 러버더키 1호" required>
+                </div>
+                <div class="form-group">
+                    <label>장비 유형</label>
+                    <select id="eqTypeSelect" class="form-control">
+                        <option value="rubber_ducky">USB 러버더키 (Rubber Ducky)</option>
+                        <option value="usb_drop">훈련용 USB 드롭 디바이스</option>
+                        <option value="wifi_pineapple">Wi-Fi Pineapple / 무선 훈련장비</option>
+                        <option value="other">기타 훈련 장비</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>시리얼/고유 번호</label>
+                    <input type="text" id="eqSerialInput" class="form-control" placeholder="예: RD-2026-001">
+                </div>
+                <div class="form-group">
+                    <label>등록자 (장비를 추가한 담당자)</label>
+                    <select id="eqCreatorSelect" class="form-control">
+                        <option value="">-- 선택 안함 (시스템 기본) --</option>
+                        {% for u in users %}
+                        <option value="{{ u.id }}">{{ u.name }} ({{ u.email }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>설명 및 용도</label>
+                    <input type="text" id="eqDescInput" class="form-control" placeholder="예: 2026년 3분기 USB 드롭 보안 점검용">
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-secondary" onclick="closeAddEquipmentModal()">취소</button>
+                    <button type="submit" class="btn btn-primary">훈련 장비 등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Dashboard App JS -->
+    <script src="/static/js/dashboard.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

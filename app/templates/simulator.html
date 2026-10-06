@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="kpi-grid" style="margin-bottom: 2rem;">
+    <div class="glass-card">
+        <h4>1. 이메일 개봉 (Pixel)</h4>
+        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">1x1 GIF 이미지 요청 수집</p>
+        <button class="btn btn-secondary btn-sm" onclick="simulatePixel()">모의 개봉 전송</button>
+    </div>
+
+    <div class="glass-card">
+        <h4>2. 피싱 링크 클릭 (Click)</h4>
+        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">훈련 안내 페이지 전환 클릭</p>
+        <button class="btn btn-secondary btn-sm" onclick="simulateClick()">모의 클릭 시험</button>
+    </div>
+
+    <div class="glass-card">
+        <h4>3. 폼 비밀번호 제출 (Form)</h4>
+        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">정보입력 시도 마스킹 로깅</p>
+        <button class="btn btn-secondary btn-sm" onclick="simulateFormSubmit()">모의 폼제출 전송</button>
+    </div>
+
+    <div class="glass-card">
+        <h4>4. 러버더키 USB 비콘</h4>
+        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">USB 훈련 페이로드 비콘 전송</p>
+        <button class="btn btn-primary btn-sm" onclick="simulateDuckyBeacon()">USB 비콘 핑 전송</button>
+    </div>
+</div>
+
+<!-- Simulator Dedicated Event Feed -->
+<div class="glass-card">
+    <div class="section-title">
+        <h3>🧪 시뮬레이터 모의 핑 수신 기록 (테스트 전용 피드)</h3>
+        <span style="font-size: 0.78rem; color: var(--text-sub);">실제 임직원 훈련 통계에 전혀 영향을 주지 않습니다.</span>
+    </div>
+    <div class="event-feed" id="simEventFeedList" style="max-height: 350px;">
+        <!-- Simulator events dynamically loaded here -->
+    </div>
+</div>
+{% endblock %}

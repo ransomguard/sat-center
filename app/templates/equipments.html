@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="display: flex; justify-content: flex-end; margin-bottom: 1.5rem;">
+    <button class="btn btn-primary" onclick="openAddEquipmentModal()">
+        <i class="fa-solid fa-plus"></i> 훈련 장비 등록
+    </button>
+</div>
+
+<!-- Equipments Grid -->
+<div class="users-grid" id="equipmentsGridContainer">
+    <!-- Equipment Cards Dynamically Loaded -->
+</div>
+{% endblock %}

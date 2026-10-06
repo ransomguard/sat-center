@@ -1,434 +1,70 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RansomGuard SAT Center - 보안 인식 훈련 대시보드</title>
+{% extends "base.html" %}
 
-    <!-- FontAwesome & Chart.js -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <!-- Custom Dashboard Styles -->
-    <link rel="stylesheet" href="/static/css/dashboard.css">
-</head>
-<body>
-    <div class="app-container">
-        <!-- Sidebar Navigation -->
-        <aside class="sidebar">
-            <div class="brand">
-                <div class="brand-icon">
-                    <i class="fa-solid fa-shield-halved"></i>
-                </div>
-                <div>
-                    <div class="brand-title">RansomGuard</div>
-                    <div style="font-size: 0.72rem; color: var(--text-sub);">SAT Training Center</div>
-                </div>
-            </div>
-
-            <ul class="nav-menu">
-                <li class="nav-item active" data-tab="overview-tab">
-                    <i class="fa-solid fa-chart-pie"></i>
-                    <span>종합 현황</span>
-                </li>
-                <li class="nav-item" data-tab="users-tab">
-                    <i class="fa-solid fa-users"></i>
-                    <span>사용자 & 개인기기</span>
-                </li>
-                <li class="nav-item" data-tab="equipments-tab">
-                    <i class="fa-solid fa-microchip"></i>
-                    <span>훈련용 전용 장비</span>
-                </li>
-                <li class="nav-item" data-tab="campaigns-tab">
-                    <i class="fa-solid fa-paper-plane"></i>
-                    <span>훈련 캠페인</span>
-                </li>
-                <li class="nav-item" data-tab="simulator-tab">
-                    <i class="fa-solid fa-vial-virus"></i>
-                    <span>비콘 시뮬레이터</span>
-                </li>
-            </ul>
-
-            <div class="sidebar-footer">
-                <a href="/scalar" target="_blank" style="color: var(--text-muted); font-size: 0.82rem; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
-                    <i class="fa-solid fa-layer-group" style="color: var(--secondary);"></i> Scalar API Reference
-                </a>
-                <a href="/swagger" target="_blank" style="color: var(--text-sub); font-size: 0.82rem; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
-                    <i class="fa-solid fa-code" style="color: var(--primary);"></i> Swagger UI Docs
-                </a>
-                <a href="/redoc" target="_blank" style="color: var(--text-sub); font-size: 0.82rem; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
-                    <i class="fa-solid fa-book-open" style="color: #c084fc;"></i> ReDoc API Docs
-                </a>
-            </div>
-        </aside>
-
-        <!-- Main Content Area -->
-        <main class="main-content">
-            <!-- Top Header Bar -->
-            <header class="top-bar">
-                <div class="page-title">
-                    <h1>보안 인식 훈련 센터 대시보드</h1>
-                    <p>사내 직원 훈련용 피싱 메일, 폼 제출 및 최상위 훈련 장비(러버더키 등) 모니터링</p>
-                </div>
-                <div style="display: flex; align-items: center; gap: 1rem;">
-                    <!-- Seed Data Creation Button in Top Bar Header -->
-                    {% if not users %}
-                    <button class="btn btn-secondary" onclick="seedUsers()" style="border-color: var(--primary); color: #a5b4fc; background: rgba(99, 102, 241, 0.15);">
-                        <i class="fa-solid fa-seedling" style="color: var(--primary);"></i> 시드 데이터 삽입 (10명)
-                    </button>
-                    {% else %}
-                    <!-- Simulation Data Toggle Switch (LocalStorage Saved) -->
-                    <div class="simulation-toggle-wrapper">
-                        <label class="toggle-label" for="includeSimulationToggle">🧪 시뮬레이션 데이터 포함</label>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="includeSimulationToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    {% endif %}
-                    <div class="status-pill">
-                        <div class="status-dot"></div>
-                        <span>수집 센터 정상 가동 중</span>
-                    </div>
-                </div>
-            </header>
-
-            <!-- 1. Overview Tab -->
-            <section id="overview-tab" class="tab-content active">
-                <!-- System Core Assets KPI Grid -->
-                <div class="kpi-grid">
-                    <div class="glass-card">
-                        <div class="kpi-header">
-                            <span>등록 사용자</span>
-                            <div class="kpi-icon icon-indigo"><i class="fa-solid fa-user-group"></i></div>
-                        </div>
-                        <div class="kpi-value" id="kpi-total-users">0</div>
-                        <div class="kpi-subtext">훈련 대상 임직원 수</div>
-                    </div>
-
-                    <div class="glass-card">
-                        <div class="kpi-header">
-                            <span>연결된 개인기기</span>
-                            <div class="kpi-icon icon-cyan"><i class="fa-solid fa-desktop"></i></div>
-                        </div>
-                        <div class="kpi-value" id="kpi-total-devices">0</div>
-                        <div class="kpi-subtext">PC / 노트북 / 모바일 합계</div>
-                    </div>
-
-                    <div class="glass-card">
-                        <div class="kpi-header">
-                            <span>최상위 훈련 장비</span>
-                            <div class="kpi-icon icon-amber"><i class="fa-solid fa-microchip"></i></div>
-                        </div>
-                        <div class="kpi-value" id="kpi-total-equipments">0</div>
-                        <div class="kpi-subtext">러버더키 / USB 드롭 장비</div>
-                    </div>
-
-                    <div class="glass-card">
-                        <div class="kpi-header">
-                            <span>총 수집 위협 이벤트</span>
-                            <div class="kpi-icon icon-rose"><i class="fa-solid fa-bolt"></i></div>
-                        </div>
-                        <div class="kpi-value" id="kpi-total-events">0</div>
-                        <div class="kpi-subtext">전체 수집 행위 합계</div>
-                    </div>
-                </div>
-
-                <!-- Merged Threat Analytics Section (Chart + Dynamic Type List) -->
-                <div class="glass-card" style="margin-bottom: 1.5rem;">
-                    <div class="section-title">
-                        <h3>위험 행위 수집 현황 및 유형별 수치</h3>
-                    </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 2rem; align-items: center; margin-top: 1rem;">
-                        <!-- Left: Chart Area -->
-                        <div class="chart-container" style="height: 280px;">
-                            <canvas id="threatDistributionChart"></canvas>
-                        </div>
-
-                        <!-- Right: Dynamic Type Breakdown List -->
-                        <div id="dynamicThreatTypeList" style="display: flex; flex-direction: column; gap: 0.85rem; max-height: 280px; overflow-y: auto;">
-                            <!-- Dynamically generated threat type cards -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Realtime Event Feed Section (Vertically Below) -->
-                <div class="glass-card">
-                    <div class="section-title">
-                        <h3>최근 감지 이벤트 피드</h3>
-                    </div>
-                    <div class="event-feed" id="eventFeedList" style="max-height: 450px;">
-                        <!-- Events dynamically loaded -->
-                    </div>
-                </div>
-            </section>
-
-            <!-- 2. Users & Personal Devices Tab -->
-            <section id="users-tab" class="tab-content">
-                <div class="section-title" style="margin-bottom: 1.5rem;">
-                    <div>
-                        <h3>사용자 및 개인/업무용 기기 관리</h3>
-                        <p style="font-size: 0.85rem; color: var(--text-sub);">사용자별 PC, 모바일, 태블릿 등 개인 기기 1:N 연결</p>
-                    </div>
-                    <button class="btn btn-primary" onclick="openAddUserModal()">
-                        <i class="fa-solid fa-user-plus"></i> 신규 사용자 추가
-                    </button>
-                </div>
-
-                <!-- Users Card Grid -->
-                <div class="users-grid" id="usersGridContainer">
-                    <!-- User Cards Dynamically Loaded -->
-                </div>
-            </section>
-
-            <!-- 3. Training Equipments Tab (Top-Level Shared) -->
-            <section id="equipments-tab" class="tab-content">
-                <div class="section-title" style="margin-bottom: 1.5rem;">
-                    <div>
-                        <h3>최상위 훈련 전용 장비 관리</h3>
-                        <p style="font-size: 0.85rem; color: var(--text-sub);">사용자 종속 없이 센터 전체에서 최상위 공유 관리되는 훈련 장비 (러버더키, USB 드롭 등)</p>
-                    </div>
-                    <button class="btn btn-primary" onclick="openAddEquipmentModal()">
-                        <i class="fa-solid fa-plus"></i> 훈련 장비 등록
-                    </button>
-                </div>
-
-                <!-- Equipments Grid -->
-                <div class="users-grid" id="equipmentsGridContainer">
-                    <!-- Equipment Cards Dynamically Loaded -->
-                </div>
-            </section>
-
-            <!-- 4. Campaigns Tab -->
-            <section id="campaigns-tab" class="tab-content">
-                <div class="section-title" style="margin-bottom: 1.5rem;">
-                    <div>
-                        <h3>보안 훈련 캠페인 & 메일 템플릿</h3>
-                        <p style="font-size: 0.85rem; color: var(--text-sub);">피싱 이메일 템플릿 미리보기 및 훈련 발송</p>
-                    </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
-                    <!-- Left: Email Campaign Dispatch Control Form -->
-                    <div class="glass-card">
-                        <div class="section-title" style="margin-bottom: 1rem;">
-                            <h4 style="font-size: 1rem; color: #fff;"><i class="fa-solid fa-paper-plane" style="color: var(--primary); margin-right: 0.5rem;"></i>웹 이메일 훈련 실시간 발송 (Mailtrap SDK)</h4>
-                        </div>
-                        <form id="sendEmailForm" onsubmit="handleSendEmailSubmit(event)">
-                            <div class="form-group">
-                                <label>피싱 이메일 템플릿 선택</label>
-                                <select id="sendEmailTemplateSelect" class="form-control" onchange="handleEmailTemplateSelectChange(this)">
-                                    {% for tmpl in email_templates %}
-                                    <option value="{{ tmpl.id }}" data-subject="{{ tmpl.default_subject }}">{{ tmpl.name }} ({{ tmpl.file }})</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>수신 훈련 대상 (등록 임직원)</label>
-                                <select id="sendEmailUserSelect" class="form-control" onchange="handleTargetUserSelectChange(this)">
-                                    <option value="">-- 등록된 사용자 선택 (또는 직접 입력) --</option>
-                                    {% for u in users %}
-                                    <option value="{{ u.id }}" data-email="{{ u.email }}" data-name="{{ u.name }}">{{ u.name }} ({{ u.email }})</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>수신 이메일 주소</label>
-                                <input type="email" id="sendEmailTargetEmail" class="form-control" placeholder="gildong.hong@company.com" required>
-                            </div>
-                            <div class="form-group">
-                                <label>수신자 성명</label>
-                                <input type="text" id="sendEmailTargetName" class="form-control" placeholder="홍길동" value="홍길동" oninput="updateEmailTemplatePreview()" required>
-                            </div>
-                            <div class="form-group">
-                                <label>이메일 제목</label>
-                                <input type="text" id="sendEmailSubject" class="form-control" value="[긴급] 사내 계정 보안 인증 업데이트" required>
-                            </div>
-                            <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.4); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
-                                <span style="font-size: 0.85rem; color: var(--text-sub);">🧪 모의 테스트 모드로 발송</span>
-                                <label class="toggle-switch">
-                                    <input type="checkbox" id="sendEmailIsSimulation">
-                                    <span class="toggle-slider"></span>
-                                </label>
-                            </div>
-                            <div style="margin-top: 1.25rem;">
-                                <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem;">
-                                    <i class="fa-solid fa-paper-plane"></i> 이메일 훈련 발송하기 (Mailtrap SDK)
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-
-                    <!-- Right: Phishing Email Template Preview -->
-                    <div class="glass-card" style="display: flex; flex-direction: column;">
-                        <h4 style="font-size: 1rem; margin-bottom: 1rem;"><i class="fa-solid fa-eye" style="color: var(--secondary); margin-right: 0.5rem;"></i>실시간 이메일 템플릿 미리보기</h4>
-                        <iframe id="emailTemplatePreviewIframe" src="/api/v1/emails/template/preview?template_id=phishing_sample" style="width: 100%; height: 350px; border: none; border-radius: 8px; flex: 1; background: #fff;"></iframe>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 5. Simulator Tab -->
-            <section id="simulator-tab" class="tab-content">
-                <div class="section-title" style="margin-bottom: 1.5rem;">
-                    <div>
-                        <h3>위험 행위 비콘 시뮬레이터 (Playground)</h3>
-                        <p style="font-size: 0.85rem; color: var(--text-sub);">버튼 클릭으로 수집 백엔드 API 라이브 시험 전송 (실제 사내 훈련 데이터와 100% 분리 수집됨)</p>
-                    </div>
-                </div>
-
-                <div class="kpi-grid" style="margin-bottom: 2rem;">
-                    <div class="glass-card">
-                        <h4>1. 이메일 개봉 (Pixel)</h4>
-                        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">1x1 GIF 이미지 요청 수집</p>
-                        <button class="btn btn-secondary btn-sm" onclick="simulatePixel()">모의 개봉 전송</button>
-                    </div>
-
-                    <div class="glass-card">
-                        <h4>2. 피싱 링크 클릭 (Click)</h4>
-                        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">훈련 안내 페이지 전환 클릭</p>
-                        <button class="btn btn-secondary btn-sm" onclick="simulateClick()">모의 클릭 시험</button>
-                    </div>
-
-                    <div class="glass-card">
-                        <h4>3. 폼 비밀번호 제출 (Form)</h4>
-                        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">정보입력 시도 마스킹 로깅</p>
-                        <button class="btn btn-secondary btn-sm" onclick="simulateFormSubmit()">모의 폼제출 전송</button>
-                    </div>
-
-                    <div class="glass-card">
-                        <h4>4. 러버더키 USB 비콘</h4>
-                        <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0.5rem 0 1rem;">USB 훈련 페이로드 비콘 전송</p>
-                        <button class="btn btn-primary btn-sm" onclick="simulateDuckyBeacon()">USB 비콘 핑 전송</button>
-                    </div>
-                </div>
-
-                <!-- Simulator Dedicated Event Feed -->
-                <div class="glass-card">
-                    <div class="section-title">
-                        <h3>🧪 시뮬레이터 모의 핑 수신 기록 (테스트 전용 피드)</h3>
-                        <span style="font-size: 0.78rem; color: var(--text-sub);">실제 임직원 훈련 통계에 전혀 영향을 주지 않습니다.</span>
-                    </div>
-                    <div class="event-feed" id="simEventFeedList" style="max-height: 350px;">
-                        <!-- Simulator events dynamically loaded here -->
-                    </div>
-                </div>
-            </section>
-        </main>
+{% block content %}
+<!-- System Core Assets KPI Grid -->
+<div class="kpi-grid">
+    <div class="glass-card">
+        <div class="kpi-header">
+            <span>등록 사용자</span>
+            <div class="kpi-icon icon-indigo"><i class="fa-solid fa-user-group"></i></div>
+        </div>
+        <div class="kpi-value" id="kpi-total-users">0</div>
+        <div class="kpi-subtext">훈련 대상 임직원 수</div>
     </div>
 
-    <!-- Add User Modal -->
-    <div class="modal-overlay" id="addUserModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 style="font-size: 1.2rem;">신규 사용자(직원) 등록</h3>
-                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddUserModal()"></i>
-            </div>
-            <form id="addUserForm" onsubmit="handleAddUserSubmit(event)">
-                <div class="form-group">
-                    <label>이름</label>
-                    <input type="text" id="userNameInput" class="form-control" placeholder="예: 홍길동" required>
-                </div>
-                <div class="form-group">
-                    <label>이메일 주소</label>
-                    <input type="email" id="userEmailInput" class="form-control" placeholder="gildong@company.com" required>
-                </div>
-                <div class="form-group">
-                    <label>직급</label>
-                    <input type="text" id="userPositionInput" class="form-control" placeholder="예: 보안팀 수석">
-                </div>
-                <div class="form-group">
-                    <label>부서명</label>
-                    <input type="text" id="userDeptInput" class="form-control" placeholder="예: 정보보안팀">
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeAddUserModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">등록하기</button>
-                </div>
-            </form>
+    <div class="glass-card">
+        <div class="kpi-header">
+            <span>연결된 개인기기</span>
+            <div class="kpi-icon icon-cyan"><i class="fa-solid fa-desktop"></i></div>
+        </div>
+        <div class="kpi-value" id="kpi-total-devices">0</div>
+        <div class="kpi-subtext">PC / 노트북 / 모바일 합계</div>
+    </div>
+
+    <div class="glass-card">
+        <div class="kpi-header">
+            <span>최상위 훈련 장비</span>
+            <div class="kpi-icon icon-amber"><i class="fa-solid fa-microchip"></i></div>
+        </div>
+        <div class="kpi-value" id="kpi-total-equipments">0</div>
+        <div class="kpi-subtext">러버더키 / USB 드롭 장비</div>
+    </div>
+
+    <div class="glass-card">
+        <div class="kpi-header">
+            <span>총 수집 위협 이벤트</span>
+            <div class="kpi-icon icon-rose"><i class="fa-solid fa-bolt"></i></div>
+        </div>
+        <div class="kpi-value" id="kpi-total-events">0</div>
+        <div class="kpi-subtext">전체 수집 행위 합계</div>
+    </div>
+</div>
+
+<!-- Merged Threat Analytics Section (Chart + Dynamic Type List) -->
+<div class="glass-card" style="margin-bottom: 1.5rem;">
+    <div class="section-title">
+        <h3>위험 행위 수집 현황 및 유형별 수치</h3>
+    </div>
+    <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 2rem; align-items: center; margin-top: 1rem;">
+        <!-- Left: Chart Area -->
+        <div class="chart-container" style="height: 280px;">
+            <canvas id="threatDistributionChart"></canvas>
+        </div>
+
+        <!-- Right: Dynamic Type Breakdown List -->
+        <div id="dynamicThreatTypeList" style="display: flex; flex-direction: column; gap: 0.85rem; max-height: 280px; overflow-y: auto;">
+            <!-- Dynamically generated threat type cards -->
         </div>
     </div>
+</div>
 
-    <!-- Add Personal Device Modal -->
-    <div class="modal-overlay" id="addDeviceModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 style="font-size: 1.2rem;"><span id="targetUserNameSpan"></span> 님에게 개인 기기 연결</h3>
-                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddDeviceModal()"></i>
-            </div>
-            <form id="addDeviceForm" onsubmit="handleAddDeviceSubmit(event)">
-                <div class="form-group">
-                    <label>기기 명칭</label>
-                    <input type="text" id="deviceNameInput" class="form-control" placeholder="예: 업무용 랩탑, 개인 스마트폰" required>
-                </div>
-                <div class="form-group">
-                    <label>기기 유형</label>
-                    <select id="deviceTypeSelect" class="form-control">
-                        <option value="pc">데스크톱 PC</option>
-                        <option value="laptop">노트북 (Laptop)</option>
-                        <option value="mobile">모바일 스마트폰</option>
-                        <option value="tablet">태블릿</option>
-                        <option value="other">기타 개인 장비</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>OS 및 환경 정보</label>
-                    <input type="text" id="deviceOsInput" class="form-control" placeholder="예: Windows 11, iOS 17.4, macOS">
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeAddDeviceModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">기기 연결 등록</button>
-                </div>
-            </form>
-        </div>
+<!-- Realtime Event Feed Section (Vertically Below) -->
+<div class="glass-card">
+    <div class="section-title">
+        <h3>최근 감지 이벤트 피드</h3>
     </div>
-
-    <!-- Add Training Equipment Modal -->
-    <div class="modal-overlay" id="addEquipmentModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 style="font-size: 1.2rem;">최상위 훈련 전용 장비 등록</h3>
-                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddEquipmentModal()"></i>
-            </div>
-            <form id="addEquipmentForm" onsubmit="handleAddEquipmentSubmit(event)">
-                <div class="form-group">
-                    <label>장비명</label>
-                    <input type="text" id="eqNameInput" class="form-control" placeholder="예: 보안팀 훈련용 러버더키 1호" required>
-                </div>
-                <div class="form-group">
-                    <label>장비 유형</label>
-                    <select id="eqTypeSelect" class="form-control">
-                        <option value="rubber_ducky">USB 러버더키 (Rubber Ducky)</option>
-                        <option value="usb_drop">훈련용 USB 드롭 디바이스</option>
-                        <option value="wifi_pineapple">Wi-Fi Pineapple / 무선 훈련장비</option>
-                        <option value="other">기타 훈련 장비</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>시리얼/고유 번호</label>
-                    <input type="text" id="eqSerialInput" class="form-control" placeholder="예: RD-2026-001">
-                </div>
-                <div class="form-group">
-                    <label>등록자 (장비를 추가한 담당자)</label>
-                    <select id="eqCreatorSelect" class="form-control">
-                        <option value="">-- 선택 안함 (시스템 기본) --</option>
-                        {% for u in users %}
-                        <option value="{{ u.id }}">{{ u.name }} ({{ u.email }})</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>설명 및 용도</label>
-                    <input type="text" id="eqDescInput" class="form-control" placeholder="예: 2026년 3분기 USB 드롭 보안 점검용">
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeAddEquipmentModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">훈련 장비 등록</button>
-                </div>
-            </form>
-        </div>
+    <div class="event-feed" id="eventFeedList" style="max-height: 450px;">
+        <!-- Events dynamically loaded -->
     </div>
-
-    <!-- Dashboard App JS -->
-    <script src="/static/js/dashboard.js"></script>
-</body>
-</html>
+</div>
+{% endblock %}

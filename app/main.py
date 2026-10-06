@@ -58,22 +58,92 @@ async def root():
     return RedirectResponse(url="/dashboard")
 
 
-@app.get("/dashboard", include_in_schema=False)
-async def get_dashboard(
+async def _render_page(
     request: Request,
-    db: AsyncSession = Depends(get_db)
+    template_name: str,
+    active_tab: str,
+    page_title: str,
+    page_desc: str,
+    db: AsyncSession
 ):
-    """글래스모피즘 모던 대시보드 뷰 (API 문서에서 숨김)"""
     users_res = await db.execute(select(User).order_by(User.id))
     users = users_res.scalars().all()
 
     return templates.TemplateResponse(
         request=request,
-        name="dashboard.html",
+        name=template_name,
         context={
-            "email_templates": get_available_templates(),
-            "users": users
+            "active_tab": active_tab,
+            "page_title": page_title,
+            "page_desc": page_desc,
+            "users": users,
+            "email_templates": get_available_templates()
         }
+    )
+
+
+@app.get("/dashboard", include_in_schema=False)
+async def get_dashboard(request: Request, db: AsyncSession = Depends(get_db)):
+    """종합 현황 대시보드 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="dashboard.html",
+        active_tab="overview",
+        page_title="보안 인식 훈련 센터 대시보드",
+        page_desc="사내 직원 훈련용 피싱 메일, 폼 제출 및 최상위 훈련 장비(러버더키 등) 모니터링",
+        db=db
+    )
+
+
+@app.get("/users", include_in_schema=False)
+async def get_users_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """사용자 및 개인/업무용 기기 관리 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="users.html",
+        active_tab="users",
+        page_title="사용자 및 개인/업무용 기기 관리",
+        page_desc="사용자별 PC, 모바일, 태블릿 등 개인 기기 1:N 연결",
+        db=db
+    )
+
+
+@app.get("/equipments", include_in_schema=False)
+async def get_equipments_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """최상위 훈련 전용 장비 관리 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="equipments.html",
+        active_tab="equipments",
+        page_title="최상위 훈련 전용 장비 관리",
+        page_desc="사용자 종속 없이 센터 전체에서 최상위 공유 관리되는 훈련 장비 (러버더키, USB 드롭 등)",
+        db=db
+    )
+
+
+@app.get("/campaigns", include_in_schema=False)
+async def get_campaigns_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """보안 훈련 캠페인 & 이메일 템플릿 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="campaigns.html",
+        active_tab="campaigns",
+        page_title="보안 훈련 캠페인 & 메일 템플릿",
+        page_desc="피싱 이메일 템플릿 미리보기 및 훈련 발송",
+        db=db
+    )
+
+
+@app.get("/simulator", include_in_schema=False)
+async def get_simulator_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """위험 행위 비콘 시뮬레이터 (Playground) 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="simulator.html",
+        active_tab="simulator",
+        page_title="위험 행위 비콘 시뮬레이터 (Playground)",
+        page_desc="버튼 클릭으로 수집 백엔드 API 라이브 시험 전송 (실제 사내 훈련 데이터와 100% 분리 수집됨)",
+        db=db
     )
 
 

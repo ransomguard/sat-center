@@ -1,124 +1,39 @@
-/* RansomGuard SAT Center Dashboard JS */
+/* RansomGuard SAT Center Dashboard JS - Multi-Page Routing Version */
 const API_BASE = '/api/v1';
 const LS_KEY_INCLUDE_SIMULATION = 'rg_include_simulation';
 let threatChart = null;
 let currentTargetUserIdForDevice = null;
 
-/* LocalStorage Simulation Toggle Helpers */
 function getIncludeSimulationState() {
   return localStorage.getItem(LS_KEY_INCLUDE_SIMULATION) === 'true';
 }
 
-function handleSimulationToggleChange(checked) {
-  localStorage.setItem(LS_KEY_INCLUDE_SIMULATION, checked ? 'true' : 'false');
-  loadOverviewStats();
-  loadRecentEvents(false);
-}
-
-function initSimulationToggle() {
-  const toggleEl = document.getElementById('includeSimulationToggle');
-  if (toggleEl) {
-    toggleEl.checked = getIncludeSimulationState();
-    toggleEl.addEventListener('change', function(e) {
-      handleSimulationToggleChange(e.target.checked);
-    });
-  }
-}
-
-// 전역 window 바인딩
-window.getIncludeSimulationState = getIncludeSimulationState;
-window.initSimulationToggle = initSimulationToggle;
-window.handleSimulationToggleChange = handleSimulationToggleChange;
-window.toggleIncludeSimulation = handleSimulationToggleChange;
-
 document.addEventListener('DOMContentLoaded', () => {
-  initNavigation();
-  initSimulationToggle();
-  loadOverviewStats();
-  loadUsersAndDevices();
-  loadRecentEvents(false);
-  loadRecentEvents(true);
+  const path = window.location.pathname;
 
-  // 최초 로드 시 URL Hash 검사하여 탭 전환
-  handleInitialHash();
-
-  // 자동 새로고침 (5초마다 대시보드 통계 및 이벤트 피드 동기화)
-  setInterval(() => {
+  // 페이지 경로별 동적 데이터 로드
+  if (path === '/' || path === '/dashboard') {
     loadOverviewStats();
     loadRecentEvents(false);
-    loadRecentEvents(true);
-  }, 5000);
-});
 
-/* Navigation Tab Switcher with URL Hash Support */
-function initNavigation() {
-  const navItems = document.querySelectorAll('.nav-item');
-  navItems.forEach(item => {
-    item.addEventListener('click', () => {
-      const targetTab = item.getAttribute('data-tab');
-      const hashName = targetTab.replace('-tab', '');
-      window.location.hash = hashName; // URL 주소창 Hash 변경 (예: #users)
-    });
-  });
-
-  // URL Hash 변경 수신기 (새로고침, 뒤로가기, 해시 변경 감지)
-  window.addEventListener('hashchange', () => {
-    switchTabFromHash();
-  });
-}
-
-function handleInitialHash() {
-  if (window.location.hash) {
-    switchTabFromHash();
-  } else {
-    // 디폴트 overview
-    switchTab('overview-tab');
-  }
-}
-
-function switchTabFromHash() {
-  const hash = window.location.hash.replace('#', '');
-  if (!hash) return;
-  const targetTabId = `${hash}-tab`;
-  if (document.getElementById(targetTabId)) {
-    switchTab(targetTabId);
-  }
-}
-
-function switchTab(targetTabId) {
-  const navItems = document.querySelectorAll('.nav-item');
-  navItems.forEach(i => {
-    if (i.getAttribute('data-tab') === targetTabId) {
-      i.classList.add('active');
-    } else {
-      i.classList.remove('active');
-    }
-  });
-
-  document.querySelectorAll('.tab-content').forEach(tab => {
-    tab.classList.remove('active');
-  });
-
-  const activeTabEl = document.getElementById(targetTabId);
-  if (activeTabEl) {
-    activeTabEl.classList.add('active');
-  }
-
-  // 탭별 데이터 로드
-  if (targetTabId === 'users-tab') {
+    setInterval(() => {
+      loadOverviewStats();
+      loadRecentEvents(false);
+    }, 5000);
+  } else if (path === '/users') {
     loadUsersAndDevices();
-  } else if (targetTabId === 'equipments-tab') {
+  } else if (path === '/equipments') {
     loadTrainingEquipments();
-  } else if (targetTabId === 'overview-tab') {
-    loadOverviewStats();
-    loadRecentEvents(false);
-  } else if (targetTabId === 'simulator-tab') {
-    loadRecentEvents(true);
-  } else if (targetTabId === 'campaigns-tab') {
-    loadUsersAndDevices();
+  } else if (path === '/campaigns') {
     updateEmailTemplatePreview();
+  } else if (path === '/simulator') {
+    loadRecentEvents(true);
+
+    setInterval(() => {
+      loadRecentEvents(true);
+    }, 5000);
   }
-}
+});
 
 /* 1. Overview KPI Stats & Chart */
 async function loadOverviewStats() {

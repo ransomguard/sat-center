@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="display: flex; justify-content: flex-end; margin-bottom: 1.5rem;">
+    <button class="btn btn-primary" onclick="openAddUserModal()">
+        <i class="fa-solid fa-user-plus"></i> 신규 사용자 추가
+    </button>
+</div>
+
+<!-- Users Card Grid -->
+<div class="users-grid" id="usersGridContainer">
+    <!-- User Cards Dynamically Loaded -->
+</div>
+{% endblock %}
