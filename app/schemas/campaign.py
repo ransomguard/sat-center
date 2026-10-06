@@ -7,13 +7,21 @@ from app.models.campaign import CampaignStatus
 class CampaignCreate(BaseModel):
     name: str
     description: Optional[str] = None
+    target_department: Optional[str] = "전체"
+    template_code: Optional[str] = None
     template_id: Optional[int] = None
+
+
+class CampaignStatusUpdate(BaseModel):
+    status: CampaignStatus
 
 
 class CampaignResponse(BaseModel):
     id: int
     name: str
     description: Optional[str]
+    target_department: Optional[str]
+    template_code: Optional[str]
     status: CampaignStatus
     template_id: Optional[int]
     created_at: datetime

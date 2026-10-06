@@ -77,7 +77,9 @@ async def _render_page(
             "page_title": page_title,
             "page_desc": page_desc,
             "users": users,
-            "email_templates": get_available_templates()
+            "email_templates": get_available_templates(template_type="email"),
+            "campaign_templates": get_available_templates(template_type="campaign"),
+            "all_templates": get_available_templates()
         }
     )
 
@@ -121,17 +123,67 @@ async def get_equipments_page(request: Request, db: AsyncSession = Depends(get_d
     )
 
 
+@app.get("/emails", include_in_schema=False)
+async def get_emails_page():
+    return RedirectResponse(url="/emails/dispatch")
+
+
+@app.get("/emails/dispatch", include_in_schema=False)
+async def get_emails_dispatch_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """피싱 메일 훈련 발송 & 미리보기 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="emails.html",
+        active_tab="emails_dispatch",
+        page_title="메일 훈련 발송 & 미리보기",
+        page_desc="피싱 이메일 템플릿 미리보기 및 즉시 훈련 발송",
+        db=db
+    )
+
+
+@app.get("/emails/list", include_in_schema=False)
+async def get_emails_list_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """피싱 메일 발송 내역 & 목록 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="email_list.html",
+        active_tab="emails_list",
+        page_title="메일 발송 내역 & 목록",
+        page_desc="사내 임직원 대상 발송된 피싱 훈련 이메일 전송 결과 및 고유 토큰 관리",
+        db=db
+    )
+
+
 @app.get("/campaigns", include_in_schema=False)
-async def get_campaigns_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """보안 훈련 캠페인 & 이메일 템플릿 뷰"""
+async def get_campaigns_page():
+    return RedirectResponse(url="/campaigns/dispatch")
+
+
+@app.get("/campaigns/dispatch", include_in_schema=False)
+async def get_campaigns_dispatch_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """캠페인 훈련 발송 & 미리보기 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="campaign_dispatch.html",
+        active_tab="campaigns_dispatch",
+        page_title="캠페인 훈련 발송 & 미리보기",
+        page_desc="캠페인 전용 피싱 이메일 템플릿 미리보기 및 훈련 발송",
+        db=db
+    )
+
+
+@app.get("/campaigns/list", include_in_schema=False)
+async def get_campaigns_list_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """캠페인 관리 & 프로젝트 목록 뷰"""
     return await _render_page(
         request=request,
         template_name="campaigns.html",
-        active_tab="campaigns",
-        page_title="보안 훈련 캠페인 & 메일 템플릿",
-        page_desc="피싱 이메일 템플릿 미리보기 및 훈련 발송",
+        active_tab="campaigns_list",
+        page_title="캠페인 관리 & 프로젝트 목록",
+        page_desc="사내 부서별 보안 인식 훈련 프로젝트 등록, 실행 및 상태 관리",
         db=db
     )
+
 
 
 @app.get("/simulator", include_in_schema=False)

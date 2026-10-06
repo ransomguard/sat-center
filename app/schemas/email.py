@@ -7,6 +7,9 @@ class EmailTemplateID(str, Enum):
     PHISHING_SAMPLE = "phishing_sample"
     HR_SALARY_UPDATE = "hr_salary_update"
     SECURITY_INCIDENT_WARNING = "security_incident_warning"
+    CAMPAIGN_ANNUAL_TRAINING = "campaign_annual_training"
+    CAMPAIGN_QUARTERLY_SURVEY = "campaign_quarterly_survey"
+    CAMPAIGN_INCIDENT_DRILL = "campaign_incident_drill"
 
 
 class SendPhishingEmailRequest(BaseModel):

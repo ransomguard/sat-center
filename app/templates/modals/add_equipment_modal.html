@@ -1,0 +1,45 @@
+<!-- Add Training Equipment Modal -->
+<div class="modal-overlay" id="addEquipmentModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 style="font-size: 1.2rem;">최상위 훈련 전용 장비 등록</h3>
+            <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddEquipmentModal()"></i>
+        </div>
+        <form id="addEquipmentForm" onsubmit="handleAddEquipmentSubmit(event)">
+            <div class="form-group">
+                <label>장비명</label>
+                <input type="text" id="eqNameInput" class="form-control" placeholder="예: 보안팀 훈련용 러버더키 1호" required>
+            </div>
+            <div class="form-group">
+                <label>장비 유형</label>
+                <select id="eqTypeSelect" class="form-control">
+                    <option value="rubber_ducky">USB 러버더키 (Rubber Ducky)</option>
+                    <option value="usb_drop">훈련용 USB 드롭 디바이스</option>
+                    <option value="wifi_pineapple">Wi-Fi Pineapple / 무선 훈련장비</option>
+                    <option value="other">기타 훈련 장비</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>시리얼/고유 번호</label>
+                <input type="text" id="eqSerialInput" class="form-control" placeholder="예: RD-2026-001">
+            </div>
+            <div class="form-group">
+                <label>등록자 (장비를 추가한 담당자)</label>
+                <select id="eqCreatorSelect" class="form-control">
+                    <option value="">-- 선택 안함 (시스템 기본) --</option>
+                    {% for u in users %}
+                    <option value="{{ u.id }}">{{ u.name }} ({{ u.email }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>설명 및 용도</label>
+                <input type="text" id="eqDescInput" class="form-control" placeholder="예: 2026년 3분기 USB 드롭 보안 점검용">
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeAddEquipmentModal()">취소</button>
+                <button type="submit" class="btn btn-primary">훈련 장비 등록</button>
+            </div>
+        </form>
+    </div>
+</div>

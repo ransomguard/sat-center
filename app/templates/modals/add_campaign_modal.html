@@ -1,0 +1,42 @@
+<!-- Add Campaign Modal -->
+<div class="modal-overlay" id="addCampaignModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 style="font-size: 1.2rem;">신규 보안 훈련 캠페인 등록</h3>
+            <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddCampaignModal()"></i>
+        </div>
+        <form id="addCampaignForm" onsubmit="handleAddCampaignSubmit(event)">
+            <div class="form-group">
+                <label>캠페인 명칭</label>
+                <input type="text" id="campaignNameInput" class="form-control" placeholder="예: 2026년 2분기 사내 피싱 대응 훈련" required>
+            </div>
+            <div class="form-group">
+                <label>훈련 대상 부서</label>
+                <select id="campaignDeptSelect" class="form-control">
+                    <option value="전체">전체 부서 (사내 전 임직원)</option>
+                    <option value="정보보안팀">정보보안팀</option>
+                    <option value="경영지원팀">경영지원팀</option>
+                    <option value="개발팀">개발팀</option>
+                    <option value="인사팀">인사팀</option>
+                    <option value="마케팅팀">마케팅팀</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>사용 피싱 메일 템플릿</label>
+                <select id="campaignTemplateSelect" class="form-control">
+                    {% for tmpl in campaign_templates %}
+                    <option value="{{ tmpl.id }}">{{ tmpl.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>캠페인 설명 및 목표</label>
+                <textarea id="campaignDescInput" class="form-control" rows="3" placeholder="예: 인사/보안 공지 위장 피싱 이메일을 통한 임직원 수신/클릭률 측정 및 보안 인식 고취"></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeAddCampaignModal()">취소</button>
+                <button type="submit" class="btn btn-primary">캠페인 생성하기</button>
+            </div>
+        </form>
+    </div>
+</div>

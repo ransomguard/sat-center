@@ -24,8 +24,14 @@ document.addEventListener('DOMContentLoaded', () => {
     loadUsersAndDevices();
   } else if (path === '/equipments') {
     loadTrainingEquipments();
-  } else if (path === '/campaigns') {
+  } else if (path === '/campaigns' || path === '/campaigns/list') {
+    loadCampaigns();
+  } else if (path === '/campaigns/dispatch') {
     updateEmailTemplatePreview();
+  } else if (path === '/emails' || path === '/emails/dispatch') {
+    updateEmailTemplatePreview();
+  } else if (path === '/emails/list') {
+    loadEmailDispatches();
   } else if (path === '/simulator') {
     loadRecentEvents(true);
 
@@ -653,5 +659,224 @@ async function handleSendEmailSubmit(e) {
     alert('이메일 발송 중 네트워크 오류가 발생했습니다.');
   }
 }
+
+/* 7. Security Awareness Campaigns Management */
+function openAddCampaignModal() {
+  const modal = document.getElementById('addCampaignModal');
+  if (modal) modal.classList.add('open');
+}
+
+function closeAddCampaignModal() {
+  const modal = document.getElementById('addCampaignModal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function handleAddCampaignSubmit(e) {
+  e.preventDefault();
+  const name = document.getElementById('campaignNameInput').value;
+  const target_department = document.getElementById('campaignDeptSelect').value;
+  const template_code = document.getElementById('campaignTemplateSelect').value;
+  const description = document.getElementById('campaignDescInput').value;
+
+  try {
+    const res = await fetch(`${API_BASE}/campaigns/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, target_department, template_code, description })
+    });
+
+    if (res.ok) {
+      closeAddCampaignModal();
+      document.getElementById('addCampaignForm').reset();
+      loadCampaigns();
+    } else {
+      alert('캠페인 생성에 실패했습니다.');
+    }
+  } catch (err) {
+    console.error('Failed to create campaign:', err);
+    alert('캠페인 생성 중 오류가 발생했습니다.');
+  }
+}
+
+async function loadCampaigns() {
+  const container = document.getElementById('campaignListGrid');
+  if (!container) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/campaigns/`);
+    if (!res.ok) return;
+    const campaigns = await res.json();
+
+    if (campaigns.length === 0) {
+      container.innerHTML = `
+        <div class="glass-card" style="grid-column: 1 / -1; text-align: center; padding: 3rem 1rem;">
+          <i class="fa-solid fa-flag" style="font-size: 2.5rem; color: var(--text-sub); margin-bottom: 1rem;"></i>
+          <h4 style="color: #fff; margin-bottom: 0.5rem;">등록된 보안 훈련 캠페인이 없습니다.</h4>
+          <p style="color: var(--text-sub); font-size: 0.88rem; margin-bottom: 1.5rem;">새로운 사내 피싱 훈련 캠페인을 등록하고 임직원 보안 수신률을 모니터링해보세요.</p>
+          <button class="btn btn-primary" onclick="openAddCampaignModal()">
+            <i class="fa-solid fa-plus"></i> 신규 훈련 캠페인 생성
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    const statusBadgeMap = {
+      'draft': { label: '초안 (준비중)', class: 'badge', style: 'background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid #64748b;' },
+      'scheduled': { label: '예정됨', class: 'badge', style: 'background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;' },
+      'running': { label: '진행 중', class: 'badge', style: 'background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;' },
+      'completed': { label: '완료됨', class: 'badge', style: 'background: rgba(139, 92, 246, 0.2); color: #c084fc; border: 1px solid #8b5cf6;' }
+    };
+
+    container.innerHTML = campaigns.map(c => {
+      const statusInfo = statusBadgeMap[c.status] || { label: c.status, class: 'badge', style: '' };
+      const createdStr = new Date(c.created_at).toLocaleString();
+      const startedStr = c.started_at ? new Date(c.started_at).toLocaleString() : '미시작';
+      const endedStr = c.ended_at ? new Date(c.ended_at).toLocaleString() : '-';
+
+      return `
+        <div class="glass-card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid var(--primary);">
+          <div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+              <span class="${statusInfo.class}" style="${statusInfo.style}">${statusInfo.label}</span>
+              <button class="btn btn-secondary btn-sm" onclick="deleteCampaign(${c.id})" title="캠페인 삭제">
+                <i class="fa-solid fa-trash" style="color: var(--danger);"></i>
+              </button>
+            </div>
+            <h4 style="font-size: 1.1rem; color: #fff; margin-bottom: 0.5rem; font-weight: 600;">${c.name}</h4>
+            <p style="font-size: 0.85rem; color: var(--text-sub); margin-bottom: 1rem; line-height: 1.4;">${c.description || '설명 없음'}</p>
+
+            <div style="background: rgba(15, 23, 42, 0.4); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); font-size: 0.82rem; margin-bottom: 1rem;">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.35rem;">
+                <span style="color: var(--text-sub);">🎯 훈련 대상 부서:</span>
+                <span style="color: #fff; font-weight: 500;">${c.target_department || '전체'}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-sub);">✉️ 연동 템플릿:</span>
+                <span style="color: var(--secondary); font-weight: 500;">${c.template_code || '일반 이메일'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.2rem;">
+              <div>생성일: ${createdStr}</div>
+              ${c.started_at ? `<div>시작일: ${startedStr}</div>` : ''}
+              ${c.ended_at ? `<div>종료일: ${endedStr}</div>` : ''}
+            </div>
+
+            <div style="display: flex; gap: 0.5rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+              <select class="form-control" style="font-size: 0.8rem; padding: 0.4rem 0.6rem;" onchange="updateCampaignStatus(${c.id}, this.value)">
+                <option value="draft" ${c.status === 'draft' ? 'selected' : ''}>상태: 초안 (준비중)</option>
+                <option value="scheduled" ${c.status === 'scheduled' ? 'selected' : ''}>상태: 예정됨</option>
+                <option value="running" ${c.status === 'running' ? 'selected' : ''}>상태: 진행 중 (실행)</option>
+                <option value="completed" ${c.status === 'completed' ? 'selected' : ''}>상태: 완료됨 (종료)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('Failed to load campaigns:', err);
+  }
+}
+
+async function updateCampaignStatus(campaignId, status) {
+  try {
+    const res = await fetch(`${API_BASE}/campaigns/${campaignId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status })
+    });
+
+    if (res.ok) {
+      loadCampaigns();
+    } else {
+      alert('캠페인 상태 변경 실패');
+    }
+  } catch (err) {
+    console.error('Failed to update campaign status:', err);
+  }
+}
+
+async function deleteCampaign(campaignId) {
+  if (!confirm('이 보안 훈련 캠페인을 삭제하시겠습니까?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/campaigns/${campaignId}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadCampaigns();
+    } else {
+      alert('캠페인 삭제 실패');
+    }
+  } catch (err) {
+    console.error('Failed to delete campaign:', err);
+  }
+}
+
+window.openAddCampaignModal = openAddCampaignModal;
+window.closeAddCampaignModal = closeAddCampaignModal;
+window.handleAddCampaignSubmit = handleAddCampaignSubmit;
+window.updateCampaignStatus = updateCampaignStatus;
+window.deleteCampaign = deleteCampaign;
+
+/* Sidebar Navigation Accordion Submenu Toggle */
+function toggleNavSubmenu(btn) {
+  const isOpened = btn.classList.contains('opened');
+  const subMenu = btn.nextElementSibling;
+
+  if (isOpened) {
+    btn.classList.remove('opened');
+    if (subMenu) subMenu.classList.remove('open');
+  } else {
+    btn.classList.add('opened');
+    if (subMenu) subMenu.classList.add('open');
+  }
+}
+window.toggleNavSubmenu = toggleNavSubmenu;
+
+/* Email Dispatch History Loader */
+async function loadEmailDispatches() {
+  const container = document.getElementById('emailDispatchTableBody');
+  if (!container) return;
+
+  try {
+    const includeSim = getIncludeSimulationState();
+    let url = `${API_BASE}/emails/dispatches`;
+    if (!includeSim) {
+      url += `?is_simulation=false`;
+    }
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const dispatches = await res.json();
+
+    if (dispatches.length === 0) {
+      container.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-sub); padding: 2rem;">발송된 훈련 이메일 내역이 없습니다.</td></tr>`;
+      return;
+    }
+
+    container.innerHTML = dispatches.map(d => {
+      const simTag = d.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
+      const statusBadge = d.status === 'sent' 
+        ? `<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">발송 완료</span>`
+        : `<span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;">${d.status}</span>`;
+
+      return `
+        <tr>
+          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem;">${d.email_token}</td>
+          <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
+          <td style="font-weight: 500;">${d.subject}</td>
+          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
+          <td>${simTag}${statusBadge}</td>
+          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.sent_at || '-'}</td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('Failed to load email dispatches:', err);
+  }
+}
+window.loadEmailDispatches = loadEmailDispatches;
+
 
 

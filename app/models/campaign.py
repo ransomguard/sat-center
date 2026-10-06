@@ -33,6 +33,8 @@ class Campaign(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(200), index=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    target_department: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    template_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     status: Mapped[CampaignStatus] = mapped_column(Enum(CampaignStatus), default=CampaignStatus.DRAFT)
     template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("mail_templates.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())

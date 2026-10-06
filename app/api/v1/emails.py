@@ -20,12 +20,15 @@ from app.core.mailer import (
 router = APIRouter(prefix="/emails", tags=["Phishing Email Campaign"])
 
 
+from typing import Optional
+
+
 @router.get("/templates")
-async def list_email_templates():
+async def list_email_templates(type: Optional[str] = None):
     """
-    사용 가능한 이메일 템플릿 목록 조회 API
+    사용 가능한 이메일 템플릿 목록 조회 API (type="email" 또는 type="campaign" 구별 필터 지원)
     """
-    return get_available_templates()
+    return get_available_templates(template_type=type)
 
 
 import uuid
@@ -119,3 +122,35 @@ async def preview_phishing_email_template(
         include_pixel_img=True
     )
     return HTMLResponse(content=html_content, status_code=200)
+
+
+@router.get("/dispatches")
+async def list_email_dispatches(
+    is_simulation: Optional[bool] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    이메일 훈련 전송 내역 목록 조회 API
+    """
+    stmt = select(EmailDispatch).order_by(EmailDispatch.sent_at.desc())
+    if is_simulation is not None:
+        stmt = stmt.where(EmailDispatch.is_simulation == is_simulation)
+    res = await db.execute(stmt)
+    dispatches = res.scalars().all()
+    
+    return [
+        {
+            "id": d.id,
+            "email_token": d.email_token,
+            "user_id": d.user_id,
+            "target_email": d.target_email,
+            "target_name": d.target_name,
+            "template_id": d.template_id,
+            "subject": d.subject,
+            "is_simulation": d.is_simulation,
+            "status": d.status,
+            "sent_at": d.sent_at.strftime("%Y-%m-%d %H:%M:%S") if d.sent_at else None
+        }
+        for d in dispatches
+    ]
+

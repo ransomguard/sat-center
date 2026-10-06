@@ -12,21 +12,45 @@ logger = logging.getLogger("sat_center.mailer")
 AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
     {
         "id": "phishing_sample",
+        "type": "email",
         "name": "[보안공지] 긴급 계정 보안 인증",
         "file": "phishing_sample.html",
         "default_subject": "[긴급] 사내 계정 보안 인증 업데이트"
     },
     {
         "id": "hr_salary_update",
+        "type": "email",
         "name": "[인사팀] 성과급 및 연봉 조정 내역 안내",
         "file": "hr_salary_update.html",
         "default_subject": "[인사팀] 2026년 상반기 성과급 및 연봉 조정 내역 안내"
     },
     {
         "id": "security_incident_warning",
+        "type": "email",
         "name": "[보안경고] 해외 비정상 접속 시도 감지",
         "file": "security_incident_warning.html",
         "default_subject": "[보안경고] 해외 미승인 로그인 시도 감지 및 즉시 차단 안내"
+    },
+    {
+        "id": "campaign_annual_training",
+        "type": "campaign",
+        "name": "[캠페인] 2026 정기 사내 피싱 대처 훈련공지",
+        "file": "campaign_annual_training.html",
+        "default_subject": "[보안 훈련 캠페인] 2026년 사내 이메일 피싱 대응 점검 훈련"
+    },
+    {
+        "id": "campaign_quarterly_survey",
+        "type": "campaign",
+        "name": "[캠페인] 전사 보안 인식 평가 및 점검",
+        "file": "campaign_quarterly_survey.html",
+        "default_subject": "[캠페인] 전사 임직원 보안 인식 자가점검 및 설문"
+    },
+    {
+        "id": "campaign_incident_drill",
+        "type": "campaign",
+        "name": "[캠페인] 긴급 랜섬웨어 전파 대응 도모 훈련",
+        "file": "campaign_incident_drill.html",
+        "default_subject": "[캠페인] 랜섬웨어 전파 차단 및 긴급 침해사고 대응 훈련"
     }
 ]
 
@@ -35,7 +59,9 @@ EMAIL_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "em
 email_jinja_env = Environment(loader=FileSystemLoader(EMAIL_TEMPLATES_DIR), autoescape=True)
 
 
-def get_available_templates() -> List[Dict[str, str]]:
+def get_available_templates(template_type: Optional[str] = None) -> List[Dict[str, str]]:
+    if template_type:
+        return [t for t in AVAILABLE_TEMPLATES if t.get("type") == template_type]
     return AVAILABLE_TEMPLATES
 
 

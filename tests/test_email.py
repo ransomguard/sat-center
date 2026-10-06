@@ -81,11 +81,24 @@ async def test_list_email_templates():
         res = await ac.get("/api/v1/emails/templates")
         assert res.status_code == 200
         templates = res.json()
-        assert len(templates) >= 3
+        assert len(templates) >= 6
         tmpl_ids = [t["id"] for t in templates]
         assert "phishing_sample" in tmpl_ids
-        assert "hr_salary_update" in tmpl_ids
-        assert "security_incident_warning" in tmpl_ids
+        assert "campaign_annual_training" in tmpl_ids
+
+        # 1. email 전용 템플릿 필터링
+        email_res = await ac.get("/api/v1/emails/templates?type=email")
+        assert email_res.status_code == 200
+        email_tmpls = email_res.json()
+        assert all(t["type"] == "email" for t in email_tmpls)
+        assert len(email_tmpls) == 3
+
+        # 2. campaign 전용 템플릿 필터링
+        campaign_res = await ac.get("/api/v1/emails/templates?type=campaign")
+        assert campaign_res.status_code == 200
+        campaign_tmpls = campaign_res.json()
+        assert all(t["type"] == "campaign" for t in campaign_tmpls)
+        assert len(campaign_tmpls) == 3
 
 
 @pytest.mark.asyncio

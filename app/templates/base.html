@@ -46,11 +46,51 @@
                         <span>훈련용 전용 장비</span>
                     </a>
                 </li>
-                <li>
-                    <a href="/campaigns" class="nav-item {% if active_tab == 'campaigns' %}active{% endif %}" style="text-decoration: none;">
-                        <i class="fa-solid fa-paper-plane"></i>
-                        <span>훈련 캠페인</span>
-                    </a>
+                <li class="nav-group">
+                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
+                        <div style="display: flex; align-items: center; gap: 0.75rem;">
+                            <i class="fa-solid fa-flag"></i>
+                            <span>보안 훈련 캠페인</span>
+                        </div>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
+                    </button>
+                    <ul class="nav-sub-menu {% if active_tab.startswith('campaigns') %}open{% endif %}">
+                        <li>
+                            <a href="/campaigns/dispatch" class="nav-sub-item {% if active_tab == 'campaigns_dispatch' %}active{% endif %}">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span>캠페인 훈련 발송 & 미리보기</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/campaigns/list" class="nav-sub-item {% if active_tab == 'campaigns_list' %}active{% endif %}">
+                                <i class="fa-solid fa-list-check"></i>
+                                <span>캠페인 관리 & 프로젝트 목록</span>
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+                <li class="nav-group">
+                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('emails') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
+                        <div style="display: flex; align-items: center; gap: 0.75rem;">
+                            <i class="fa-solid fa-envelope"></i>
+                            <span>피싱 메일 훈련</span>
+                        </div>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
+                    </button>
+                    <ul class="nav-sub-menu {% if active_tab.startswith('emails') %}open{% endif %}">
+                        <li>
+                            <a href="/emails/dispatch" class="nav-sub-item {% if active_tab == 'emails_dispatch' %}active{% endif %}">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span>메일 훈련 발송 & 미리보기</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/emails/list" class="nav-sub-item {% if active_tab == 'emails_list' %}active{% endif %}">
+                                <i class="fa-solid fa-envelope-open-text"></i>
+                                <span>메일 발송 내역 & 목록</span>
+                            </a>
+                        </li>
+                    </ul>
                 </li>
                 <li>
                     <a href="/simulator" class="nav-item {% if active_tab == 'simulator' %}active{% endif %}" style="text-decoration: none;">
@@ -109,117 +149,8 @@
         </main>
     </div>
 
-    <!-- Add User Modal -->
-    <div class="modal-overlay" id="addUserModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 style="font-size: 1.2rem;">신규 사용자(직원) 등록</h3>
-                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddUserModal()"></i>
-            </div>
-            <form id="addUserForm" onsubmit="handleAddUserSubmit(event)">
-                <div class="form-group">
-                    <label>이름</label>
-                    <input type="text" id="userNameInput" class="form-control" placeholder="예: 홍길동" required>
-                </div>
-                <div class="form-group">
-                    <label>이메일 주소</label>
-                    <input type="email" id="userEmailInput" class="form-control" placeholder="gildong@company.com" required>
-                </div>
-                <div class="form-group">
-                    <label>직급</label>
-                    <input type="text" id="userPositionInput" class="form-control" placeholder="예: 보안팀 수석">
-                </div>
-                <div class="form-group">
-                    <label>부서명</label>
-                    <input type="text" id="userDeptInput" class="form-control" placeholder="예: 정보보안팀">
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeAddUserModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">등록하기</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Add Personal Device Modal -->
-    <div class="modal-overlay" id="addDeviceModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 style="font-size: 1.2rem;"><span id="targetUserNameSpan"></span> 님에게 개인 기기 연결</h3>
-                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddDeviceModal()"></i>
-            </div>
-            <form id="addDeviceForm" onsubmit="handleAddDeviceSubmit(event)">
-                <div class="form-group">
-                    <label>기기 명칭</label>
-                    <input type="text" id="deviceNameInput" class="form-control" placeholder="예: 업무용 랩탑, 개인 스마트폰" required>
-                </div>
-                <div class="form-group">
-                    <label>기기 유형</label>
-                    <select id="deviceTypeSelect" class="form-control">
-                        <option value="pc">데스크톱 PC</option>
-                        <option value="laptop">노트북 (Laptop)</option>
-                        <option value="mobile">모바일 스마트폰</option>
-                        <option value="tablet">태블릿</option>
-                        <option value="other">기타 개인 장비</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>OS 및 환경 정보</label>
-                    <input type="text" id="deviceOsInput" class="form-control" placeholder="예: Windows 11, iOS 17.4, macOS">
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeAddDeviceModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">기기 연결 등록</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Add Training Equipment Modal -->
-    <div class="modal-overlay" id="addEquipmentModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 style="font-size: 1.2rem;">최상위 훈련 전용 장비 등록</h3>
-                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddEquipmentModal()"></i>
-            </div>
-            <form id="addEquipmentForm" onsubmit="handleAddEquipmentSubmit(event)">
-                <div class="form-group">
-                    <label>장비명</label>
-                    <input type="text" id="eqNameInput" class="form-control" placeholder="예: 보안팀 훈련용 러버더키 1호" required>
-                </div>
-                <div class="form-group">
-                    <label>장비 유형</label>
-                    <select id="eqTypeSelect" class="form-control">
-                        <option value="rubber_ducky">USB 러버더키 (Rubber Ducky)</option>
-                        <option value="usb_drop">훈련용 USB 드롭 디바이스</option>
-                        <option value="wifi_pineapple">Wi-Fi Pineapple / 무선 훈련장비</option>
-                        <option value="other">기타 훈련 장비</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>시리얼/고유 번호</label>
-                    <input type="text" id="eqSerialInput" class="form-control" placeholder="예: RD-2026-001">
-                </div>
-                <div class="form-group">
-                    <label>등록자 (장비를 추가한 담당자)</label>
-                    <select id="eqCreatorSelect" class="form-control">
-                        <option value="">-- 선택 안함 (시스템 기본) --</option>
-                        {% for u in users %}
-                        <option value="{{ u.id }}">{{ u.name }} ({{ u.email }})</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>설명 및 용도</label>
-                    <input type="text" id="eqDescInput" class="form-control" placeholder="예: 2026년 3분기 USB 드롭 보안 점검용">
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeAddEquipmentModal()">취소</button>
-                    <button type="submit" class="btn btn-primary">훈련 장비 등록</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <!-- Page Specific Modals Block -->
+    {% block modals %}{% endblock %}
 
     <!-- Dashboard App JS -->
     <script src="/static/js/dashboard.js"></script>
