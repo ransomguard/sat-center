@@ -113,7 +113,7 @@ async def resolve_target_user(
     if mac_or_serial:
         dev_res = await db.execute(
             select(Device).options(selectinload(Device.user)).where(
-                (Device.mac_or_serial == mac_or_serial) | (Device.device_token == mac_or_serial)
+                (Device.mac_address == mac_or_serial) | (Device.serial_number == mac_or_serial) | (Device.device_token == mac_or_serial)
             )
         )
         dev = dev_res.scalar_one_or_none()
@@ -127,7 +127,8 @@ async def resolve_target_user(
                     "user_status": "registered",
                     "device_name": dev.device_name,
                     "os_info": dev.os_info,
-                    "mac_or_serial": dev.mac_or_serial
+                    "mac_address": dev.mac_address,
+                    "serial_number": dev.serial_number
                 }
             )
         else:

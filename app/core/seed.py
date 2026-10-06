@@ -65,22 +65,25 @@ async def seed_initial_data(db: AsyncSession):
 
     # 4. 사용자별 개인/업무용 기기 생성
     sample_devices = [
-        (created_users[0], "김보안 관제용 PC", DeviceType.PC, "Windows 11 Enterprise", "AA:BB:CC:DD:EE:01"),
-        (created_users[0], "김보안 업무용 맥북", DeviceType.LAPTOP, "macOS Sonoma", "MAC-ADMIN-MBP"),
-        (created_users[1], "홍길동 연구용 PC", DeviceType.PC, "Ubuntu 22.04 LTS", "MAC-HONG-PC"),
-        (created_users[1], "홍길동 아이폰 15", DeviceType.MOBILE, "iOS 17.4", "MAC-HONG-IPHONE"),
-        (created_users[2], "이영희 업무용 랩탑", DeviceType.LAPTOP, "Windows 11 Pro", "MAC-LEE-LAPTOP"),
-        (created_users[3], "김철수 개발용 랩탑", DeviceType.LAPTOP, "macOS Sonoma", "MAC-CHULSOO-DEV"),
-        (created_users[4], "박민수 재무 PC", DeviceType.PC, "Windows 11 Pro", "MAC-MINSU-PC"),
-        (created_users[6], "정우성 영업 갤럭시", DeviceType.MOBILE, "Android 14", "MAC-WOOSUNG-GALAXY")
+        (created_users[0], "김보안 관제용 PC", DeviceType.PC, "Windows 11 Enterprise", "AA:BB:CC:DD:EE:01", "SN-ADMIN-PC-01", "192.168.1.10", "fe80::10"),
+        (created_users[0], "김보안 업무용 맥북", DeviceType.LAPTOP, "macOS Sonoma", "C0:2D:E4:11:22:33", "MAC-ADMIN-MBP", "192.168.1.11", "fe80::11"),
+        (created_users[1], "홍길동 연구용 PC", DeviceType.PC, "Ubuntu 22.04 LTS", "00:11:22:33:44:55", "MAC-HONG-PC", "192.168.1.45", "fe80::45"),
+        (created_users[1], "홍길동 아이폰 15", DeviceType.MOBILE, "iOS 17.4", "F8:E0:79:88:99:00", "MAC-HONG-IPHONE", "192.168.1.46", "fe80::46"),
+        (created_users[2], "이영희 업무용 랩탑", DeviceType.LAPTOP, "Windows 11 Pro", "12:34:56:78:90:AB", "MAC-LEE-LAPTOP", "192.168.1.88", "fe80::88"),
+        (created_users[3], "김철수 개발용 랩탑", DeviceType.LAPTOP, "macOS Sonoma", "A1:B2:C3:D4:E5:F6", "MAC-CHULSOO-DEV", "192.168.1.102", "fe80::102"),
+        (created_users[4], "박민수 재무 PC", DeviceType.PC, "Windows 11 Pro", "E4:F5:67:89:AB:CD", "MAC-MINSU-PC", "192.168.1.115", "fe80::115"),
+        (created_users[6], "정우성 영업 갤럭시", DeviceType.MOBILE, "Android 14", "3C:52:A1:B2:C3:D4", "MAC-WOOSUNG-GALAXY", "192.168.1.130", "fe80::130")
     ]
-    for user, dev_name, dev_type, os_info, mac_serial in sample_devices:
+    for user, dev_name, dev_type, os_info, mac_addr, serial_num, ip4, ip6 in sample_devices:
         device = Device(
             user_id=user.id,
             device_name=dev_name,
             device_type=dev_type,
             os_info=os_info,
-            mac_or_serial=mac_serial,
+            mac_address=mac_addr,
+            serial_number=serial_num,
+            ipv4_address=ip4,
+            ipv6_address=ip6,
             device_token=f"dev_{generate_tracking_token(16)}"
         )
         db.add(device)

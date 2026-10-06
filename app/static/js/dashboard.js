@@ -267,9 +267,17 @@ function renderUserCard(user, devices) {
     if (d.device_type === 'laptop') icon = 'fa-laptop';
     if (d.device_type === 'tablet') icon = 'fa-tablet-screen-button';
 
+    let netInfo = [];
+    if (d.ipv4_address) netInfo.push(`IPv4: ${d.ipv4_address}`);
+    if (d.ipv6_address) netInfo.push(`IPv6: ${d.ipv6_address}`);
+    if (d.mac_address) netInfo.push(`MAC: ${d.mac_address}`);
+    if (d.serial_number) netInfo.push(`S/N: ${d.serial_number}`);
+    const netInfoStr = netInfo.length > 0 ? ` (${netInfo.join(' | ')})` : '';
+
     return `
-      <div class="device-chip">
+      <div class="device-chip" title="${d.device_name}${netInfoStr}">
         <i class="fa-solid ${icon}"></i> ${d.device_name}
+        <span style="font-size:0.7rem; color:var(--secondary); margin-left:4px;">${netInfoStr}</span>
         <i class="fa-solid fa-xmark" style="cursor:pointer; margin-left:4px; color: var(--danger);" onclick="deleteDevice(${d.id})"></i>
       </div>
     `;
@@ -414,12 +422,24 @@ async function handleAddDeviceSubmit(e) {
   const device_name = document.getElementById('deviceNameInput').value;
   const device_type = document.getElementById('deviceTypeSelect').value;
   const os_info = document.getElementById('deviceOsInput').value;
+  const mac_address = document.getElementById('deviceMacAddressInput') ? document.getElementById('deviceMacAddressInput').value.trim() : '';
+  const serial_number = document.getElementById('deviceSerialNumberInput') ? document.getElementById('deviceSerialNumberInput').value.trim() : '';
+  const ipv4_address = document.getElementById('deviceIpv4Input') ? document.getElementById('deviceIpv4Input').value.trim() : '';
+  const ipv6_address = document.getElementById('deviceIpv6Input') ? document.getElementById('deviceIpv6Input').value.trim() : '';
 
   try {
     const res = await fetch(`${API_BASE}/users/${currentTargetUserIdForDevice}/devices`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_name, device_type, os_info })
+      body: JSON.stringify({
+        device_name,
+        device_type,
+        os_info,
+        mac_address: mac_address || null,
+        serial_number: serial_number || null,
+        ipv4_address: ipv4_address || null,
+        ipv6_address: ipv6_address || null
+      })
     });
 
     if (res.ok) {

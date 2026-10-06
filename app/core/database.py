@@ -32,5 +32,11 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db():
+    import app.models.user  # noqa
+    import app.models.device  # noqa
+    import app.models.equipment  # noqa
+    import app.models.event_log  # noqa
+    import app.models.campaign  # noqa
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

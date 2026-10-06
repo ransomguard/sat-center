@@ -37,7 +37,10 @@ async def register_device_for_user(
         device_name=payload.device_name,
         device_type=payload.device_type,
         os_info=payload.os_info,
-        mac_or_serial=payload.mac_or_serial,
+        mac_address=payload.mac_address,
+        serial_number=payload.serial_number,
+        ipv4_address=payload.ipv4_address,
+        ipv6_address=payload.ipv6_address,
         device_token=device_token
     )
     db.add(device)

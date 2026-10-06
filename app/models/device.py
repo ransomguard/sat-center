@@ -23,7 +23,10 @@ class Device(Base):
     device_name: Mapped[str] = mapped_column(String(150))
     device_type: Mapped[DeviceType] = mapped_column(Enum(DeviceType), default=DeviceType.PC)
     os_info: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    mac_or_serial: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    mac_address: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    serial_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    ipv4_address: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
+    ipv6_address: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     device_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
 
     registered_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())

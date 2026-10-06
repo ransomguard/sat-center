@@ -1,0 +1,48 @@
+import pytest
+from httpx import AsyncClient, ASGITransport
+from app.main import app
+
+
+@pytest.mark.asyncio
+async def test_user_creation_and_device_registration_with_network_info():
+    """사용자 순수 등록 및 개인기기 연결 (MAC 주소, 시리얼 번호, IPv4, IPv6) API 테스트"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. 사용자 순수 신규 등록 (사용자 폼에는 네트워크 정보 미포함)
+        user_res = await ac.post("/api/v1/users/", json={
+            "name": "네트워크 테스트 사용자",
+            "email": "net.test@company.com",
+            "position": "네트워크 엔지니어",
+            "department_name": "정보보안팀"
+        })
+        assert user_res.status_code == 201
+        user_data = user_res.json()
+        user_id = user_data["id"]
+
+        # 2. 사용자 상세 조회 (등록 초기에는 기기 없음)
+        detail_res = await ac.get(f"/api/v1/users/{user_id}")
+        assert detail_res.status_code == 200
+        detail_data = detail_res.json()
+        assert len(detail_data["devices"]) == 0
+
+        # 3. 개인 기기 연결 등록 (MAC 주소, 시리얼 번호, IPv4, IPv6 포함)
+        dev_res = await ac.post(f"/api/v1/users/{user_id}/devices", json={
+            "device_name": "테스트 업무용 랩탑",
+            "device_type": "laptop",
+            "os_info": "macOS Sequoia",
+            "mac_address": "00:11:22:33:44:55",
+            "serial_number": "SN-MAC-LAPTOP-99",
+            "ipv4_address": "10.0.0.123",
+            "ipv6_address": "2001:db8::1"
+        })
+        assert dev_res.status_code == 201
+        dev_data = dev_res.json()
+        assert dev_data["mac_address"] == "00:11:22:33:44:55"
+        assert dev_data["serial_number"] == "SN-MAC-LAPTOP-99"
+        assert dev_data["ipv4_address"] == "10.0.0.123"
+        assert dev_data["ipv6_address"] == "2001:db8::1"
+
+        # 4. 기기 전체 목록 재확인
+        dev_list_res = await ac.get(f"/api/v1/users/{user_id}/devices")
+        assert dev_list_res.status_code == 200
+        dev_list = dev_list_res.json()
+        assert len(dev_list) == 1
