@@ -39,6 +39,13 @@ document.addEventListener('DOMContentLoaded', () => {
       loadRecentEvents(true);
     }, 5000);
   }
+
+  // 모달 오버레이(배경) 클릭 시 닫기 전역 핸들러
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('modal-overlay')) {
+      e.target.classList.remove('open');
+    }
+  });
 });
 
 /* 1. Overview KPI Stats & Chart */

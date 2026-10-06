@@ -489,6 +489,7 @@ body {
   opacity: 0;
   pointer-events: none;
   transition: var(--transition);
+  cursor: pointer;
 }
 
 .modal-overlay.open {
@@ -504,6 +505,7 @@ body {
   max-width: 500px;
   padding: 2rem;
   box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+  cursor: default;
 }
 
 .modal-header {
