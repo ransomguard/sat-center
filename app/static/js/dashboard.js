@@ -287,6 +287,23 @@ async function loadRecentEvents(isSim = false) {
   }
 }
 
+async function seedUsers() {
+  if (!confirm('샘플 임직원 10명, 부서, 개인기기 및 최상위 훈련 전용 장비 초기 시드 데이터를 생성하시겠습니까?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/users/seed`, { method: 'POST' });
+    if (res.ok) {
+      alert('초기 시드 데이터가 성공적으로 생성되었습니다!');
+      window.location.reload();
+    } else {
+      alert('시드 데이터 생성 실패');
+    }
+  } catch (err) {
+    console.error('Failed to seed users:', err);
+    alert('시드 생성 중 네트워크 오류가 발생했습니다.');
+  }
+}
+window.seedUsers = seedUsers;
+
 /* 3. Users & Personal Devices */
 async function loadUsersAndDevices() {
   try {
@@ -298,7 +315,7 @@ async function loadUsersAndDevices() {
     if (!container) return;
 
     if (users.length === 0) {
-      container.innerHTML = '<div style="color: var(--text-sub); text-align: center; grid-column: 1/-1; padding: 3rem;">등록된 사용자가 없습니다. "신규 사용자 추가" 버튼을 눌러 등록해 주세요.</div>';
+      container.innerHTML = '<div style="color: var(--text-sub); text-align: center; grid-column: 1/-1; padding: 3rem;">등록된 사용자가 없습니다. 상단 헤더의 "시드 데이터 삽입" 또는 "신규 사용자 추가" 버튼을 사용해 주세요.</div>';
       return;
     }
 

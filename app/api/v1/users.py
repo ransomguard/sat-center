@@ -11,6 +11,16 @@ from app.schemas.user import UserCreate, UserResponse, UserDetailResponse
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
+@router.post("/seed", status_code=status.HTTP_201_CREATED)
+async def seed_initial_users(db: AsyncSession = Depends(get_db)):
+    """
+    대시보드 수동 실행용 시드 데이터(임직원 10명, 개인기기, 최상위 훈련 장비, 수집 이벤트) 생성 API
+    """
+    from app.core.seed import seed_initial_data
+    await seed_initial_data(db)
+    return {"status": "success", "message": "초기 훈련 데이터 10명이 성공적으로 시드 생성되었습니다."}
+
+
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def create_user(
     payload: UserCreate,

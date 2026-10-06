@@ -71,6 +71,12 @@
                     <p>사내 직원 훈련용 피싱 메일, 폼 제출 및 최상위 훈련 장비(러버더키 등) 모니터링</p>
                 </div>
                 <div style="display: flex; align-items: center; gap: 1rem;">
+                    <!-- Seed Data Creation Button in Top Bar Header -->
+                    {% if not users %}
+                    <button class="btn btn-secondary" onclick="seedUsers()" style="border-color: var(--primary); color: #a5b4fc; background: rgba(99, 102, 241, 0.15);">
+                        <i class="fa-solid fa-seedling" style="color: var(--primary);"></i> 시드 데이터 삽입 (10명)
+                    </button>
+                    {% else %}
                     <!-- Simulation Data Toggle Switch (LocalStorage Saved) -->
                     <div class="simulation-toggle-wrapper">
                         <label class="toggle-label" for="includeSimulationToggle">🧪 시뮬레이션 데이터 포함</label>
@@ -79,6 +85,7 @@
                             <span class="toggle-slider"></span>
                         </label>
                     </div>
+                    {% endif %}
                     <div class="status-pill">
                         <div class="status-dot"></div>
                         <span>수집 센터 정상 가동 중</span>

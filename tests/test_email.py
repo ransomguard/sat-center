@@ -30,6 +30,7 @@ async def test_email_send_simulation_mode():
 async def test_email_dispatch_and_get_tracking():
     """이메일 발송 시 생성된 email_token 기반 GET 개봉(/pixel) 및 링크 클릭(/click) 트래킹 테스트"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        await ac.post("/api/v1/users/seed")
         # 1. 훈련 메일 발송 (User ID 1 = admin.kim@company.com)
         send_res = await ac.post("/api/v1/emails/send", json={
             "user_id": 1,
@@ -58,6 +59,7 @@ async def test_email_dispatch_and_get_tracking():
 async def test_email_send_registered_user():
     """등록된 user_id 지정 이메일 발송 API 테스트"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        await ac.post("/api/v1/users/seed")
         # User id 1 is seeded (admin.kim@company.com)
         res = await ac.post("/api/v1/emails/send", json={
             "user_id": 1,

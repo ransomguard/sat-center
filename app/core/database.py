@@ -34,8 +34,3 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-
-    # 시드 데이터 자동 삽입 (임시 사용자 10명, 훈련 장비, 피싱 이메일 템플릿)
-    async with AsyncSessionLocal() as session:
-        from app.core.seed import seed_initial_data
-        await seed_initial_data(session)
