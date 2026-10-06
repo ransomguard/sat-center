@@ -99,11 +99,11 @@ center/
 
 ### 4) HTTP 트래킹 비콘 및 유형별 전용 Body 규정
 
-- **POST 전용 & 단일 통합 Body DTO 규정 (`TrackingPayload`)**: 모든 트래킹 엔드포인트에서 GET 메소드 및 URL 내 `{token}` 경로 파라미터가 모두 제거되고 **POST 전용 JSON Body** 단일 통합 DTO인 `TrackingPayload`로 규격화되었습니다. 딱 4개의 필드만으로 전용 바디를 구성합니다:
-  - `POST /api/v1/track/pixel`: `TrackingPayload` (`token`, `is_simulation`, 선택적 `user_email`, 선택적 `mac_or_serial`)
-  - `POST /api/v1/track/click`: `TrackingPayload` (`token`, `is_simulation`, 선택적 `user_email`, 선택적 `mac_or_serial`)
-  - `POST /api/v1/track/submit`: `TrackingPayload` (`token`, `is_simulation`, 선택적 `user_email`, 선택적 `mac_or_serial`)
-  - `POST /api/v1/track/beacon`: `TrackingPayload` (`token`, `is_simulation`, 선택적 `user_email`, 선택적 `mac_or_serial`)
+- **POST 전용 & 엔드포인트별 전용 Body DTO 규정**: 모든 트래킹 엔드포인트는 공통 Base DTO(`TrackingPayloadBase`: `token`, `is_simulation`)를 상속하되 불필요한 필드가 제외된 엔드포인트 전용 DTO로 수신합니다:
+  - `POST /api/v1/track/pixel`: `EmailPixelPayload` (`token`, `is_simulation`, 선택적 `user_email`)
+  - `POST /api/v1/track/click`: `LinkClickPayload` (`token`, `is_simulation`, 선택적 `user_email`)
+  - `POST /api/v1/track/submit`: `FormSubmitPayload` (`token`, `is_simulation`, 선택적 `user_email`)
+  - `POST /api/v1/track/beacon`: `DuckyBeaconPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, 선택적 `user_email`)
 - **훈련 전용 장비(`TrainingEquipment`) 토큰 검증**:
   - `token` 키는 **최상위 훈련 전용 장비(`TrainingEquipment`)의 식별 전용 값**입니다 (`device_token` 또는 `serial_number`).
   - `is_simulation=False`인 실제 훈련 수집 시 센터에 정식 등록되지 않은 훈련 장비의 요청은 `{"status": "ignored", "recorded": false}` 응답을 반환하고 **`EventLog`에 저장하지 않으며 통계에서 엄격히 제외**합니다.

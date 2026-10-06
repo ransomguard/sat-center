@@ -178,10 +178,10 @@ async def test_post_body_tracking_all_types():
 
 
 @pytest.mark.asyncio
-async def test_unified_tracking_payload_4_fields():
-    """통합 TrackingPayload 4개 필드(token, is_simulation, user_email, mac_or_serial) 검증"""
+async def test_endpoint_specific_payload_schemas():
+    """엔드포인트별 분리된 전용 Payload 스키마 (EmailPixelPayload, LinkClickPayload, FormSubmitPayload, DuckyBeaconPayload) 검증"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # 1. Email open with user_email
+        # 1. Email open with EmailPixelPayload (token, user_email, is_simulation)
         res_pixel = await ac.post("/api/v1/track/pixel", json={
             "token": "RD-2026-001",
             "user_email": "admin.kim@company.com",
@@ -190,16 +190,16 @@ async def test_unified_tracking_payload_4_fields():
         assert res_pixel.status_code == 200
         assert res_pixel.json()["status"] == "recorded"
 
-        # 2. Link click with mac_or_serial
+        # 2. Link click with LinkClickPayload (token, user_email, is_simulation)
         res_click = await ac.post("/api/v1/track/click", json={
             "token": "RD-2026-001",
-            "mac_or_serial": "AA:BB:CC:DD:EE:01",
+            "user_email": "admin.kim@company.com",
             "is_simulation": False
         })
         assert res_click.status_code == 200
         assert res_click.json()["status"] == "recorded"
 
-        # 3. Form submit with 4 fields
+        # 3. Form submit with FormSubmitPayload (token, user_email, is_simulation)
         res_submit = await ac.post("/api/v1/track/submit", json={
             "token": "RD-2026-001",
             "user_email": "gildong.hong@company.com",
@@ -208,7 +208,7 @@ async def test_unified_tracking_payload_4_fields():
         assert res_submit.status_code == 200
         assert res_submit.json()["status"] == "recorded"
 
-        # 4. Beacon with 4 fields
+        # 4. Beacon with DuckyBeaconPayload (token, mac_or_serial, is_simulation)
         res_beacon = await ac.post("/api/v1/track/beacon", json={
             "token": "RD-2026-001",
             "mac_or_serial": "MAC-ADMIN-MBP",

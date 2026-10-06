@@ -246,21 +246,33 @@ async function loadRecentEvents(isSim = false) {
 
     feedEl.innerHTML = events.map(evt => {
       const timeStr = new Date(evt.timestamp).toLocaleTimeString();
-      let payloadStr = '';
-      if (evt.payload_details) {
-        if (evt.payload_details.hostname) payloadStr = `[Host: ${evt.payload_details.hostname}]`;
-        else if (evt.payload_details.masked_password) payloadStr = `[User: ${evt.payload_details.username_or_email}]`;
+      const details = evt.payload_details || {};
+      const isUnregistered = details.user_status === 'unregistered' || (!evt.user_id && (details.raw_email || details.user_email || details.mac_or_serial));
+
+      let userTagStr = '';
+      if (details.user_name) {
+        userTagStr = `[${details.user_name}]`;
+      } else if (details.user_email) {
+        userTagStr = `[${details.user_email}]`;
+      } else if (details.mac_or_serial) {
+        userTagStr = `[MAC: ${details.mac_or_serial}]`;
+      }
+
+      if (details.hostname) {
+        userTagStr += ` (PC: ${details.hostname})`;
       }
 
       const simTag = evt.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
+      const unregTag = isUnregistered ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록 시도</span>` : '';
 
       return `
         <div class="event-item">
           <div>
             ${simTag}
+            ${unregTag}
             <span class="badge badge-${evt.event_type}">${evt.event_type}</span>
-            <span style="margin-left: 0.5rem; color: var(--text-main);">${evt.ip_address}</span>
-            <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${payloadStr}</span>
+            <span style="margin-left: 0.5rem; color: var(--text-main); font-weight: 500;">${evt.ip_address}</span>
+            <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${userTagStr}</span>
           </div>
           <div style="color: var(--text-sub); font-size: 0.78rem;">${timeStr}</div>
         </div>

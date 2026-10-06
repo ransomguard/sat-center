@@ -38,6 +38,10 @@ async def get_stats_overview(
 
     total_events = (await db.execute(select(func.count()).select_from(event_query.subquery()))).scalar() or 0
 
+    # 미등록 사용자/계정 위협 수집 건수 집계 (user_id IS NULL)
+    unreg_query = event_query.where(EventLog.user_id.is_(None))
+    unregistered_events_count = (await db.execute(select(func.count()).select_from(unreg_query.subquery()))).scalar() or 0
+
     # 유형별 동적 집계 (group by event_type)
     type_stmt = select(EventLog.event_type, func.count(EventLog.id))
     if include_simulation:
@@ -66,6 +70,7 @@ async def get_stats_overview(
         link_click_count=click_count,
         form_submit_count=submit_count,
         ducky_beacon_count=ducky_count,
+        unregistered_events_count=unregistered_events_count,
         event_type_counts=event_type_counts
     )
 

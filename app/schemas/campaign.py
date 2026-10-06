@@ -33,4 +33,5 @@ class StatsOverview(BaseModel):
     link_click_count: int
     form_submit_count: int
     ducky_beacon_count: int
+    unregistered_events_count: int = 0  # 미등록 계정/기기 위협 수집 건수
     event_type_counts: Dict[str, int] = {} # 모든 위협 수집 유형별 동적 집계 맵
