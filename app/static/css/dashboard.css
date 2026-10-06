@@ -66,6 +66,10 @@ body {
   flex-direction: column;
   padding: 1.5rem 1rem;
   z-index: 10;
+  position: sticky;
+  top: 0;
+  left: 0;
+  height: 100vh;
 }
 
 .brand {
@@ -101,10 +105,40 @@ body {
 }
 
 .nav-menu {
+  flex: 1;
   list-style: none;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.nav-menu::-webkit-scrollbar {
+  width: 4px;
+}
+
+.nav-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nav-menu::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+
+.nav-menu::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.sidebar-footer {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .nav-item {
