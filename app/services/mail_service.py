@@ -8,6 +8,7 @@ from app.models.user import User
 from app.models.email_dispatch import EmailDispatch
 from app.core.mailer import send_phishing_email
 from app.core.config import settings
+from app.core.events import stats_broadcaster
 
 
 class MailService:
@@ -73,6 +74,7 @@ async def execute_email_send(payload: Any, db: AsyncSession):
     )
     db.add(dispatch_record)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "email_dispatched"})
 
     res = await send_phishing_email(
         to_email=to_email,

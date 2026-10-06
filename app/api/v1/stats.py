@@ -95,3 +95,30 @@ async def list_recent_events(
 
     res = await db.execute(stmt)
     return res.scalars().all()
+
+
+import json
+import asyncio
+from fastapi.responses import StreamingResponse
+from app.core.events import stats_broadcaster
+
+@router.get("/stream")
+async def stream_stats_updates():
+    """
+    대시보드 실시간 비동기 트래킹 이벤트를 수신하는 Server-Sent Events (SSE) 엔드포인트
+    (트래킹/시뮬레이션 이벤트 수집 발생 시 즉시 클라이언트로 브로드캐스트)
+    """
+    async def event_generator():
+        queue = stats_broadcaster.subscribe()
+        try:
+            yield "event: stats_update\ndata: {\"type\": \"connected\"}\n\n"
+            while True:
+                try:
+                    data = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"event: stats_update\ndata: {json.dumps(data)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            stats_broadcaster.unsubscribe(queue)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")

@@ -60,7 +60,9 @@ async def test_email_send_registered_user():
     """등록된 user_id 지정 이메일 발송 API 테스트"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
-        # User id 1 is seeded (admin.kim@company.com)
+        user_res = await ac.get("/api/v1/users/1")
+        user_email = user_res.json()["email"] if user_res.status_code == 200 else "admin.kim@company.com"
+
         res = await ac.post("/api/v1/emails/phishing/send", json={
             "user_id": 1,
             "subject": "[보안공지] 계정 점검",
@@ -69,7 +71,7 @@ async def test_email_send_registered_user():
         assert res.status_code == 200
         data = res.json()
         assert data["status"] == "success"
-        assert data["to"] == "admin.kim@company.com"
+        assert data["to"] == user_email
         assert "email_token" in data
         assert data["email_token"].startswith("emt_")
 

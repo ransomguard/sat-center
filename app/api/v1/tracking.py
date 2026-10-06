@@ -19,6 +19,7 @@ from app.schemas.tracking import (
     FormSubmitPayload,
     DuckyBeaconPayload
 )
+from app.core.events import stats_broadcaster
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
@@ -213,6 +214,7 @@ async def track_email_open_get(
     )
     db.add(event)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
 
     return Response(content=TRANSPARENT_GIF_BYTES, media_type="image/gif")
 
@@ -264,6 +266,7 @@ async def track_link_click_get(
     )
     db.add(event)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
     html_content = f"""<!DOCTYPE html>
 <html lang="ko">
@@ -343,6 +346,7 @@ async def track_email_open(
     )
     db.add(event)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
 
     return {
         "status": "recorded",
@@ -404,6 +408,7 @@ async def track_link_click(
     )
     db.add(event)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
     return {
         "status": "recorded",
@@ -466,6 +471,7 @@ async def track_form_submit(
     )
     db.add(event)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
 
     return {
         "status": "recorded",
@@ -529,6 +535,7 @@ async def track_ducky_beacon(
     )
     db.add(event)
     await db.commit()
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "ducky_beacon"})
 
     return {
         "status": "recorded",

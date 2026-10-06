@@ -11,15 +11,46 @@ function getIncludeSimulationState() {
 document.addEventListener('DOMContentLoaded', () => {
   const path = window.location.pathname;
 
-  // 페이지 경로별 동적 데이터 로드
+  // 상단 헤더 시뮬레이션 토글 버튼 이벤트 연동 및 localStorage 동기화
+  const simToggle = document.getElementById('includeSimulationToggle');
+  if (simToggle) {
+    simToggle.checked = getIncludeSimulationState();
+    simToggle.addEventListener('change', (e) => {
+      localStorage.setItem(LS_KEY_INCLUDE_SIMULATION, e.target.checked);
+      if (window.location.pathname === '/' || window.location.pathname === '/dashboard') {
+        loadOverviewStats();
+        loadRecentEvents(false);
+      } else if (window.location.pathname === '/emails/list' || window.location.pathname === '/phishing/list') {
+        loadEmailDispatches();
+      }
+    });
+  }
+
+  // 페이지 경로별 초기 동적 데이터 1회 로드
   if (path === '/' || path === '/dashboard') {
     loadOverviewStats();
     loadRecentEvents(false);
 
-    setInterval(() => {
-      loadOverviewStats();
-      loadRecentEvents(false);
-    }, 5000);
+    // SSE (Server-Sent Events) 기반 실시간 수집 이벤트 동기화
+    try {
+      const evtSource = new EventSource(`${API_BASE}/stats/stream`);
+      evtSource.addEventListener('stats_update', (e) => {
+        let data = {};
+        try { data = JSON.parse(e.data); } catch (_) {}
+        
+        const currentPath = window.location.pathname;
+        if (currentPath === '/' || currentPath === '/dashboard') {
+          loadOverviewStats();
+          loadRecentEvents(false);
+        } else if (currentPath === '/simulator') {
+          loadRecentEvents(true);
+        } else if (currentPath === '/emails/list' || currentPath === '/phishing/list') {
+          loadEmailDispatches();
+        }
+      });
+    } catch (e) {
+      console.warn('SSE EventSource setup failed:', e);
+    }
   } else if (path === '/users') {
     loadUsersAndDevices();
   } else if (path === '/equipments') {
@@ -28,16 +59,12 @@ document.addEventListener('DOMContentLoaded', () => {
     loadCampaigns();
   } else if (path === '/campaigns/dispatch') {
     updateEmailTemplatePreview();
-  } else if (path === '/emails' || path === '/emails/dispatch') {
+  } else if (path === '/emails' || path === '/emails/dispatch' || path === '/phishing/dispatch') {
     updateEmailTemplatePreview();
-  } else if (path === '/emails/list') {
+  } else if (path === '/emails/list' || path === '/phishing/list') {
     loadEmailDispatches();
   } else if (path === '/simulator') {
     loadRecentEvents(true);
-
-    setInterval(() => {
-      loadRecentEvents(true);
-    }, 5000);
   }
 
   // 모달 오버레이(배경) 클릭 시 닫기 전역 핸들러
@@ -48,6 +75,19 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+/* Helper: Realtime KPI Value Update with Visual Pulse Animation */
+function updateKpiValue(elemId, newValue) {
+  const el = document.getElementById(elemId);
+  if (!el) return;
+  const strVal = String(newValue);
+  if (el.innerText !== strVal) {
+    el.innerText = strVal;
+    el.classList.remove('kpi-updated');
+    void el.offsetWidth; // Trigger reflow for CSS animation restart
+    el.classList.add('kpi-updated');
+  }
+}
+
 /* 1. Overview KPI Stats & Chart */
 async function loadOverviewStats() {
   try {
@@ -56,10 +96,10 @@ async function loadOverviewStats() {
     if (!res.ok) return;
     const data = await res.json();
 
-    document.getElementById('kpi-total-users').innerText = data.total_users;
-    document.getElementById('kpi-total-devices').innerText = data.total_devices || 0;
-    document.getElementById('kpi-total-equipments').innerText = data.total_equipments || 0;
-    document.getElementById('kpi-total-events').innerText = data.total_events;
+    updateKpiValue('kpi-total-users', data.total_users);
+    updateKpiValue('kpi-total-devices', data.total_devices || 0);
+    updateKpiValue('kpi-total-equipments', data.total_equipments || 0);
+    updateKpiValue('kpi-total-events', data.total_events);
 
     // 통합 위험 행위 유형별 수치 & 비율(%) 렌더링
     renderDynamicThreatTypes(data.event_type_counts || {}, data.total_events || 0);
@@ -123,7 +163,7 @@ function renderThreatChart(stats) {
 
   if (threatChart) {
     threatChart.data.datasets[0].data = newData;
-    threatChart.update();
+    threatChart.update('none');
   } else {
     threatChart = new Chart(ctx, {
       type: 'doughnut',
@@ -536,6 +576,7 @@ async function simulatePixel() {
   });
   alert(`[시뮬레이터] 피싱 이메일 개봉 픽셀 모의 POST 요청이 전송되었습니다. (Equipment Token: ${token})`);
   loadRecentEvents(true);
+  loadOverviewStats();
 }
 
 async function simulateClick() {
@@ -547,6 +588,7 @@ async function simulateClick() {
   });
   alert(`[시뮬레이터] 피싱 링크 클릭 모의 POST 요청이 전송되었습니다. (Equipment Token: ${token})`);
   loadRecentEvents(true);
+  loadOverviewStats();
 }
 
 async function simulateFormSubmit() {
@@ -565,6 +607,7 @@ async function simulateFormSubmit() {
   const data = await res.json();
   alert(`[시뮬레이터] 피싱 폼 비밀번호 입력 시도가 로깅되었습니다.\n결과: ${data.message}`);
   loadRecentEvents(true);
+  loadOverviewStats();
 }
 
 async function simulateDuckyBeacon() {
@@ -583,6 +626,7 @@ async function simulateDuckyBeacon() {
   if (res.ok) {
     alert('[시뮬레이터] USB 러버더키 비콘 신호가 수신되어 시뮬레이션 전용 피드에 기록되었습니다!');
     loadRecentEvents(true);
+    loadOverviewStats();
   } else {
     alert('비콘 시크릿 토큰 인증 실패');
   }
