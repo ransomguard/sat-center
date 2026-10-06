@@ -3,6 +3,7 @@ from app.models.campaign import Campaign, MailTemplate, CampaignStatus
 from app.models.event_log import EventLog, EventType
 from app.models.device import Device, DeviceType
 from app.models.equipment import TrainingEquipment, EquipmentType
+from app.models.email_dispatch import EmailDispatch
 
 __all__ = [
     "Department",
@@ -15,5 +16,6 @@ __all__ = [
     "Device",
     "DeviceType",
     "TrainingEquipment",
-    "EquipmentType"
+    "EquipmentType",
+    "EmailDispatch"
 ]

@@ -16,12 +16,10 @@ class Settings(BaseSettings):
     BASE_URL: str = "http://localhost:8000"
     BEACON_SECRET_TOKEN: str = "rg_ducky_secret_beacon_2026"
 
-    # SMTP (Optional)
-    SMTP_HOST: Optional[str] = None
-    SMTP_PORT: int = 587
-    SMTP_USER: Optional[str] = None
-    SMTP_PASSWORD: Optional[str] = None
-    SMTP_FROM_NAME: str = "보안인식훈련센터"
+    # Mailtrap SDK Settings
+    MAILTRAP_API_TOKEN: Optional[str] = None
+    MAILTRAP_SENDER_EMAIL: str = "ransomguard@demomailtrap.co"
+    MAILTRAP_SENDER_NAME: str = "보안인식훈련센터"
 
     model_config = SettingsConfigDict(
         env_file=".env",

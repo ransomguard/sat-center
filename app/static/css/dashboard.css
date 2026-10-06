@@ -469,6 +469,15 @@ body {
   font-size: 0.9rem;
 }
 
+.form-control[readonly],
+.form-control.input-readonly {
+  background-color: rgba(15, 23, 42, 0.65) !important;
+  color: var(--text-sub) !important;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.05) !important;
+  box-shadow: none !important;
+}
+
 .form-control:focus {
   outline: none;
   border-color: var(--primary);

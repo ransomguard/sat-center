@@ -1,0 +1,27 @@
+from sqlalchemy import String, Integer, DateTime, ForeignKey, func, Boolean
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from datetime import datetime
+from typing import Optional
+from app.core.database import Base
+
+
+class EmailDispatch(Base):
+    """
+    훈련 이메일 전송 이력 및 고유 트래킹 토큰(email_token) 매핑 ORM 모델
+    """
+    __tablename__ = "email_dispatches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    email_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    target_email: Mapped[str] = mapped_column(String(255), index=True)
+    target_name: Mapped[str] = mapped_column(String(100))
+    template_id: Mapped[str] = mapped_column(String(100), default="phishing_sample")
+    subject: Mapped[str] = mapped_column(String(255))
+
+    is_simulation: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    status: Mapped[str] = mapped_column(String(50), default="sent")
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+
+    user: Mapped[Optional["User"]] = relationship("User")

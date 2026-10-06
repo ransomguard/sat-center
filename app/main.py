@@ -1,13 +1,18 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse, HTMLResponse
+from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 import os
 
 from app.core.config import settings
-from app.core.database import init_db
+from app.core.database import init_db, get_db
 from app.api.v1.router import api_v1_router
+from app.core.mailer import get_available_templates
+from app.models.user import User
 
 
 @asynccontextmanager
@@ -24,6 +29,10 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan
 )
+
+# Jinja2 Templates 마운트
+templates_dir = os.path.join(os.path.dirname(__file__), "templates")
+templates = Jinja2Templates(directory=templates_dir)
 
 # CORS Middleware
 app.add_middleware(
@@ -50,10 +59,22 @@ async def root():
 
 
 @app.get("/dashboard", include_in_schema=False)
-async def get_dashboard():
+async def get_dashboard(
+    request: Request,
+    db: AsyncSession = Depends(get_db)
+):
     """글래스모피즘 모던 대시보드 뷰 (API 문서에서 숨김)"""
-    template_path = os.path.join(os.path.dirname(__file__), "templates", "dashboard.html")
-    return FileResponse(template_path)
+    users_res = await db.execute(select(User).order_by(User.id))
+    users = users_res.scalars().all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html",
+        context={
+            "email_templates": get_available_templates(),
+            "users": users
+        }
+    )
 
 
 @app.get("/scalar", response_class=HTMLResponse, include_in_schema=False)

@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNavigation();
   initSimulationToggle();
   loadOverviewStats();
+  loadUsersAndDevices();
   loadRecentEvents(false);
   loadRecentEvents(true);
 
@@ -113,6 +114,9 @@ function switchTab(targetTabId) {
     loadRecentEvents(false);
   } else if (targetTabId === 'simulator-tab') {
     loadRecentEvents(true);
+  } else if (targetTabId === 'campaigns-tab') {
+    loadUsersAndDevices();
+    updateEmailTemplatePreview();
   }
 }
 
@@ -298,13 +302,6 @@ async function loadUsersAndDevices() {
       return;
     }
 
-    // Populate Creator Select in Equipment Modal
-    const creatorSelect = document.getElementById('eqCreatorSelect');
-    if (creatorSelect) {
-      creatorSelect.innerHTML = '<option value="">-- 선택 안함 (시스템 기본) --</option>' + 
-        users.map(u => `<option value="${u.id}">${u.name} (${u.email})</option>`).join('');
-    }
-
     // Fetch details with devices for each user
     const userCards = await Promise.all(users.map(async (u) => {
       const detailRes = await fetch(`${API_BASE}/users/${u.id}`);
@@ -369,6 +366,13 @@ async function loadTrainingEquipments() {
 
     const container = document.getElementById('equipmentsGridContainer');
     if (!container) return;
+
+    const emailEquipmentSelect = document.getElementById('sendEmailEquipmentSelect');
+    if (emailEquipmentSelect && equipments.length > 0) {
+      emailEquipmentSelect.innerHTML = equipments.map(eq => 
+        `<option value="${eq.device_token}">${eq.equipment_name} (${eq.device_token.substring(0, 10)}...)</option>`
+      ).join('');
+    }
 
     if (equipments.length === 0) {
       container.innerHTML = '<div style="color: var(--text-sub); text-align: center; grid-column: 1/-1; padding: 3rem;">등록된 훈련용 전용 장비가 없습니다. "훈련 장비 등록" 버튼을 눌러 추가해 주세요.</div>';
@@ -439,8 +443,7 @@ async function handleAddUserSubmit(e) {
     if (res.ok) {
       closeAddUserModal();
       document.getElementById('addUserForm').reset();
-      loadUsersAndDevices();
-      loadOverviewStats();
+      window.location.reload();
     } else {
       alert('사용자 등록에 실패하였습니다.');
     }
@@ -551,8 +554,7 @@ async function deleteUser(userId) {
   try {
     const res = await fetch(`${API_BASE}/users/${userId}`, { method: 'DELETE' });
     if (res.ok) {
-      loadUsersAndDevices();
-      loadOverviewStats();
+      window.location.reload();
     }
   } catch (err) {
     console.error(err);
@@ -620,4 +622,104 @@ async function simulateDuckyBeacon() {
     alert('비콘 시크릿 토큰 인증 실패');
   }
 }
+
+/* 6. Web Email Campaign Dispatching (Mailtrap SDK) & Realtime Preview */
+function updateEmailTemplatePreview() {
+  const templateSelect = document.getElementById('sendEmailTemplateSelect');
+  const targetNameInput = document.getElementById('sendEmailTargetName');
+  const iframe = document.getElementById('emailTemplatePreviewIframe');
+  if (!templateSelect || !iframe) return;
+
+  const templateId = templateSelect.value || 'phishing_sample';
+  const targetName = (targetNameInput && targetNameInput.value.trim()) ? targetNameInput.value.trim() : '홍길동';
+
+  iframe.src = `${API_BASE}/emails/template/preview?template_id=${templateId}&target_name=${encodeURIComponent(targetName)}`;
+}
+
+function handleEmailTemplateSelectChange(selectElem) {
+  const selectedOpt = selectElem.options[selectElem.selectedIndex];
+  if (!selectedOpt || !selectedOpt.value) return;
+
+  const defaultSubject = selectedOpt.getAttribute('data-subject');
+  if (defaultSubject) {
+    document.getElementById('sendEmailSubject').value = defaultSubject;
+  }
+
+  updateEmailTemplatePreview();
+}
+
+function handleTargetUserSelectChange(selectElem) {
+  const selectedOpt = selectElem.options[selectElem.selectedIndex];
+  const emailInput = document.getElementById('sendEmailTargetEmail');
+  const nameInput = document.getElementById('sendEmailTargetName');
+
+  if (!selectedOpt || !selectedOpt.value) {
+    if (emailInput) {
+      emailInput.readOnly = false;
+      emailInput.classList.remove('input-readonly');
+    }
+    if (nameInput) {
+      nameInput.readOnly = false;
+      nameInput.classList.remove('input-readonly');
+    }
+    updateEmailTemplatePreview();
+    return;
+  }
+
+  const email = selectedOpt.getAttribute('data-email');
+  const name = selectedOpt.getAttribute('data-name');
+  if (emailInput && email) {
+    emailInput.value = email;
+    emailInput.readOnly = true;
+    emailInput.classList.add('input-readonly');
+  }
+  if (nameInput && name) {
+    nameInput.value = name;
+    nameInput.readOnly = true;
+    nameInput.classList.add('input-readonly');
+  }
+
+  updateEmailTemplatePreview();
+}
+
+window.updateEmailTemplatePreview = updateEmailTemplatePreview;
+
+async function handleSendEmailSubmit(e) {
+  e.preventDefault();
+  const templateId = document.getElementById('sendEmailTemplateSelect').value;
+  const userIdVal = document.getElementById('sendEmailUserSelect').value;
+  const targetEmail = document.getElementById('sendEmailTargetEmail').value;
+  const targetName = document.getElementById('sendEmailTargetName').value;
+  const subject = document.getElementById('sendEmailSubject').value;
+  const isSimulation = document.getElementById('sendEmailIsSimulation').checked;
+
+  try {
+    const payload = {
+      user_id: userIdVal ? parseInt(userIdVal, 10) : null,
+      target_email: targetEmail,
+      target_name: targetName,
+      template_id: templateId || 'phishing_sample',
+      subject: subject,
+      is_simulation: isSimulation
+    };
+
+    const res = await fetch(`${API_BASE}/emails/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await res.json();
+    if (res.ok && data.sent) {
+      alert(`[이메일 훈련 발송 성공]\n수신자: ${data.to}\n고유 메일 토큰: ${data.email_token}\n발송 방식: ${data.method}\n결과: ${data.message}`);
+      loadRecentEvents(isSimulation);
+    } else {
+      alert(`[이메일 발송 실패]\n${data.message || '이메일 발송에 실패했습니다.'}`);
+    }
+  } catch (err) {
+    console.error('Failed to dispatch phishing email:', err);
+    alert('이메일 발송 중 네트워크 오류가 발생했습니다.');
+  }
+}
+
 

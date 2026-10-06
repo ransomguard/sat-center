@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -10,6 +11,7 @@ from app.models.event_log import EventLog, EventType
 from app.models.user import User
 from app.models.device import Device
 from app.models.equipment import TrainingEquipment
+from app.models.email_dispatch import EmailDispatch
 from app.schemas.tracking import (
     TrackingPayloadBase,
     EmailPixelPayload,
@@ -20,16 +22,26 @@ from app.schemas.tracking import (
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
+# 1x1 투명 GIF 바이너리 43 바이트
+TRANSPARENT_GIF_BYTES = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
 
-async def get_registered_equipment(token: str, db: AsyncSession) -> Tuple[bool, Optional[TrainingEquipment], Optional[str]]:
+
+async def get_registered_equipment(token: str, db: AsyncSession) -> Tuple[bool, Optional[Any], Optional[str]]:
     """
-    token을 받아 최상위 훈련 전용 장비(TrainingEquipment)만을 DB에서 검색하여 등록 여부를 검증합니다.
-    (token은 더 이상 사용자 개인 기기 판단용이 아닌, 훈련 장비 구분 전용입니다.)
+    token을 받아 EmailDispatch 또는 TrainingEquipment를 DB에서 검색하여 등록 여부를 검증합니다.
+    (email_token 또는 훈련 장비 토큰 모두 지원)
     반환: (is_registered, equipment_obj, equipment_name)
     """
     if not token:
         return False, None, None
 
+    # 1. 훈련 이메일 전용 고유 트래킹 토큰(EmailDispatch) 여부 확인
+    dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == token))
+    dispatch = dispatch_res.scalar_one_or_none()
+    if dispatch:
+        return True, None, f"Email Campaign ({dispatch.template_id})"
+
+    # 2. 최상위 훈련 전용 장비(TrainingEquipment) 여부 확인
     eq_res = await db.execute(
         select(TrainingEquipment).options(selectinload(TrainingEquipment.creator)).where(
             (TrainingEquipment.device_token == token) | (TrainingEquipment.serial_number == token)
@@ -48,16 +60,44 @@ async def resolve_target_user(
     db: AsyncSession
 ) -> Tuple[Optional[int], str, Optional[str], str, Dict[str, Any]]:
     """
-    훈련 장비의 요청 및 Body에서 대상 사용자(임직원)를 탐지/조율합니다.
-    1. Body의 user_email 기반 검색 (미등록 이메일 시 user_status='unregistered' 기록)
-    2. Body의 mac_or_serial 기반 타깃 기기(Device) 검색 (미등록 기기 시 user_status='unregistered' 기록)
-    3. Request Header (X-User-Email, X-Target-User-Id) 기반 사용자 검색
-    4. 미탐지 시 (None, "미지정 사용자", None, "unresolved", {"user_status": "unidentified"}) 반환
+    훈련 요청 및 Body/QueryParam에서 대상 사용자(임직원)를 탐지/조율합니다.
+    1. email_token 기반 DB EmailDispatch 검색 (unique 토큰 매핑)
+    2. Body 또는 Query의 user_email 기반 검색 (미등록 이메일 시 user_status='unregistered' 기록)
+    3. Body의 mac_or_serial 기반 타깃 기기(Device) 검색
+    4. Request Header (X-User-Email, X-Target-User-Id) 기반 사용자 검색
     """
-    user_email = getattr(payload, "user_email", None)
-    mac_or_serial = getattr(payload, "mac_or_serial", None)
+    # 1. 고유 트래킹 토큰(email_token 또는 token) 기반 EmailDispatch 검색
+    target_token = (
+        getattr(payload, "email_token", None) or
+        getattr(payload, "token", None) or
+        request.query_params.get("email_token") or
+        request.query_params.get("token")
+    )
+    if target_token:
+        dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == target_token))
+        dispatch = dispatch_res.scalar_one_or_none()
+        if dispatch:
+            if dispatch.user_id:
+                u_res = await db.execute(select(User).where(User.id == dispatch.user_id))
+                u = u_res.scalar_one_or_none()
+                if u:
+                    return u.id, u.name, u.email, "email_token_dispatch_tracking", {
+                        "user_status": "registered",
+                        "user_position": u.position,
+                        "email_token": target_token,
+                        "template_id": dispatch.template_id
+                    }
+            return None, f"미등록 계정 ({dispatch.target_email})", dispatch.target_email, "email_token_dispatch_tracking", {
+                "user_status": "unregistered",
+                "raw_email": dispatch.target_email,
+                "email_token": target_token,
+                "template_id": dispatch.template_id
+            }
 
-    # 1. Body의 user_email 탐지
+    user_email = getattr(payload, "user_email", None) or request.query_params.get("user_email")
+    mac_or_serial = getattr(payload, "mac_or_serial", None) or request.query_params.get("mac_or_serial")
+
+    # 2. user_email 탐지
     if user_email:
         u_res = await db.execute(select(User).where(User.email == user_email))
         u = u_res.scalar_one_or_none()
@@ -69,7 +109,7 @@ async def resolve_target_user(
                 "raw_email": user_email
             }
 
-    # 2. Body의 mac_or_serial 기반 타깃 기기(Device) 소유자 매핑
+    # 3. mac_or_serial 기반 타깃 기기(Device) 소유자 매핑
     if mac_or_serial:
         dev_res = await db.execute(
             select(Device).options(selectinload(Device.user)).where(
@@ -102,7 +142,7 @@ async def resolve_target_user(
                 }
             )
 
-    # 3. Request Header 기반 사용자 탐지 (X-User-Email, X-Target-User-Email, X-User-Id)
+    # 4. Request Header 기반 사용자 탐지
     hdr_email = request.headers.get("x-user-email") or request.headers.get("x-target-user-email")
     if hdr_email:
         u_res = await db.execute(select(User).where(User.email == hdr_email))
@@ -125,6 +165,136 @@ async def resolve_target_user(
     return None, "미지정 사용자", None, "unresolved", {"user_status": "unidentified"}
 
 
+@router.get("/pixel")
+async def track_email_open_get(
+    request: Request,
+    email_token: Optional[str] = None,
+    token: Optional[str] = None,
+    user_email: Optional[str] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    이메일 개봉 1x1 트래킹 픽셀 HTTP GET 요청 수신 API (email_token 기반 사용자 자동 탐지 및 1x1 투명 GIF 이미지 반환)
+    """
+    token_val = email_token or token or ""
+    client_ip = request.client.host if request.client else "0.0.0.0"
+    user_agent = request.headers.get("user-agent", "EmailClientPixel")
+
+    dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == token_val))
+    dispatch = dispatch_res.scalar_one_or_none()
+    is_sim = dispatch.is_simulation if dispatch else False
+
+    dummy_payload = TrackingPayloadBase(token=token_val, is_simulation=is_sim)
+    if user_email:
+        setattr(dummy_payload, "user_email", user_email)
+
+    user_id, user_name, target_email, detection_method, user_extra = await resolve_target_user(request, dummy_payload, db)
+
+    payload_details = {
+        "equipment_name": f"Email Campaign ({dispatch.template_id})" if dispatch else "Phishing Email Open Pixel",
+        "is_simulation": is_sim,
+        "user_id": user_id,
+        "user_name": user_name,
+        "user_email": target_email,
+        "detection_method": detection_method,
+        "email_token": token_val,
+        **user_extra
+    }
+
+    event = EventLog(
+        event_type=EventType.EMAIL_OPEN,
+        token=token_val,
+        user_id=user_id,
+        is_simulation=is_sim,
+        ip_address=client_ip,
+        user_agent=user_agent,
+        payload_details=payload_details
+    )
+    db.add(event)
+    await db.commit()
+
+    return Response(content=TRANSPARENT_GIF_BYTES, media_type="image/gif")
+
+
+@router.get("/click", response_class=HTMLResponse)
+async def track_link_click_get(
+    request: Request,
+    email_token: Optional[str] = None,
+    token: Optional[str] = None,
+    user_email: Optional[str] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    피싱 링크 클릭 HTTP GET 브라우저 요청 수신 API (email_token 기반 사용자 탐지 및 보안 훈련 경고 페이지 반환)
+    """
+    token_val = email_token or token or ""
+    client_ip = request.client.host if request.client else "0.0.0.0"
+    user_agent = request.headers.get("user-agent", "UnknownBrowser")
+
+    dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == token_val))
+    dispatch = dispatch_res.scalar_one_or_none()
+    is_sim = dispatch.is_simulation if dispatch else False
+
+    dummy_payload = TrackingPayloadBase(token=token_val, is_simulation=is_sim)
+    if user_email:
+        setattr(dummy_payload, "user_email", user_email)
+
+    user_id, user_name, target_email, detection_method, user_extra = await resolve_target_user(request, dummy_payload, db)
+
+    payload_details = {
+        "equipment_name": f"Email Campaign ({dispatch.template_id})" if dispatch else "Phishing Email Link Click",
+        "is_simulation": is_sim,
+        "user_id": user_id,
+        "user_name": user_name,
+        "user_email": target_email,
+        "detection_method": detection_method,
+        "email_token": token_val,
+        **user_extra
+    }
+
+    event = EventLog(
+        event_type=EventType.LINK_CLICK,
+        token=token_val,
+        user_id=user_id,
+        is_simulation=is_sim,
+        ip_address=client_ip,
+        user_agent=user_agent,
+        payload_details=payload_details
+    )
+    db.add(event)
+    await db.commit()
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>RansomGuard SAT Center - 보안 훈련 안내</title>
+    <style>
+        body {{ font-family: 'Apple SD Gothic Neo', sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }}
+        .card {{ background: rgba(30, 41, 59, 0.85); border: 1px solid #334155; border-radius: 12px; padding: 2.5rem; max-width: 520px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); backdrop-filter: blur(10px); }}
+        .badge {{ background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; display: inline-block; margin-bottom: 1.25rem; }}
+        h2 {{ margin-top: 0; color: #fff; font-size: 1.4rem; }}
+        p {{ color: #94a3b8; font-size: 0.95rem; line-height: 1.6; }}
+        .info-box {{ background: rgba(15, 23, 42, 0.6); border: 1px solid #334155; border-radius: 8px; padding: 1rem; margin-top: 1.5rem; font-size: 0.82rem; color: #cbd5e1; text-align: left; }}
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="badge">⚠️ 피싱 훈련 링크 감지</div>
+        <h2>사내 보안 인식 훈련 안내</h2>
+        <p>방금 클릭하신 메일 링크는 <strong>RansomGuard 사내 보안 인식 훈련용 모의 피싱 메시지</strong>입니다.</p>
+        <p>실제 해킹 공격이나 악성코드가 아니니 안심하시기 바라며, 출처가 불분명한 메일의 첨부파일이나 링크 접속 시 항시 주의해 주시기 바랍니다.</p>
+        <div class="info-box">
+            <div>• 훈련 대상자: <strong>{user_name}</strong> ({target_email or '미등록 계정'})</div>
+            <div>• 수신 메일 토큰: <code>{token_val}</code></div>
+            <div>• 탐지 시각: 방금 전</div>
+        </div>
+    </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html_content, status_code=200)
+
+
 @router.post("/pixel")
 async def track_email_open(
     payload: EmailPixelPayload,
@@ -132,7 +302,7 @@ async def track_email_open(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    1. 피싱 이메일 개봉 트래킹 API (EmailPixelPayload 수신: token, is_simulation, user_email)
+    1. 피싱 이메일 개봉 트래킹 API (POST JSON 수신)
     """
     client_ip = request.client.host if request.client else "0.0.0.0"
     user_agent = request.headers.get("user-agent", "Unknown")
