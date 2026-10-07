@@ -48,7 +48,7 @@ async def preview_email_template(
         domain=domain,
         email_token="preview_sample_token",
         template_id=tmpl_id,
-        include_pixel_img=True
+        include_pixel_img=False
     )
     return HTMLResponse(content=html_content, status_code=200)
 

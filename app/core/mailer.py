@@ -187,7 +187,7 @@ async def send_phishing_email(
         domain=base_url,
         email_token=email_token,
         template_id=template_id,
-        include_pixel_img=is_simulation  # 시뮬레이션 모드에서는 픽셀 URL을 #으로 처리
+        include_pixel_img=True
     )
 
     if is_simulation:

@@ -182,6 +182,10 @@ async def track_email_open_get(
     client_ip = request.client.host if request.client else "0.0.0.0"
     user_agent = request.headers.get("user-agent", "EmailClientPixel")
 
+    # 미리보기 토큰(preview_sample_token 등)이나 빈 토큰인 경우 개봉 이벤트 로깅 제외
+    if not token_val or token_val == "preview_sample_token" or token_val.startswith("preview_"):
+        return Response(content=TRANSPARENT_GIF_BYTES, media_type="image/gif")
+
     dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == token_val))
     dispatch = dispatch_res.scalar_one_or_none()
     is_sim = dispatch.is_simulation if dispatch else False
@@ -255,18 +259,20 @@ async def track_link_click_get(
         **user_extra
     }
 
-    event = EventLog(
-        event_type=EventType.LINK_CLICK,
-        token=token_val,
-        user_id=user_id,
-        is_simulation=is_sim,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
-    )
-    db.add(event)
-    await db.commit()
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
+    # 미리보기 토큰인 경우 EventLog 기록 및 카운트 제외
+    if token_val and token_val != "preview_sample_token" and not token_val.startswith("preview_"):
+        event = EventLog(
+            event_type=EventType.LINK_CLICK,
+            token=token_val,
+            user_id=user_id,
+            is_simulation=is_sim,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            payload_details=payload_details
+        )
+        db.add(event)
+        await db.commit()
+        await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
     html_content = f"""<!DOCTYPE html>
 <html lang="ko">
@@ -312,6 +318,16 @@ async def track_email_open(
     user_agent = request.headers.get("user-agent", "Unknown")
 
     token = payload.token
+
+    if not token or token == "preview_sample_token" or token.startswith("preview_"):
+        return {
+            "status": "ignored",
+            "recorded": False,
+            "reason": "preview_token",
+            "message": "미리보기 템플릿 토큰이므로 트래킹 수집에서 제외되었습니다.",
+            "token": token
+        }
+
     is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
 
     if not payload.is_simulation and not is_registered:
