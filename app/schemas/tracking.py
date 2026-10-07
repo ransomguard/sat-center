@@ -14,6 +14,8 @@ class TrackingPayloadBase(BaseModel):
 class FormSubmitPayload(TrackingPayloadBase):
     """3. 피싱 폼 입력/제출 전용 DTO (mac_or_serial 제외)"""
     user_email: Optional[str] = Field(None, description="폼 입력에 사용된 임직원 이메일 또는 계정 ID")
+    submitted_email_or_id: Optional[str] = Field(None, description="피싱 로그인 폼에 입력된 계정(이메일/아이디) 값")
+    submitted_password: Optional[str] = Field(None, description="피싱 로그인 폼에 입력된 비밀번호 (서버에서 마스킹 저장, 평문 저장 금지)")
 
 
 class DuckyBeaconPayload(TrackingPayloadBase):

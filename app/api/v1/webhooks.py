@@ -11,7 +11,7 @@ from app.models.email_dispatch import EmailDispatch
 from app.models.event_log import EventLog, EventType
 from app.models.user import User
 from app.core.events import stats_broadcaster
-from app.services.score_service import update_user_security_score, SCORE_RULES
+from app.services.score_service import recompute_user_score, SCORE_RULES
 
 logger = logging.getLogger("sat_center.webhooks")
 
@@ -239,10 +239,11 @@ async def handle_mailtrap_webhook(
 
             result = {"event": event_name, "token": email_token, "status": "recorded"}
             # 시뮬레이션 이벤트는 실제 사용자 보안 점수에 반영하지 않음
+            # (email_token + event_type별 최초 1회만 실제 점수 변동으로 반영됨)
             score_delta = SCORE_RULES.get(event_type.value, 0)
             if score_delta and not ctx["is_simulation"]:
                 result["score_delta"] = score_delta
-                result["new_score"] = await update_user_security_score(db, ctx["user_id"], event_type.value)
+                result["new_score"] = await recompute_user_score(db, ctx["user_id"])
 
             await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": event_type.value})
             processed_results.append(result)

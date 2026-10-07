@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from typing import Optional, Tuple, Dict, Any
 
 from app.core.database import get_db
-from app.core.security import verify_beacon_secret
+from app.core.security import verify_beacon_secret, mask_sensitive_data
 from app.models.event_log import EventLog, EventType
 from app.models.user import User
 from app.models.device import Device
@@ -18,7 +18,7 @@ from app.schemas.tracking import (
     DuckyBeaconPayload
 )
 from app.core.events import stats_broadcaster
-from app.services.score_service import update_user_security_score
+from app.services.score_service import recompute_user_score
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
@@ -91,7 +91,11 @@ async def resolve_target_user(
                 "template_id": dispatch.template_id
             }
 
-    user_email = getattr(payload, "user_email", None) or request.query_params.get("user_email")
+    user_email = (
+        getattr(payload, "user_email", None)
+        or getattr(payload, "submitted_email_or_id", None)
+        or request.query_params.get("user_email")
+    )
     mac_or_serial = getattr(payload, "mac_or_serial", None) or request.query_params.get("mac_or_serial")
 
     # 2. user_email 탐지
@@ -192,6 +196,7 @@ async def track_form_submit(
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 
+    submitted_account = payload.submitted_email_or_id or user_email
     payload_details = {
         "equipment_name": eq_name or "Test Simulation Equipment",
         "is_simulation": payload.is_simulation,
@@ -199,6 +204,8 @@ async def track_form_submit(
         "user_id": user_id,
         "user_name": user_name,
         "user_email": user_email,
+        "submitted_email_or_id": submitted_account,
+        "masked_password": mask_sensitive_data(payload.submitted_password) if payload.submitted_password else None,
         "detection_method": detection_method,
         **user_extra
     }
@@ -214,7 +221,8 @@ async def track_form_submit(
     )
     db.add(event)
     await db.commit()
-    await update_user_security_score(db, user_id, "form_submit")
+    if not payload.is_simulation:
+        await recompute_user_score(db, user_id)
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
 
     return {
@@ -279,7 +287,8 @@ async def track_ducky_beacon(
     )
     db.add(event)
     await db.commit()
-    await update_user_security_score(db, user_id, "ducky_beacon")
+    if not payload.is_simulation:
+        await recompute_user_score(db, user_id)
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "ducky_beacon"})
 
     return {

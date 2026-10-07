@@ -110,14 +110,16 @@ async def test_mailtrap_webhook_click_deduction():
             "email": "gildong.hong@company.com"
         }
 
+        before = (await ac.get("/api/v1/users/2")).json()["security_score"]
         res = await ac.post("/api/v1/webhooks/mailtrap", json=payload)
         assert res.status_code == 200
         data = res.json()
         assert data["results"][0]["score_delta"] == -25
+        assert data["results"][0]["new_score"] == max(0, before - 25)
 
         u_res = await ac.get("/api/v1/users/2")
         assert u_res.status_code == 200
-        assert u_res.json()["security_score"] == 75
+        assert u_res.json()["security_score"] == max(0, before - 25)
 
 
 @pytest.mark.asyncio
@@ -136,6 +138,7 @@ async def test_mailtrap_webhook_spam_report():
             "email": "younghee.lee@company.com"
         }
 
+        before = (await ac.get("/api/v1/users/3")).json()["security_score"]
         res = await ac.post("/api/v1/webhooks/mailtrap", json=payload)
         assert res.status_code == 200
         data = res.json()
@@ -143,7 +146,7 @@ async def test_mailtrap_webhook_spam_report():
 
         u_res = await ac.get("/api/v1/users/3")
         assert u_res.status_code == 200
-        assert u_res.json()["security_score"] == 120
+        assert u_res.json()["security_score"] == before + 20
 
 
 

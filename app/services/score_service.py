@@ -3,49 +3,68 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.user import User
+from app.models.event_log import EventLog, EventType
 
 logger = logging.getLogger("sat_center.scoring")
 
+# 모든 사용자의 기본 보안 인식 점수
+BASE_SCORE = 100
+
+# 이벤트 유형(EventType.value)별 가점/감점 규칙
 SCORE_RULES = {
-    "open": -10,
-    "email_open": -10,
-    "click": -25,
-    "link_click": -25,
-    "form_submit": -50,
-    "ducky_beacon": -40,
-    "spam_complaint": 20,
+    "email_open": -10,       # 피싱 이메일 개봉
+    "link_click": -25,       # 피싱 링크 클릭
+    "form_submit": -50,      # 피싱 폼 비밀번호 제출 (계정 유출 위험)
+    "ducky_beacon": -40,     # USB 러버더키 비콘 실행
+    "spam_complaint": 20,    # 피싱 메일 신고 (우수 대응)
+    "unsubscribe": 0,        # 수신 거부 (기록만, 점수 영향 없음)
 }
 
-async def update_user_security_score(
-    db: AsyncSession,
-    user_id: Optional[int],
-    event_type: str
-) -> Optional[int]:
+
+def score_delta_for(event_type) -> int:
+    """이벤트 유형(EventType 또는 문자열)의 점수 변동치 조회"""
+    key = event_type.value if isinstance(event_type, EventType) else str(event_type)
+    return SCORE_RULES.get(key.lower(), 0)
+
+
+async def recompute_user_score(db: AsyncSession, user_id: Optional[int]) -> Optional[int]:
     """
-    사용자의 보안 인식 점수(security_score)를 이벤트(open, click, form_submit, spam_complaint 등)에 따라 가점/감점 수치화 계산합니다.
-    - open: -10점
-    - click: -25점
-    - form_submit: -50점
-    - ducky_beacon: -40점
-    - spam_complaint: +20점 (피싱 메일 신고 우수 피드백)
+    사용자의 실제(비시뮬레이션) 훈련 이벤트를 전수 집계하여 보안 인식 점수를 재계산합니다.
+
+    - 기준 점수(BASE_SCORE=100)에서 시작하여 (email_token, event_type)별로 **최초 1회만** 가·감점 반영.
+      즉 동일 토큰으로 같은 유형 이벤트가 여러 번 수집되어도 점수에는 한 번만 적용됩니다.
+    - 시뮬레이터 모의 핑(is_simulation=True)은 집계에서 제외합니다.
+    - 최저 0점을 보장합니다. (상한은 두지 않음)
     """
     if not user_id:
         return None
 
-    score_delta = SCORE_RULES.get(event_type.lower(), 0)
-    if score_delta == 0:
-        return None
-
-    res = await db.execute(select(User).where(User.id == user_id))
-    user = res.scalar_one_or_none()
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if not user:
         return None
 
-    old_score = user.security_score or 100
-    new_score = max(0, old_score + score_delta)  # 최저 0점 보장
-    user.security_score = new_score
+    # (token, event_type) 쌍을 distinct 집계하여 유형별 1회만 반영
+    rows = (await db.execute(
+        select(EventLog.token, EventLog.event_type)
+        .where(EventLog.user_id == user_id, EventLog.is_simulation == False)  # noqa: E712
+        .distinct()
+    )).all()
+
+    score = BASE_SCORE
+    for _token, event_type in rows:
+        score += score_delta_for(event_type)
+    score = max(0, score)
+
+    old_score = user.security_score
+    user.security_score = score
     await db.commit()
 
-    logger.info(f"[Score Update] User {user_id} ({user.name}): {event_type} -> {score_delta:+d}pts (Total: {old_score} -> {new_score})")
-    return new_score
+    logger.info(f"[Score Recompute] User {user_id} ({user.name}): {old_score} -> {score} (events={len(rows)})")
+    return score
 
+
+async def recompute_all_scores(db: AsyncSession) -> None:
+    """등록된 모든 사용자의 보안 인식 점수를 수집된 이벤트 기준으로 재계산합니다. (시드/일괄 반영용)"""
+    user_ids = (await db.execute(select(User.id))).scalars().all()
+    for uid in user_ids:
+        await recompute_user_score(db, uid)

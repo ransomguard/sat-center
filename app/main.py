@@ -13,6 +13,7 @@ from app.core.database import init_db, get_db
 from app.api.v1.router import api_v1_router
 from app.core.mailer import get_available_templates
 from app.models.user import User
+from app.services.landing_service import record_landing_click
 
 
 @asynccontextmanager
@@ -198,6 +199,55 @@ async def get_simulator_page(request: Request, db: AsyncSession = Depends(get_db
         page_desc="버튼 클릭으로 수집 백엔드 API 라이브 시험 전송 (실제 사내 훈련 데이터와 100% 분리 수집됨)",
         db=db
     )
+
+
+# 피싱 훈련 이메일 링크가 가리키는 실제 랜딩(로그인 폼) 페이지 정의
+# 경로 -> (template_id, 제목, 안내문구, 버튼문구, 강조색)
+PHISHING_LANDING_PAGES = {
+    "/phishing/security-notice": (
+        "security_notice", "사내 계정 보안 재인증",
+        "계정 보호를 위해 사내 통합 계정으로 다시 로그인해 주세요.", "계정 재인증하기", "#0284c7"),
+    "/phishing/hr-salary-update": (
+        "hr_salary_update", "성과급 · 연봉 명세서 확인",
+        "개인 연봉/성과급 명세서 열람을 위해 로그인이 필요합니다.", "명세서 확인하기", "#0d9488"),
+    "/phishing/security-incident-warning": (
+        "security_incident_warning", "비정상 접속 차단 및 계정 보호",
+        "해외 미승인 로그인 시도가 감지되었습니다. 본인 확인을 위해 로그인해 주세요.", "계정 보호하기", "#dc2626"),
+    "/campaigns/annual-training": (
+        "campaign_annual_training", "2026 정기 보안 교육 참가",
+        "정기 보안 교육 참가 확인을 위해 사내 계정으로 로그인해 주세요.", "교육 참가하기", "#4f46e5"),
+    "/campaigns/quarterly-survey": (
+        "campaign_quarterly_survey", "보안 인식 설문 응답",
+        "전사 보안 인식 설문 응답을 위해 로그인이 필요합니다.", "설문 응답하기", "#0891b2"),
+    "/campaigns/incidents-drill": (
+        "campaign_incident_drill", "침해사고 대응 훈련 조치",
+        "침해사고 대응 훈련 결과 조치를 위해 사내 계정으로 로그인해 주세요.", "대응 조치하기", "#dc2626"),
+}
+
+
+async def _render_phishing_landing(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):
+    """피싱 훈련 이메일 링크 클릭 시 노출되는 모의 로그인 랜딩 페이지 (email_token 기반 사용자 탐지/감점)"""
+    template_id, heading, subheading, cta, accent = PHISHING_LANDING_PAGES[request.url.path]
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    await record_landing_click(db, token, client_ip, user_agent, template_id)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="landing.html",
+        context={
+            "heading": heading,
+            "subheading": subheading,
+            "cta": cta,
+            "accent": accent,
+            "token": token or "",
+            "api_base": settings.API_V1_STR,
+        },
+    )
+
+
+for _landing_path in PHISHING_LANDING_PAGES:
+    app.add_api_route(_landing_path, _render_phishing_landing, methods=["GET"], include_in_schema=False)
 
 
 @app.get("/scalar", response_class=HTMLResponse, include_in_schema=False)

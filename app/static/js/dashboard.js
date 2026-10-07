@@ -324,6 +324,14 @@ function renderUserCard(user, devices) {
     `;
   }).join('');
 
+  const score = (user.security_score ?? 100);
+  const scoreColor = score >= 80 ? '#10b981' : (score >= 50 ? '#fbbf24' : '#f87171');
+  const scoreBadge = `
+    <div title="보안 인식 점수" style="display:flex; flex-direction:column; align-items:center; min-width:52px; padding:4px 8px; border-radius:10px; background:rgba(148,163,184,0.12); border:1px solid ${scoreColor};">
+      <span style="font-size:1.1rem; font-weight:800; color:${scoreColor}; line-height:1;">${score}</span>
+      <span style="font-size:0.6rem; color:var(--text-sub);">보안점수</span>
+    </div>`;
+
   return `
     <div class="user-card">
       <div class="user-header">
@@ -332,6 +340,7 @@ function renderUserCard(user, devices) {
           <div style="font-weight:700; color:#fff;">${user.name} <span style="font-size:0.78rem; color:var(--text-sub); font-weight:normal;">(${user.position || '직원'})</span></div>
           <div style="font-size:0.8rem; color:var(--text-muted);">${user.email}</div>
         </div>
+        ${scoreBadge}
         <button class="btn btn-secondary btn-sm" onclick="deleteUser(${user.id})" title="사용자 삭제">
           <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
         </button>
