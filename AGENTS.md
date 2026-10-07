@@ -114,6 +114,15 @@ center/
     2. Body Payload의 `mac_or_serial` 필드 기반 타깃 개인 기기(`Device`) 검색 및 소유 `User` 매핑
     3. Request Header (`X-User-Email`, `X-Target-User-Id` 등) 기반 DB `User` 검색 (모바일/웹 접속 탐지)
 
+### 5) 캠페인(`Campaign`) = 피싱 작전 컨테이너 (훈련 메일 자체가 아님)
+
+- **캠페인은 개별 피싱 메일이 아니라, 피싱 메일들을 지휘·통제하는 컨테이너(작전)**입니다. 미끼 피싱 템플릿 + 대상 부서를 묶어 생성하고, 실행(Launch) 시 대상 임직원 전원에게 토큰 포함 피싱 메일을 일괄 발송합니다.
+- **미끼 템플릿**: 캠페인의 `template_code`는 피싱 이메일 템플릿 ID(`security_notice` 등)입니다. 별도의 "campaign 전용 템플릿" 구분은 폐지되어 모든 템플릿이 `type="phishing"`으로 통합되었습니다.
+- **타깃 1건 = 발송 피싱 메일 1통**: 별도 `Campaign_Target` 테이블 없이 **`EmailDispatch`에 `campaign_id`(FK, nullable)**를 두어 타깃을 표현합니다. 단건 테스트 발송은 `campaign_id=NULL`.
+- **이벤트 연동**: `email_token` 기반 이벤트(개봉/클릭/폼제출/신고)는 소속 `EmailDispatch`→`campaign_id`를 찾아 `EventLog.campaign_id`에 연결되어 캠페인별 통계(열람률/클릭률/제출률)의 기준점이 됩니다.
+- **라이프사이클(지각 이벤트)**: 캠페인이 `completed`이거나 `ended_at`을 지난 뒤 수신된 이벤트는 `payload_details.late_event=True`로 기록되며 **캠페인 통계와 사용자 점수 집계에서 모두 제외**됩니다.
+- **주요 API**: `POST /api/v1/campaigns/{id}/launch`(일괄 발송·RUNNING 전환), `GET /api/v1/campaigns/{id}/stats`(지표 조회). 목록 조회(`GET /api/v1/campaigns/`) 응답에는 캠페인별 `metrics`가 포함됩니다.
+
 ---
 
 ## 5. 실행 및 테스트 가이드 (Execution & Testing)

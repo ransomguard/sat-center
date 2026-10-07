@@ -841,10 +841,12 @@ async function loadCampaigns() {
                 <span style="color: #fff; font-weight: 500;">${c.target_department || '전체'}</span>
               </div>
               <div style="display: flex; justify-content: space-between;">
-                <span style="color: var(--text-sub);">✉️ 연동 템플릿:</span>
-                <span style="color: var(--secondary); font-weight: 500;">${c.template_code || '일반 이메일'}</span>
+                <span style="color: var(--text-sub);">🪝 미끼 템플릿:</span>
+                <span style="color: var(--secondary); font-weight: 500;">${c.template_code || '미지정'}</span>
               </div>
             </div>
+
+            ${renderCampaignMetrics(c.metrics)}
           </div>
 
           <div>
@@ -854,13 +856,16 @@ async function loadCampaigns() {
               ${c.ended_at ? `<div>종료일: ${endedStr}</div>` : ''}
             </div>
 
-            <div style="display: flex; gap: 0.5rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
-              <select class="form-control" style="font-size: 0.8rem; padding: 0.4rem 0.6rem;" onchange="updateCampaignStatus(${c.id}, this.value)">
+            <div style="display: flex; gap: 0.5rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem; align-items: center;">
+              <select class="form-control" style="font-size: 0.8rem; padding: 0.4rem 0.6rem; flex: 1;" onchange="updateCampaignStatus(${c.id}, this.value)">
                 <option value="draft" ${c.status === 'draft' ? 'selected' : ''}>상태: 초안 (준비중)</option>
                 <option value="scheduled" ${c.status === 'scheduled' ? 'selected' : ''}>상태: 예정됨</option>
                 <option value="running" ${c.status === 'running' ? 'selected' : ''}>상태: 진행 중 (실행)</option>
                 <option value="completed" ${c.status === 'completed' ? 'selected' : ''}>상태: 완료됨 (종료)</option>
               </select>
+              <button class="btn btn-primary btn-sm" style="white-space: nowrap;" onclick="launchCampaign(${c.id}, '${(c.name || '').replace(/'/g, "\\'")}')" ${c.status === 'completed' ? 'disabled' : ''} title="대상자에게 미끼 피싱 메일 발송">
+                <i class="fa-solid fa-rocket"></i> 실행
+              </button>
             </div>
           </div>
         </div>
@@ -868,6 +873,39 @@ async function loadCampaigns() {
     }).join('');
   } catch (err) {
     console.error('Failed to load campaigns:', err);
+  }
+}
+
+function renderCampaignMetrics(m) {
+  if (!m) return '';
+  const cell = (label, value, color) => `
+    <div style="flex:1; text-align:center;">
+      <div style="font-size:1.05rem; font-weight:700; color:${color};">${value}</div>
+      <div style="font-size:0.68rem; color:var(--text-sub);">${label}</div>
+    </div>`;
+  return `
+    <div style="display:flex; gap:0.4rem; background:rgba(15,23,42,0.4); padding:0.6rem; border-radius:8px; border:1px solid var(--border-color); margin-bottom:1rem;">
+      ${cell('타깃', m.total_targets, '#fff')}
+      ${cell('열람', `${m.opened}<span style="font-size:0.65rem;color:var(--text-sub);"> (${m.open_rate}%)</span>`, '#22d3ee')}
+      ${cell('클릭', `${m.clicked}<span style="font-size:0.65rem;color:var(--text-sub);"> (${m.click_rate}%)</span>`, '#fbbf24')}
+      ${cell('제출', `${m.submitted}<span style="font-size:0.65rem;color:var(--text-sub);"> (${m.submit_rate}%)</span>`, '#f87171')}
+      ${cell('신고', m.reported, '#10b981')}
+    </div>`;
+}
+
+async function launchCampaign(campaignId, name) {
+  if (!confirm(`'${name}' 캠페인을 실행하여 대상 임직원에게 미끼 피싱 메일을 발송하시겠습니까?`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/campaigns/${campaignId}/launch`, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok) {
+      alert(`[캠페인 실행] 대상 ${data.target_count}명 중 ${data.sent_count}건 발송 완료`);
+      loadCampaigns();
+    } else {
+      alert(`캠페인 실행 실패: ${data.detail || '알 수 없는 오류'}`);
+    }
+  } catch (err) {
+    console.error('Failed to launch campaign:', err);
   }
 }
 
@@ -908,6 +946,7 @@ window.closeAddCampaignModal = closeAddCampaignModal;
 window.handleAddCampaignSubmit = handleAddCampaignSubmit;
 window.updateCampaignStatus = updateCampaignStatus;
 window.deleteCampaign = deleteCampaign;
+window.launchCampaign = launchCampaign;
 
 /* Sidebar Navigation Accordion Submenu Toggle */
 function toggleNavSubmenu(btn) {

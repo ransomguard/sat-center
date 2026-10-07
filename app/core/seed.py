@@ -289,8 +289,29 @@ async def seed_initial_data(db: AsyncSession):
     for evt in sample_events:
         db.add(evt)
 
+    # 8. 샘플 훈련 캠페인 (피싱 작전 컨테이너)
+    from app.models.campaign import Campaign, CampaignStatus
+    sample_campaigns = [
+        Campaign(
+            name="2026 상반기 전사 피싱 모의훈련",
+            description="전 임직원 대상 계정 재인증 미끼 피싱 훈련",
+            target_department="전체",
+            template_code="security_notice",
+            status=CampaignStatus.DRAFT,
+        ),
+        Campaign(
+            name="인사팀 연봉 미끼 집중 훈련",
+            description="인사팀 대상 성과급/연봉 명세 미끼 피싱 훈련",
+            target_department="인사팀",
+            template_code="hr_salary_update",
+            status=CampaignStatus.DRAFT,
+        ),
+    ]
+    for c in sample_campaigns:
+        db.add(c)
+
     await db.commit()
 
-    # 8. 수집된 시드 이벤트를 기준으로 사용자별 보안 인식 점수 일괄 재계산
+    # 9. 수집된 시드 이벤트를 기준으로 사용자별 보안 인식 점수 일괄 재계산
     from app.services.score_service import recompute_all_scores
     await recompute_all_scores(db)

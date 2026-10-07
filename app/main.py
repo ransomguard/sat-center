@@ -80,7 +80,8 @@ async def _render_page(
             "users": users,
             "phishing_templates": get_available_templates(template_type="phishing"),
             "email_templates": get_available_templates(template_type="phishing"),
-            "campaign_templates": get_available_templates(template_type="campaign"),
+            # 캠페인은 피싱 템플릿을 미끼로 사용하므로 피싱 템플릿 목록을 그대로 제공
+            "campaign_templates": get_available_templates(template_type="phishing"),
             "all_templates": get_available_templates()
         }
     )

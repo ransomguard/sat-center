@@ -22,9 +22,9 @@
                 </select>
             </div>
             <div class="form-group">
-                <label>사용 캠페인 이메일 템플릿</label>
+                <label>미끼 피싱 이메일 템플릿</label>
                 <select id="campaignTemplateSelect" class="form-control">
-                    {% for tmpl in campaign_templates %}
+                    {% for tmpl in phishing_templates %}
                     <option value="{{ tmpl.id }}">{{ tmpl.name }}</option>
                     {% endfor %}
                 </select>

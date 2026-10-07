@@ -15,6 +15,8 @@ class EmailDispatch(Base):
     email_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
 
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # 소속 캠페인 (단건 테스트 발송은 NULL). 발송된 피싱 메일 1통 = 캠페인 타깃 1건
+    campaign_id: Mapped[Optional[int]] = mapped_column(ForeignKey("campaigns.id"), nullable=True, index=True)
     target_email: Mapped[str] = mapped_column(String(255), index=True)
     target_name: Mapped[str] = mapped_column(String(100))
     template_id: Mapped[str] = mapped_column(String(100), default="security_notice")
@@ -25,3 +27,4 @@ class EmailDispatch(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
 
     user: Mapped[Optional["User"]] = relationship("User")
+    campaign: Mapped[Optional["Campaign"]] = relationship("Campaign", back_populates="dispatches")

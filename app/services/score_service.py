@@ -1,7 +1,7 @@
 import logging
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from app.models.user import User
 from app.models.event_log import EventLog, EventType
 
@@ -44,9 +44,14 @@ async def recompute_user_score(db: AsyncSession, user_id: Optional[int]) -> Opti
         return None
 
     # (token, event_type) 쌍을 distinct 집계하여 유형별 1회만 반영
+    # 종료된 캠페인의 지각 이벤트(payload_details.late_event)는 점수 집계에서 제외
     rows = (await db.execute(
         select(EventLog.token, EventLog.event_type)
-        .where(EventLog.user_id == user_id, EventLog.is_simulation == False)  # noqa: E712
+        .where(
+            EventLog.user_id == user_id,
+            EventLog.is_simulation == False,  # noqa: E712
+            func.coalesce(func.json_extract(EventLog.payload_details, "$.late_event"), 0) == 0,
+        )
         .distinct()
     )).all()
 

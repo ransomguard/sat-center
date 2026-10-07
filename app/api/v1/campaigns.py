@@ -6,24 +6,37 @@ from datetime import datetime
 
 from app.core.database import get_db
 from app.models.campaign import Campaign, CampaignStatus
-from app.schemas.campaign import CampaignCreate, CampaignResponse, CampaignStatusUpdate
+from app.schemas.campaign import (
+    CampaignCreate,
+    CampaignResponse,
+    CampaignStatusUpdate,
+    CampaignMetrics,
+    CampaignLaunchResult,
+)
+from app.services.campaign_service import launch_campaign, compute_campaign_metrics
+from app.core.events import stats_broadcaster
 
 router = APIRouter(prefix="/campaigns", tags=["Campaigns"])
 
 
+async def _get_campaign_or_404(campaign_id: int, db: AsyncSession) -> Campaign:
+    campaign = (await db.execute(
+        select(Campaign).where(Campaign.id == campaign_id)
+    )).scalar_one_or_none()
+    if not campaign:
+        raise HTTPException(status_code=404, detail="캠페인을 찾을 수 없습니다.")
+    return campaign
+
+
 @router.post("/", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
-async def create_campaign(
-    payload: CampaignCreate,
-    db: AsyncSession = Depends(get_db)
-):
-    """신규 보안 훈련 캠페인 생성"""
-    tmpl_code = payload.template_code.value if hasattr(payload.template_code, "value") else payload.template_code
+async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(get_db)):
+    """신규 보안 훈련 캠페인(피싱 작전) 생성 - 미끼 피싱 템플릿 + 대상 부서를 묶는 컨테이너"""
     campaign = Campaign(
         name=payload.name,
         description=payload.description,
         target_department=payload.target_department,
-        template_code=tmpl_code,
-        status=CampaignStatus.DRAFT
+        template_code=payload.template_code,
+        status=CampaignStatus.DRAFT,
     )
     db.add(campaign)
     await db.commit()
@@ -32,51 +45,73 @@ async def create_campaign(
 
 
 @router.get("/", response_model=List[CampaignResponse])
-async def list_campaigns(
-    db: AsyncSession = Depends(get_db)
-):
-    """훈련 캠페인 목록 조회"""
-    stmt = select(Campaign).order_by(Campaign.created_at.desc())
-    res = await db.execute(stmt)
-    return res.scalars().all()
+async def list_campaigns(db: AsyncSession = Depends(get_db)):
+    """훈련 캠페인 목록 조회 (캠페인별 타깃/열람/클릭 지표 포함)"""
+    campaigns = (await db.execute(
+        select(Campaign).order_by(Campaign.created_at.desc())
+    )).scalars().all()
+
+    result = []
+    for c in campaigns:
+        resp = CampaignResponse.model_validate(c)
+        resp.metrics = await compute_campaign_metrics(db, c.id)
+        result.append(resp)
+    return result
+
+
+@router.get("/{campaign_id}/stats", response_model=CampaignMetrics)
+async def get_campaign_stats(campaign_id: int, db: AsyncSession = Depends(get_db)):
+    """단일 캠페인의 상세 집계 지표 조회 (열람률/클릭률/제출률 등)"""
+    await _get_campaign_or_404(campaign_id, db)
+    return await compute_campaign_metrics(db, campaign_id)
+
+
+@router.post("/{campaign_id}/launch", response_model=CampaignLaunchResult)
+async def launch_campaign_endpoint(campaign_id: int, db: AsyncSession = Depends(get_db)):
+    """캠페인 실행(Launch) - 대상 부서(또는 전체) 임직원에게 미끼 피싱 메일 일괄 발송"""
+    campaign = await _get_campaign_or_404(campaign_id, db)
+    if campaign.status == CampaignStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail="이미 종료된 캠페인은 실행할 수 없습니다.")
+
+    summary = await launch_campaign(db, campaign)
+    await stats_broadcaster.broadcast({"type": "campaign_launched", "campaign_id": campaign.id})
+
+    return CampaignLaunchResult(
+        campaign_id=campaign.id,
+        status=campaign.status,
+        target_count=summary["target_count"],
+        sent_count=summary["sent_count"],
+        failed_count=summary["failed_count"],
+        message=f"캠페인 '{campaign.name}' 실행: 대상 {summary['target_count']}명 중 {summary['sent_count']}건 발송",
+    )
 
 
 @router.patch("/{campaign_id}/status", response_model=CampaignResponse)
 async def update_campaign_status(
     campaign_id: int,
     payload: CampaignStatusUpdate,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """훈련 캠페인 상태 변경"""
-    stmt = select(Campaign).where(Campaign.id == campaign_id)
-    res = await db.execute(stmt)
-    campaign = res.scalar_one_or_none()
-    if not campaign:
-        raise HTTPException(status_code=404, detail="캠페인을 찾을 수 없습니다.")
+    """훈련 캠페인 상태 변경 (종료 시 ended_at 기록 -> 이후 지각 이벤트는 통계/점수 제외)"""
+    campaign = await _get_campaign_or_404(campaign_id, db)
 
     campaign.status = payload.status
     if payload.status == CampaignStatus.RUNNING and not campaign.started_at:
         campaign.started_at = datetime.now()
-    elif payload.status == CampaignStatus.COMPLETED:
+    elif payload.status == CampaignStatus.COMPLETED and not campaign.ended_at:
         campaign.ended_at = datetime.now()
 
     await db.commit()
     await db.refresh(campaign)
-    return campaign
+    resp = CampaignResponse.model_validate(campaign)
+    resp.metrics = await compute_campaign_metrics(db, campaign.id)
+    return resp
 
 
 @router.delete("/{campaign_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_campaign(
-    campaign_id: int,
-    db: AsyncSession = Depends(get_db)
-):
+async def delete_campaign(campaign_id: int, db: AsyncSession = Depends(get_db)):
     """훈련 캠페인 삭제"""
-    stmt = select(Campaign).where(Campaign.id == campaign_id)
-    res = await db.execute(stmt)
-    campaign = res.scalar_one_or_none()
-    if not campaign:
-        raise HTTPException(status_code=404, detail="캠페인을 찾을 수 없습니다.")
-
+    campaign = await _get_campaign_or_404(campaign_id, db)
     await db.delete(campaign)
     await db.commit()
     return None

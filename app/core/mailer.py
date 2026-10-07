@@ -33,21 +33,21 @@ AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
     },
     {
         "id": "campaign_annual_training",
-        "type": "campaign",
+        "type": "phishing",
         "name": "[캠페인] 2026 정기 사내 보안 교육 훈련공지",
         "file": "campaigns/campaign_annual_training.html",
         "default_subject": "[보안 훈련 캠페인] 2026년 사내 보안 인식 점검 안내"
     },
     {
         "id": "campaign_quarterly_survey",
-        "type": "campaign",
+        "type": "phishing",
         "name": "[캠페인] 전사 보안 인식 평가 및 점검",
         "file": "campaigns/campaign_quarterly_survey.html",
         "default_subject": "[캠페인] 전사 임직원 보안 인식 자가점검 및 설문"
     },
     {
         "id": "campaign_incident_drill",
-        "type": "campaign",
+        "type": "phishing",
         "name": "[캠페인] 긴급 랜섬웨어 전파 대응 도모 훈련",
         "file": "campaigns/campaign_incident_drill.html",
         "default_subject": "[캠페인] 랜섬웨어 전파 차단 및 긴급 침해사고 대응 훈련"

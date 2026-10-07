@@ -38,12 +38,25 @@ class CampaignCreate(BaseModel):
     name: str
     description: Optional[str] = None
     target_department: Optional[str] = "전체"
-    template_code: Optional[CampaignTemplateID] = None
-    template_id: Optional[CampaignTemplateID] = None
+    # 미끼로 사용할 피싱 이메일 템플릿 ID (예: security_notice)
+    template_code: Optional[str] = Field(None, description="캠페인 미끼로 사용할 피싱 이메일 템플릿 ID")
 
 
 class CampaignStatusUpdate(BaseModel):
     status: CampaignStatus
+
+
+class CampaignMetrics(BaseModel):
+    """캠페인 단위 집계 지표 (타깃 기준 열람률/클릭률 등)"""
+    total_targets: int = 0
+    delivered: int = 0
+    opened: int = 0
+    clicked: int = 0
+    submitted: int = 0
+    reported: int = 0
+    open_rate: float = 0.0
+    click_rate: float = 0.0
+    submit_rate: float = 0.0
 
 
 class CampaignResponse(BaseModel):
@@ -51,14 +64,24 @@ class CampaignResponse(BaseModel):
     name: str
     description: Optional[str]
     target_department: Optional[str]
-    template_code: Optional[CampaignTemplateID]
+    template_code: Optional[str]
     status: CampaignStatus
-    template_id: Optional[CampaignTemplateID]
     created_at: datetime
     started_at: Optional[datetime]
     ended_at: Optional[datetime]
+    metrics: Optional[CampaignMetrics] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CampaignLaunchResult(BaseModel):
+    """캠페인 실행(Launch) 결과 요약"""
+    campaign_id: int
+    status: CampaignStatus
+    target_count: int
+    sent_count: int
+    failed_count: int
+    message: str
 
 
 class StatsOverview(BaseModel):

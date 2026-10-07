@@ -44,3 +44,97 @@ async def test_campaign_crud_flow():
         list_res2 = await ac.get("/api/v1/campaigns/")
         campaigns2 = list_res2.json()
         assert not any(c["id"] == campaign_id for c in campaigns2)
+
+
+@pytest.fixture
+def mock_mailtrap_sdk(monkeypatch):
+    def fake_send(to_email, target_name, subject, html_body, custom_variables=None):
+        return {"sent": True, "method": "mailtrap_sdk", "to": to_email, "message": "mocked"}
+    monkeypatch.setattr("app.core.mailer._send_mailtrap_sdk_sync", fake_send)
+
+
+async def _create_campaign(ac, department="인사팀", template="hr_salary_update"):
+    res = await ac.post("/api/v1/campaigns/", json={
+        "name": f"{department} 피싱 훈련",
+        "description": "부서 타깃 피싱 작전",
+        "target_department": department,
+        "template_code": template,
+    })
+    assert res.status_code == 201
+    return res.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_campaign_uses_phishing_template_and_metrics_shape(mock_mailtrap_sdk):
+    """캠페인은 피싱 템플릿을 미끼로 사용하고, 목록 조회 시 집계 지표(metrics)를 포함한다"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        campaigns = (await ac.get("/api/v1/campaigns/")).json()
+        c = next(x for x in campaigns if x["id"] == cid)
+        assert c["template_code"] == "hr_salary_update"
+        assert c["metrics"]["total_targets"] == 0  # 아직 미발송
+
+
+@pytest.mark.asyncio
+async def test_campaign_launch_fans_out_to_department(mock_mailtrap_sdk):
+    """캠페인 실행 시 대상 부서 임직원 수만큼 피싱 메일(EmailDispatch)이 발송되고 RUNNING 전환"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+
+        res = await ac.post(f"/api/v1/campaigns/{cid}/launch")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "running"
+        assert data["target_count"] == 1  # 시드상 인사팀은 이영희 1명
+        assert data["sent_count"] == 1
+
+        # 발송 내역에 campaign 타깃이 생성되었는지
+        dispatches = (await ac.get("/api/v1/emails/dispatches")).json()
+        campaign_tokens = [d for d in dispatches if d["target_email"] == "younghee.lee@company.com" and d["status"] == "sent"]
+        assert len(campaign_tokens) >= 1
+
+        stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
+        assert stats["total_targets"] == 1
+
+
+@pytest.mark.asyncio
+async def test_campaign_events_linked_and_rates(mock_mailtrap_sdk):
+    """실행된 캠페인의 토큰으로 클릭/제출 발생 시 캠페인 지표(열람/클릭/제출)에 집계된다"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        await ac.post(f"/api/v1/campaigns/{cid}/launch")
+
+        dispatches = (await ac.get("/api/v1/emails/dispatches")).json()
+        token = next(d["email_token"] for d in dispatches if d["target_email"] == "younghee.lee@company.com")
+
+        # 랜딩 클릭 + 폼 제출
+        await ac.get(f"/phishing/hr-salary-update?token={token}")
+        await ac.post("/api/v1/track/submit", json={"token": token, "is_simulation": False, "submitted_password": "pw12345"})
+
+        stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
+        assert stats["clicked"] == 1
+        assert stats["submitted"] == 1
+        assert stats["click_rate"] == 100.0
+        assert stats["submit_rate"] == 100.0
+
+
+@pytest.mark.asyncio
+async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
+    """종료된 캠페인의 지각 이벤트는 점수에 반영되지 않고 캠페인 클릭 집계에서도 제외된다"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        await ac.post(f"/api/v1/campaigns/{cid}/launch")
+        dispatches = (await ac.get("/api/v1/emails/dispatches")).json()
+        token = next(d["email_token"] for d in dispatches if d["target_email"] == "younghee.lee@company.com")
+
+        score_before = (await ac.get("/api/v1/users/3")).json()["security_score"]
+
+        # 캠페인 종료 처리
+        await ac.patch(f"/api/v1/campaigns/{cid}/status", json={"status": "completed"})
+
+        # 종료 후 지각 클릭
+        await ac.get(f"/phishing/hr-salary-update?token={token}")
+
+        assert (await ac.get("/api/v1/users/3")).json()["security_score"] == score_before  # 점수 불변
+        stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
+        assert stats["clicked"] == 0  # 지각 이벤트 집계 제외

@@ -19,6 +19,7 @@ from app.schemas.tracking import (
 )
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
+from app.services.campaign_service import resolve_campaign_for_token
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
@@ -196,6 +197,8 @@ async def track_form_submit(
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 
+    campaign_id, is_late = await resolve_campaign_for_token(db, token)
+
     submitted_account = payload.submitted_email_or_id or user_email
     payload_details = {
         "equipment_name": eq_name or "Test Simulation Equipment",
@@ -209,11 +212,16 @@ async def track_form_submit(
         "detection_method": detection_method,
         **user_extra
     }
+    if campaign_id:
+        payload_details["campaign_id"] = campaign_id
+    if is_late:
+        payload_details["late_event"] = True
 
     event = EventLog(
         event_type=EventType.FORM_SUBMIT,
         token=token,
         user_id=user_id,
+        campaign_id=campaign_id,
         is_simulation=payload.is_simulation,
         ip_address=client_ip,
         user_agent=user_agent,
@@ -221,7 +229,7 @@ async def track_form_submit(
     )
     db.add(event)
     await db.commit()
-    if not payload.is_simulation:
+    if not payload.is_simulation and not is_late:
         await recompute_user_score(db, user_id)
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
 

@@ -1,7 +1,7 @@
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from typing import Any
+from typing import Any, Optional
 import uuid
 
 from app.models.user import User
@@ -28,7 +28,7 @@ class MailService:
         return rendered
 
 
-async def execute_email_send(payload: Any, db: AsyncSession):
+async def execute_email_send(payload: Any, db: AsyncSession, campaign_id: Optional[int] = None):
     to_email = payload.target_email
     target_name = payload.target_name or "임직원"
     user_id = payload.user_id
@@ -58,6 +58,7 @@ async def execute_email_send(payload: Any, db: AsyncSession):
         template_id=tmpl_id_val,
         subject=payload.subject,
         is_simulation=payload.is_simulation,
+        campaign_id=campaign_id,
         status="simulated" if payload.is_simulation else "sent"
     )
     db.add(dispatch_record)

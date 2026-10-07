@@ -12,6 +12,7 @@ from app.models.event_log import EventLog, EventType
 from app.models.user import User
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score, SCORE_RULES
+from app.services.campaign_service import resolve_campaign_for_token
 
 logger = logging.getLogger("sat_center.webhooks")
 
@@ -221,12 +222,20 @@ async def handle_mailtrap_webhook(
             if event_name == "spam_complaint":
                 payload_details["action"] = "phishing_reported_successfully"
 
+            # 소속 캠페인 연동 및 종료된 캠페인의 지각 이벤트 판별
+            campaign_id, is_late = await resolve_campaign_for_token(db, email_token)
+            if campaign_id:
+                payload_details["campaign_id"] = campaign_id
+            if is_late:
+                payload_details["late_event"] = True
+
             ip_address = payload.get("ip") or "Mailtrap-Webhook"
             user_agent = payload.get("user_agent") or "Mailtrap-Webhook"
             event_log = EventLog(
                 event_type=event_type,
                 token=(email_token or f"emt_mailtrap_{event_name}")[:64],
                 user_id=ctx["user_id"],
+                campaign_id=campaign_id,
                 is_simulation=ctx["is_simulation"],
                 ip_address=str(ip_address)[:45],
                 user_agent=str(user_agent)[:500],
@@ -238,10 +247,12 @@ async def handle_mailtrap_webhook(
             await db.commit()
 
             result = {"event": event_name, "token": email_token, "status": "recorded"}
-            # 시뮬레이션 이벤트는 실제 사용자 보안 점수에 반영하지 않음
+            if is_late:
+                result["status"] = "recorded_late"
+            # 시뮬레이션/지각 이벤트는 실제 사용자 보안 점수에 반영하지 않음
             # (email_token + event_type별 최초 1회만 실제 점수 변동으로 반영됨)
             score_delta = SCORE_RULES.get(event_type.value, 0)
-            if score_delta and not ctx["is_simulation"]:
+            if score_delta and not ctx["is_simulation"] and not is_late:
                 result["score_delta"] = score_delta
                 result["new_score"] = await recompute_user_score(db, ctx["user_id"])
 

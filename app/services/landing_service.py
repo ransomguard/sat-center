@@ -6,6 +6,7 @@ from app.models.email_dispatch import EmailDispatch
 from app.models.event_log import EventLog, EventType
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
+from app.services.campaign_service import resolve_campaign_for_token
 
 
 async def record_landing_click(
@@ -44,28 +45,36 @@ async def record_landing_click(
     info["target_email"] = dispatch.target_email
     info["user_id"] = dispatch.user_id
 
+    campaign_id, is_late = await resolve_campaign_for_token(db, token)
+    payload_details = {
+        "equipment_name": f"Email Campaign ({info['template_id']})",
+        "is_simulation": dispatch.is_simulation,
+        "user_id": dispatch.user_id,
+        "user_name": info["target_name"],
+        "user_email": dispatch.target_email,
+        "detection_method": "phishing_landing_click",
+        "email_token": token,
+        "template_id": info["template_id"],
+    }
+    if campaign_id:
+        payload_details["campaign_id"] = campaign_id
+    if is_late:
+        payload_details["late_event"] = True
+
     event = EventLog(
         event_type=EventType.LINK_CLICK,
         token=token,
         user_id=dispatch.user_id,
+        campaign_id=campaign_id,
         is_simulation=dispatch.is_simulation,
         ip_address=(client_ip or "0.0.0.0")[:45],
         user_agent=(user_agent or "Unknown")[:500],
-        payload_details={
-            "equipment_name": f"Email Campaign ({info['template_id']})",
-            "is_simulation": dispatch.is_simulation,
-            "user_id": dispatch.user_id,
-            "user_name": info["target_name"],
-            "user_email": dispatch.target_email,
-            "detection_method": "phishing_landing_click",
-            "email_token": token,
-            "template_id": info["template_id"],
-        },
+        payload_details=payload_details,
     )
     db.add(event)
     await db.commit()
 
-    if not dispatch.is_simulation:
+    if not dispatch.is_simulation and not is_late:
         await recompute_user_score(db, dispatch.user_id)
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
