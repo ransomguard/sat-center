@@ -68,6 +68,7 @@ async def launch_campaign(db: AsyncSession, campaign: Campaign) -> dict:
     targets = await _collect_targets(db, campaign)
 
     sent, failed = 0, 0
+    last_error = None
     for user in targets:
         payload = SimpleNamespace(
             user_id=user.id,
@@ -83,8 +84,10 @@ async def launch_campaign(db: AsyncSession, campaign: Campaign) -> dict:
                 sent += 1
             else:
                 failed += 1
-        except Exception:
+                last_error = result.get("error") or result.get("message")
+        except Exception as e:
             failed += 1
+            last_error = str(e)
 
     campaign.status = CampaignStatus.RUNNING
     if not campaign.started_at:
@@ -92,7 +95,7 @@ async def launch_campaign(db: AsyncSession, campaign: Campaign) -> dict:
     await db.commit()
     await db.refresh(campaign)
 
-    return {"target_count": len(targets), "sent_count": sent, "failed_count": failed}
+    return {"target_count": len(targets), "sent_count": sent, "failed_count": failed, "last_error": last_error}
 
 
 async def resolve_campaign_for_token(

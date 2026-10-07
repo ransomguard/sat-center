@@ -38,6 +38,20 @@ EMAIL_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "em
 email_jinja_env = Environment(loader=FileSystemLoader(EMAIL_TEMPLATES_DIR), autoescape=True)
 
 
+def is_mailtrap_configured(token: Optional[str] = None) -> bool:
+    """
+    실제 Mailtrap 발송이 가능한 유효 토큰이 설정되어 있는지 판별합니다.
+    토큰이 비어있거나 .env 플레이스홀더(your_..._here 등)면 미설정으로 간주하여 모의(simulation) 처리합니다.
+    """
+    token = token if token is not None else settings.MAILTRAP_API_TOKEN
+    if not token or not token.strip():
+        return False
+    lowered = token.strip().lower()
+    if "your_" in lowered or "_here" in lowered or lowered in {"changeme", "token", "placeholder"}:
+        return False
+    return True
+
+
 def get_available_templates(template_type: Optional[str] = None) -> List[Dict[str, str]]:
     if template_type and template_type != "all":
         return [t for t in AVAILABLE_TEMPLATES if t.get("type") == template_type]
@@ -89,7 +103,7 @@ def _send_mailtrap_sdk_sync(
     sender_email = settings.MAILTRAP_SENDER_EMAIL or "hello@demomailtrap.co"
     sender_name = settings.MAILTRAP_SENDER_NAME or "보안인식훈련센터"
 
-    if token:
+    if is_mailtrap_configured(token):
         try:
             mail_kwargs = {
                 "sender": mt.Address(email=sender_email, name=sender_name),

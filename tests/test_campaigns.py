@@ -50,6 +50,10 @@ async def test_campaign_crud_flow():
 
 @pytest.fixture
 def mock_mailtrap_sdk(monkeypatch):
+    # 유효 토큰 설정 (캠페인 실행 전 is_mailtrap_configured 통과) + 실제 SDK 호출 차단
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "MAILTRAP_API_TOKEN", "test_valid_token_abc123")
+
     def fake_send(to_email, target_name, subject, html_body, custom_variables=None):
         return {"sent": True, "method": "mailtrap_sdk", "to": to_email, "message": "mocked"}
     monkeypatch.setattr("app.core.mailer._send_mailtrap_sdk_sync", fake_send)
@@ -193,3 +197,15 @@ async def test_seed_marks_admin_users():
         admins = [u for u in users if u.get("is_admin")]
         assert len(admins) >= 1
         assert any(u["email"] == "admin.kim@company.com" for u in admins)
+
+
+@pytest.mark.asyncio
+async def test_launch_blocked_when_mailtrap_unconfigured(monkeypatch):
+    """MAILTRAP_API_TOKEN 미설정 시 캠페인 실행이 400으로 차단된다"""
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "MAILTRAP_API_TOKEN", "your_mailtrap_token_here")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        res = await ac.post(f"/api/v1/campaigns/{cid}/launch")
+        assert res.status_code == 400
+        assert "MAILTRAP_API_TOKEN" in res.json()["detail"]

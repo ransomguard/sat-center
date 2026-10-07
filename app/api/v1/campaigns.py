@@ -15,6 +15,7 @@ from app.schemas.campaign import (
     CampaignLaunchResult,
 )
 from app.services.campaign_service import launch_campaign, compute_campaign_metrics
+from app.core.mailer import is_mailtrap_configured
 from app.core.events import stats_broadcaster
 
 
@@ -92,8 +93,19 @@ async def launch_campaign_endpoint(campaign_id: int, db: AsyncSession = Depends(
     if campaign.status == CampaignStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="이미 종료된 캠페인은 실행할 수 없습니다.")
 
+    # MAILTRAP_API_TOKEN 미설정 시 실제 발송이 불가하므로 실행을 중단
+    if not is_mailtrap_configured():
+        raise HTTPException(
+            status_code=400,
+            detail="MAILTRAP_API_TOKEN이 설정되지 않아 캠페인을 실행할 수 없습니다. .env에 유효한 Mailtrap API 토큰을 설정한 뒤 다시 시도하세요."
+        )
+
     summary = await launch_campaign(db, campaign)
     await stats_broadcaster.broadcast({"type": "campaign_launched", "campaign_id": campaign.id})
+
+    message = f"캠페인 '{campaign.name}' 실행: 대상 {summary['target_count']}명 중 {summary['sent_count']}건 발송"
+    if summary["failed_count"] and summary.get("last_error"):
+        message += f" (실패 {summary['failed_count']}건 — 사유: {summary['last_error']})"
 
     return CampaignLaunchResult(
         campaign_id=campaign.id,
@@ -101,7 +113,7 @@ async def launch_campaign_endpoint(campaign_id: int, db: AsyncSession = Depends(
         target_count=summary["target_count"],
         sent_count=summary["sent_count"],
         failed_count=summary["failed_count"],
-        message=f"캠페인 '{campaign.name}' 실행: 대상 {summary['target_count']}명 중 {summary['sent_count']}건 발송",
+        message=message,
     )
 
 

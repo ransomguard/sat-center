@@ -11,7 +11,7 @@ import os
 from app.core.config import settings
 from app.core.database import init_db, get_db
 from app.api.v1.router import api_v1_router
-from app.core.mailer import get_available_templates
+from app.core.mailer import get_available_templates, is_mailtrap_configured
 from app.models.user import User, Department
 from app.services.landing_service import record_landing_click
 
@@ -82,6 +82,7 @@ async def _render_page(
             "page_desc": page_desc,
             "users": users,
             "departments": departments,
+            "mailtrap_configured": is_mailtrap_configured(),
             "phishing_templates": get_available_templates(template_type="phishing"),
             "email_templates": get_available_templates(template_type="phishing"),
             "all_templates": get_available_templates()

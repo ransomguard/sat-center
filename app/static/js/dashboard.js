@@ -696,6 +696,11 @@ function initQuickfireStream() {
   } catch (err) {
     console.warn('Quickfire SSE setup failed:', err);
   }
+
+  // Mailtrap 키 검증: 미설정 시 로그로 경고 표시
+  if (window.MAILTRAP_CONFIGURED === false) {
+    appendQuickfireLine('[WARN] MAILTRAP_API_TOKEN 미설정 - .env에 유효한 Mailtrap API 토큰을 설정해 주세요.', '#fbbf24');
+  }
 }
 
 /* 6. Web Email Dispatching (Mailtrap SDK) & Realtime Preview */
@@ -767,6 +772,11 @@ async function handleSendEmailSubmit(e) {
   const targetName = document.getElementById('sendEmailTargetName').value;
   const subject = document.getElementById('sendEmailSubject').value;
   const isSimulation = document.getElementById('sendEmailIsSimulation').checked;
+
+  // Mailtrap 키 검증: 미설정 시 로그로 표시
+  if (window.MAILTRAP_CONFIGURED === false && typeof appendQuickfireLine === 'function') {
+    appendQuickfireLine('[WARN] MAILTRAP_API_TOKEN이 설정되지 않아 테스트 메일을 전송할 수 없습니다. .env에 유효한 Mailtrap API 토큰을 설정한 뒤 다시 시도하세요.', '#fbbf24');
+  }
 
   try {
     const payload = {
@@ -1054,7 +1064,7 @@ async function launchCampaign(campaignId, name) {
     const res = await fetch(`${API_BASE}/campaigns/${campaignId}/launch`, { method: 'POST' });
     const data = await res.json();
     if (res.ok) {
-      alert(`[캠페인 실행] 대상 ${data.target_count}명 중 ${data.sent_count}건 발송 완료`);
+      alert(data.message || `[캠페인 실행] 대상 ${data.target_count}명 중 ${data.sent_count}건 발송 완료`);
       loadCampaigns();
     } else {
       alert(`캠페인 실행 실패: ${data.detail || '알 수 없는 오류'}`);
