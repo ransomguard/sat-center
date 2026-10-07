@@ -190,16 +190,6 @@ async def test_campaign_only_dispatch_listing_excludes_sandbox(mock_mailtrap_sdk
 
 
 @pytest.mark.asyncio
-async def test_seed_marks_admin_users():
-    """시드 사용자 중 관리자 급(is_admin)이 지정되어 있다 (단건 테스트 대상 제한용)"""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        users = (await ac.get("/api/v1/users/")).json()
-        admins = [u for u in users if u.get("is_admin")]
-        assert len(admins) >= 1
-        assert any(u["email"] == "admin.kim@company.com" for u in admins)
-
-
-@pytest.mark.asyncio
 async def test_launch_blocked_when_mailtrap_unconfigured(monkeypatch):
     """MAILTRAP_API_TOKEN 미설정 시 캠페인 실행이 400으로 차단된다"""
     from app.core.config import settings

@@ -60,7 +60,7 @@ async def _collect_targets(db: AsyncSession, campaign: Campaign) -> list[User]:
 
 async def launch_campaign(db: AsyncSession, campaign: Campaign) -> dict:
     """
-    캠페인을 실행하여 대상 부서(또는 전체) 임직원에게 피싱 미끼 메일을 일괄 발송합니다.
+    캠페인을 실행하여 대상 부서(또는 전체) 임직원에게 훈련용 피싱 메일을 일괄 발송합니다.
     각 발송 건은 EmailDispatch(campaign_id 연결)로 기록되어 캠페인 타깃 1건이 됩니다.
     """
     template_code = _resolve_template_code(campaign.template_code)

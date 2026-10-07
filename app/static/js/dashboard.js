@@ -57,9 +57,10 @@ document.addEventListener('DOMContentLoaded', () => {
     loadCampaigns();
   } else if (path === '/campaigns/sent') {
     loadCampaignDispatches();
-  } else if (path === '/phishing/test') {
-    updateEmailTemplatePreview();
     initQuickfireStream();
+  } else if (path === '/phishing/preview') {
+    updateEmailTemplatePreview();
+    updatePreviewSubject();
   } else if (path === '/simulator') {
     loadRecentEvents(true);
   }
@@ -716,16 +717,26 @@ function updateEmailTemplatePreview() {
   iframe.src = `${API_BASE}/emails/template/preview?template_id=${templateId}&target_name=${encodeURIComponent(targetName)}`;
 }
 
+function updatePreviewSubject() {
+  const subjectInput = document.getElementById('sendEmailSubject');
+  const bar = document.getElementById('previewSubjectBar');
+  if (!subjectInput || !bar) return;
+  bar.textContent = subjectInput.value.trim() || '(제목 없음)';
+}
+window.updatePreviewSubject = updatePreviewSubject;
+
 function handleEmailTemplateSelectChange(selectElem) {
   const selectedOpt = selectElem.options[selectElem.selectedIndex];
   if (!selectedOpt || !selectedOpt.value) return;
 
   const defaultSubject = selectedOpt.getAttribute('data-subject');
   if (defaultSubject) {
-    document.getElementById('sendEmailSubject').value = defaultSubject;
+    const subjectInput = document.getElementById('sendEmailSubject');
+    if (subjectInput) subjectInput.value = defaultSubject;
   }
 
   updateEmailTemplatePreview();
+  updatePreviewSubject();
 }
 
 function handleTargetUserSelectChange(selectElem) {

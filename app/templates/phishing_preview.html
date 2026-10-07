@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: 420px 1fr; gap: 1.5rem; align-items: start;">
+    <!-- Left: 미리보기 컨트롤 -->
+    <div class="glass-card">
+        <div class="section-title" style="margin-bottom: 1rem;">
+            <h4 style="font-size: 1rem; color: #fff;"><i class="fa-solid fa-eye" style="color: var(--primary); margin-right: 0.5rem;"></i>템플릿 미리보기</h4>
+        </div>
+        <p style="font-size: 0.8rem; color: var(--text-sub); margin: -0.25rem 0 1rem;">
+            훈련용 피싱 메일 템플릿을 수신자 정보에 맞춰 미리 확인합니다. 실제 발송은 하지 않으며,
+            임직원 대상 실제 발송은 <a href="/campaigns" style="color: var(--secondary);">캠페인 관리</a>에서 진행하세요.
+        </p>
+        <div class="form-group">
+            <label>피싱 이메일 템플릿</label>
+            <select id="sendEmailTemplateSelect" class="form-control" onchange="handleEmailTemplateSelectChange(this)">
+                {% for tmpl in phishing_templates %}
+                <option value="{{ tmpl.id }}" data-subject="{{ tmpl.default_subject }}">{{ tmpl.name }} ({{ tmpl.file }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>수신자 성명 (미리보기용)</label>
+            <input type="text" id="sendEmailTargetName" class="form-control" placeholder="홍길동" value="홍길동" oninput="updateEmailTemplatePreview()">
+        </div>
+        <div class="form-group">
+            <label>이메일 제목 (미리보기용)</label>
+            <input type="text" id="sendEmailSubject" class="form-control" value="[긴급] 사내 계정 보안 인증 업데이트" oninput="updatePreviewSubject()">
+        </div>
+    </div>
+
+    <!-- Right: 실시간 미리보기 -->
+    <div class="glass-card" style="display: flex; flex-direction: column;">
+        <h4 style="font-size: 1rem; margin-bottom: 1rem;"><i class="fa-solid fa-envelope-open-text" style="color: var(--secondary); margin-right: 0.5rem;"></i>실시간 템플릿 미리보기</h4>
+        <!-- 이메일 헤더(제목) 바 -->
+        <div style="background: rgba(15, 23, 42, 0.5); border: 1px solid var(--border-color); border-bottom: none; border-radius: 8px 8px 0 0; padding: 0.75rem 1rem;">
+            <div style="font-size: 0.72rem; color: var(--text-sub); margin-bottom: 0.15rem;">제목</div>
+            <div id="previewSubjectBar" style="font-size: 0.95rem; color: #fff; font-weight: 600;">[긴급] 사내 계정 보안 인증 업데이트</div>
+        </div>
+        <iframe id="emailTemplatePreviewIframe" src="/api/v1/emails/template/preview?template_id=security_notice" style="width: 100%; height: 420px; border: 1px solid var(--border-color); border-radius: 0 0 8px 8px; background: #fff;"></iframe>
+    </div>
+</div>
+{% endblock %}

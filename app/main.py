@@ -139,7 +139,7 @@ async def get_campaigns_page(request: Request, db: AsyncSession = Depends(get_db
         template_name="campaigns.html",
         active_tab="campaigns_list",
         page_title="캠페인 관리",
-        page_desc="미끼 피싱 템플릿과 대상 그룹을 묶어 훈련 캠페인을 생성·실행하고 감염률 통계를 확인합니다.",
+        page_desc="훈련용 피싱 메일 템플릿과 대상 그룹을 묶어 훈련 캠페인을 생성·실행하고 감염률 통계를 확인합니다.",
         db=db
     )
 
@@ -167,19 +167,20 @@ async def redirect_legacy_campaigns():
 @app.get("/phishing", include_in_schema=False)
 @app.get("/phishing/dispatch", include_in_schema=False)
 @app.get("/phishing/list", include_in_schema=False)
-async def redirect_legacy_phishing():
-    return RedirectResponse(url="/phishing/test")
-
-
 @app.get("/phishing/test", include_in_schema=False)
-async def get_phishing_test_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """단건 테스트(Quick Fire) 샌드박스 뷰 - 통계 오염 없이 단일 메일 발송 + 실시간 이벤트/내역"""
+async def redirect_legacy_phishing():
+    return RedirectResponse(url="/phishing/preview")
+
+
+@app.get("/phishing/preview", include_in_schema=False)
+async def get_phishing_preview_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """훈련용 피싱 메일 템플릿 미리보기 뷰 - 실제 발송 없이 템플릿을 수신자 정보에 맞춰 미리 확인"""
     return await _render_page(
         request=request,
-        template_name="phishing_test.html",
-        active_tab="phishing_test",
-        page_title="단건 테스트 (Quick Fire)",
-        page_desc="통계에 영향 없이 단일 수신자에게 피싱 메일을 즉시 발송하고 실시간 이벤트와 전송 내역을 확인합니다.",
+        template_name="phishing_preview.html",
+        active_tab="phishing_preview",
+        page_title="훈련용 피싱 메일 템플릿 미리보기",
+        page_desc="훈련용 피싱 메일 템플릿을 수신자 성명·제목에 맞춰 실시간으로 미리 확인합니다. (실제 발송 없음)",
         db=db
     )
 

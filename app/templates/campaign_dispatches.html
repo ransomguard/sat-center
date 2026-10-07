@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+<script>window.MAILTRAP_CONFIGURED = {{ 'true' if mailtrap_configured else 'false' }};</script>
 <div class="glass-card">
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem;">
         <div>
@@ -18,7 +19,7 @@
                     <th style="padding: 0.75rem 0.5rem;">소속 캠페인</th>
                     <th style="padding: 0.75rem 0.5rem;">고유 메일 토큰</th>
                     <th style="padding: 0.75rem 0.5rem;">수신자 정보</th>
-                    <th style="padding: 0.75rem 0.5rem;">미끼 템플릿</th>
+                    <th style="padding: 0.75rem 0.5rem;">템플릿</th>
                     <th style="padding: 0.75rem 0.5rem;">전송 상태</th>
                     <th style="padding: 0.75rem 0.5rem;">발송 일시</th>
                 </tr>
@@ -32,6 +33,20 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+</div>
+
+<!-- 실시간 수집 이벤트 터미널 -->
+<div class="glass-card" style="display: flex; flex-direction: column;">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+        <div>
+            <h4 style="font-size: 1rem;"><i class="fa-solid fa-terminal" style="color: var(--secondary); margin-right: 0.5rem;"></i>실시간 수집 이벤트 터미널</h4>
+            <p style="font-size: 0.8rem; color: var(--text-sub); margin-top: 0.2rem;">발송된 훈련용 피싱 메일에 대한 개봉(Open)·클릭(Click)·폼 제출 등 수집 이벤트가 실시간으로 출력됩니다.</p>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="clearQuickfireTerminal()"><i class="fa-solid fa-eraser"></i> 지우기</button>
+    </div>
+    <div id="quickfireTerminal" style="min-height: 240px; max-height: 420px; overflow-y: auto; background: #0a0f1c; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.9rem 1rem; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 0.8rem; line-height: 1.6; color: #9ef06f;">
+        <div style="color: #64748b;">[system] 수집 이벤트 스트림(SSE) 대기 중... 캠페인 대상자의 개봉/클릭/제출 이벤트가 실시간으로 표시됩니다.</div>
     </div>
 </div>
 {% endblock %}

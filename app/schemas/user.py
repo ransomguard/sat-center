@@ -17,7 +17,6 @@ class UserResponse(BaseModel):
     name: str
     position: Optional[str]
     department_id: Optional[int]
-    is_admin: bool = False
     security_score: int = 100
     created_at: datetime
 
