@@ -95,31 +95,24 @@ async def test_mailtrap_webhook_open_deduction():
 
 
 @pytest.mark.asyncio
-async def test_mailtrap_webhook_click_deduction():
-    """Mailtrap click 웹훅 수신 시 LINK_CLICK 이벤트 로깅 및 사용자 점수 -25점 감점 검증"""
+async def test_mailtrap_webhook_click_ignored():
+    """click 웹훅은 랜딩 페이지가 처리하므로 웹훅에서는 기록/감점하지 않는다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
 
         payload = {
             "event": "click",
-            "custom_variables": {
-                "email_token": "emt_test_click_001",
-                "user_id": "2",
-                "target_name": "홍길동"
-            },
+            "custom_variables": {"email_token": "emt_test_click_001", "user_id": "2"},
             "email": "gildong.hong@company.com"
         }
 
         before = (await ac.get("/api/v1/users/2")).json()["security_score"]
         res = await ac.post("/api/v1/webhooks/mailtrap", json=payload)
         assert res.status_code == 200
-        data = res.json()
-        assert data["results"][0]["score_delta"] == -25
-        assert data["results"][0]["new_score"] == max(0, before - 25)
-
-        u_res = await ac.get("/api/v1/users/2")
-        assert u_res.status_code == 200
-        assert u_res.json()["security_score"] == max(0, before - 25)
+        result = res.json()["results"][0]
+        assert result["status"] == "ignored_click_handled_by_landing"
+        assert "score_delta" not in result
+        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == before
 
 
 @pytest.mark.asyncio
@@ -199,31 +192,36 @@ async def test_mailtrap_webhook_batch_failure_statuses(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_mailtrap_webhook_click_metadata_and_dedup():
-    """click 이벤트의 ip/user_agent/url 저장 및 동일 event_id 재전송 시 점수 중복 감점 방지"""
+async def test_mailtrap_webhook_open_keeps_earliest_time():
+    """open 웹훅은 email_token별 1건만 유지하며, 더 이른 시각이 오면 개봉 시각을 갱신한다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
 
         before = (await ac.get("/api/v1/users/2")).json()["security_score"]
-        evt = _mailtrap_event(
-            "click", "evt_click_dup_001", "emt_click_meta",
-            ip="142.86.27.2",
-            user_agent="Mozilla/5.0 (Windows NT x.y; Win64; x64; rv:10.0) Gecko/20100101 Firefox/10.0",
-            url="https://mailtrap.io/email-api",
-        )
-        first = (await ac.post("/api/v1/webhooks/mailtrap", json=evt)).json()["results"][0]
-        assert first["score_delta"] == -25
-        assert first["new_score"] == max(0, before - 25)
 
-        second = (await ac.post("/api/v1/webhooks/mailtrap", json=evt)).json()["results"][0]
-        assert second["status"] == "duplicate_ignored"
-        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == first["new_score"]
+        # 1) 최초 개봉(늦은 시각) -> 기록 + 감점
+        r1 = (await ac.post("/api/v1/webhooks/mailtrap",
+              json=_mailtrap_event("open", "evt_o1", "emt_open_time", timestamp=1733497400))).json()["results"][0]
+        assert r1["status"] == "recorded"
+        assert r1["score_delta"] == -10
+        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == max(0, before - 10)
 
-        events = (await ac.get("/api/v1/stats/events", params={"is_simulation": "false", "limit": 100})).json()
-        logs = [e for e in events if (e.get("payload_details") or {}).get("event_id") == "evt_click_dup_001"]
-        assert len(logs) == 1
-        assert logs[0]["ip_address"] == "142.86.27.2"
-        assert logs[0]["payload_details"]["clicked_url"] == "https://mailtrap.io/email-api"
+        # 2) 더 이른 시각 -> 시각만 갱신, 추가 감점 없음
+        r2 = (await ac.post("/api/v1/webhooks/mailtrap",
+              json=_mailtrap_event("open", "evt_o2", "emt_open_time", timestamp=1733497000))).json()["results"][0]
+        assert r2["status"] == "open_time_updated"
+        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == max(0, before - 10)
+
+        # 3) 더 늦은 시각 -> 무시
+        r3 = (await ac.post("/api/v1/webhooks/mailtrap",
+              json=_mailtrap_event("open", "evt_o3", "emt_open_time", timestamp=1733499999))).json()["results"][0]
+        assert r3["status"] == "duplicate_ignored"
+
+        # EMAIL_OPEN 행은 1건만 존재하고, 보존된 시각은 가장 이른 값
+        events = (await ac.get("/api/v1/stats/events", params={"is_simulation": "false", "limit": 200})).json()
+        opens = [e for e in events if e["event_type"] == "email_open" and e["token"] == "emt_open_time"]
+        assert len(opens) == 1
+        assert opens[0]["timestamp"].startswith("2024-12-06T14:56:40")  # 1733497000 UTC
 
 
 @pytest.mark.asyncio

@@ -47,12 +47,13 @@ async def test_landing_page_renders_and_scores_click(mock_mailtrap_sdk):
         assert "loginForm" in res.text
         assert token in res.text  # 폼 전송용 토큰이 페이지에 포함
 
-        assert await _score(ac, 7) == before - 25  # 링크 클릭 감점
+        # 랜딩 접속은 클릭(-25) + 개봉 기록(-10)이 함께 반영됨
+        assert await _score(ac, 7) == before - 35
 
 
 @pytest.mark.asyncio
 async def test_landing_click_is_idempotent_per_token(mock_mailtrap_sdk):
-    """동일 email_token으로 랜딩 페이지를 여러 번 열어도 클릭 감점은 1회만 적용된다"""
+    """동일 email_token으로 랜딩 페이지를 여러 번 열어도 클릭·개봉 감점은 각 1회만 적용된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
         token = await _send(ac, 7)
@@ -61,7 +62,8 @@ async def test_landing_click_is_idempotent_per_token(mock_mailtrap_sdk):
         for _ in range(3):
             await ac.get(f"/phishing/security-notice?token={token}")
 
-        assert await _score(ac, 7) == before - 25
+        # 클릭(-25) + 개봉(-10) 각각 1회만
+        assert await _score(ac, 7) == before - 35
 
 
 @pytest.mark.asyncio

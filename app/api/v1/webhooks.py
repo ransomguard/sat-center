@@ -13,6 +13,7 @@ from app.models.user import User
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score, SCORE_RULES
 from app.services.campaign_service import resolve_campaign_for_token
+from app.services.email_event_service import upsert_email_open
 
 logger = logging.getLogger("sat_center.webhooks")
 
@@ -24,9 +25,9 @@ EVENT_ALIASES = {
 }
 
 # 사용자 행위 이벤트 -> EventLog 기록 대상
+# 참고: open은 '최초 개봉 시각 보존' 로직으로 별도 처리하고,
+#       click은 랜딩 페이지에서 처리하므로 웹훅에서는 기록하지 않습니다.
 BEHAVIOR_EVENTS = {
-    "open": EventType.EMAIL_OPEN,
-    "click": EventType.LINK_CLICK,
     "spam_complaint": EventType.SPAM_COMPLAINT,
     "unsubscribe": EventType.UNSUBSCRIBE,
 }
@@ -198,6 +199,51 @@ async def handle_mailtrap_webhook(
             await stats_broadcaster.broadcast({"type": "email_dispatched", "status": dispatch.status})
             processed_results.append(result)
 
+        elif event_name == "click":
+            # 링크 클릭은 랜딩 페이지 접속에서 기록/감점하므로 웹훅에서는 중복 처리하지 않음
+            processed_results.append({
+                "event": event_name, "token": email_token,
+                "status": "ignored_click_handled_by_landing"
+            })
+
+        elif event_name == "open":
+            # 개봉 이벤트: email_token별 '가장 이른 개봉 시각'만 보존
+            # (랜딩 접속이 먼저 개봉을 기록했을 수 있고, 웹훅 open은 지연될 수 있음)
+            campaign_id, is_late = await resolve_campaign_for_token(db, email_token)
+            created, updated = await upsert_email_open(
+                db,
+                token=email_token,
+                occurred_at=ctx["occurred_at"],
+                user_id=ctx["user_id"],
+                campaign_id=campaign_id,
+                is_simulation=ctx["is_simulation"],
+                is_late=is_late,
+                detection_method="mailtrap_webhook_open",
+                ip_address=payload.get("ip") or "Mailtrap-Webhook",
+                user_agent=payload.get("user_agent") or "Mailtrap-Webhook",
+                extra={
+                    "user_name": ctx["target_name"],
+                    "user_email": email_addr,
+                    "event_id": event_id,
+                    "message_id": payload.get("message_id"),
+                    "category": payload.get("category"),
+                },
+                overwrite_if_earlier=True,
+            )
+
+            result = {"event": event_name, "token": email_token}
+            if created:
+                result["status"] = "recorded_late" if is_late else "recorded"
+                if not ctx["is_simulation"] and not is_late:
+                    result["score_delta"] = SCORE_RULES.get("email_open", 0)
+                    result["new_score"] = await recompute_user_score(db, ctx["user_id"])
+                await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
+            elif updated:
+                result["status"] = "open_time_updated"
+            else:
+                result["status"] = "duplicate_ignored"
+            processed_results.append(result)
+
         elif event_name in BEHAVIOR_EVENTS:
             event_type = BEHAVIOR_EVENTS[event_name]
             if await _is_duplicate(db, event_type, event_id):
@@ -217,8 +263,6 @@ async def handle_mailtrap_webhook(
                 "category": payload.get("category"),
                 "sending_domain_name": payload.get("sending_domain_name"),
             }
-            if event_name == "click":
-                payload_details["clicked_url"] = payload.get("url")
             if event_name == "spam_complaint":
                 payload_details["action"] = "phishing_reported_successfully"
 

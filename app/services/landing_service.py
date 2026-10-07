@@ -1,4 +1,5 @@
 from typing import Optional, Dict, Any
+from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -7,6 +8,7 @@ from app.models.event_log import EventLog, EventType
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
 from app.services.campaign_service import resolve_campaign_for_token
+from app.services.email_event_service import upsert_email_open
 
 
 async def record_landing_click(
@@ -73,6 +75,27 @@ async def record_landing_click(
     )
     db.add(event)
     await db.commit()
+
+    # 링크 클릭은 개봉을 전제하므로, 접속 시각을 개봉 시각으로 기록합니다.
+    # (웹훅 open은 지연될 수 있어 랜딩 접속이 더 이를 수 있음. 이미 기록돼 있으면 무시)
+    await upsert_email_open(
+        db,
+        token=token,
+        occurred_at=datetime.now(),
+        user_id=dispatch.user_id,
+        campaign_id=campaign_id,
+        is_simulation=dispatch.is_simulation,
+        is_late=is_late,
+        detection_method="phishing_landing_implied_open",
+        ip_address=client_ip,
+        user_agent=user_agent,
+        extra={
+            "user_name": info["target_name"],
+            "user_email": dispatch.target_email,
+            "template_id": info["template_id"],
+        },
+        overwrite_if_earlier=False,
+    )
 
     if not dispatch.is_simulation and not is_late:
         await recompute_user_score(db, dispatch.user_id)
