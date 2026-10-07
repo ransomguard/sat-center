@@ -30,8 +30,6 @@ class SendCampaignEmailResponse(BaseModel):
     to: str
     email_token: str
     template_id: Optional[CampaignTemplateID] = CampaignTemplateID.CAMPAIGN_ANNUAL_TRAINING
-    click_url: Optional[str] = None
-    pixel_url: Optional[str] = None
     message: str
 
 

@@ -14,17 +14,13 @@ from app.models.equipment import TrainingEquipment
 from app.models.email_dispatch import EmailDispatch
 from app.schemas.tracking import (
     TrackingPayloadBase,
-    EmailPixelPayload,
-    LinkClickPayload,
     FormSubmitPayload,
     DuckyBeaconPayload
 )
 from app.core.events import stats_broadcaster
+from app.services.score_service import update_user_security_score
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
-
-# 1x1 투명 GIF 바이너리 43 바이트
-TRANSPARENT_GIF_BYTES = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
 
 
 async def get_registered_equipment(token: str, db: AsyncSession) -> Tuple[bool, Optional[Any], Optional[str]]:
@@ -167,276 +163,7 @@ async def resolve_target_user(
     return None, "미지정 사용자", None, "unresolved", {"user_status": "unidentified"}
 
 
-@router.get("/pixel")
-async def track_email_open_get(
-    request: Request,
-    email_token: Optional[str] = None,
-    token: Optional[str] = None,
-    user_email: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    이메일 개봉 1x1 트래킹 픽셀 HTTP GET 요청 수신 API (email_token 기반 사용자 자동 탐지 및 1x1 투명 GIF 이미지 반환)
-    """
-    token_val = email_token or token or ""
-    client_ip = request.client.host if request.client else "0.0.0.0"
-    user_agent = request.headers.get("user-agent", "EmailClientPixel")
 
-    # 미리보기 토큰(preview_sample_token 등)이나 빈 토큰인 경우 개봉 이벤트 로깅 제외
-    if not token_val or token_val == "preview_sample_token" or token_val.startswith("preview_"):
-        return Response(content=TRANSPARENT_GIF_BYTES, media_type="image/gif")
-
-    dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == token_val))
-    dispatch = dispatch_res.scalar_one_or_none()
-    is_sim = dispatch.is_simulation if dispatch else False
-
-    dummy_payload = TrackingPayloadBase(token=token_val, is_simulation=is_sim)
-    if user_email:
-        setattr(dummy_payload, "user_email", user_email)
-
-    user_id, user_name, target_email, detection_method, user_extra = await resolve_target_user(request, dummy_payload, db)
-
-    payload_details = {
-        "equipment_name": f"Email Campaign ({dispatch.template_id})" if dispatch else "Phishing Email Open Pixel",
-        "is_simulation": is_sim,
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": target_email,
-        "detection_method": detection_method,
-        "email_token": token_val,
-        **user_extra
-    }
-
-    event = EventLog(
-        event_type=EventType.EMAIL_OPEN,
-        token=token_val,
-        user_id=user_id,
-        is_simulation=is_sim,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
-    )
-    db.add(event)
-    await db.commit()
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
-
-    return Response(content=TRANSPARENT_GIF_BYTES, media_type="image/gif")
-
-
-@router.get("/click", response_class=HTMLResponse)
-async def track_link_click_get(
-    request: Request,
-    email_token: Optional[str] = None,
-    token: Optional[str] = None,
-    user_email: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    피싱 링크 클릭 HTTP GET 브라우저 요청 수신 API (email_token 기반 사용자 탐지 및 보안 훈련 경고 페이지 반환)
-    """
-    token_val = email_token or token or ""
-    client_ip = request.client.host if request.client else "0.0.0.0"
-    user_agent = request.headers.get("user-agent", "UnknownBrowser")
-
-    dispatch_res = await db.execute(select(EmailDispatch).where(EmailDispatch.email_token == token_val))
-    dispatch = dispatch_res.scalar_one_or_none()
-    is_sim = dispatch.is_simulation if dispatch else False
-
-    dummy_payload = TrackingPayloadBase(token=token_val, is_simulation=is_sim)
-    if user_email:
-        setattr(dummy_payload, "user_email", user_email)
-
-    user_id, user_name, target_email, detection_method, user_extra = await resolve_target_user(request, dummy_payload, db)
-
-    payload_details = {
-        "equipment_name": f"Email Campaign ({dispatch.template_id})" if dispatch else "Phishing Email Link Click",
-        "is_simulation": is_sim,
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": target_email,
-        "detection_method": detection_method,
-        "email_token": token_val,
-        **user_extra
-    }
-
-    # 미리보기 토큰인 경우 EventLog 기록 및 카운트 제외
-    if token_val and token_val != "preview_sample_token" and not token_val.startswith("preview_"):
-        event = EventLog(
-            event_type=EventType.LINK_CLICK,
-            token=token_val,
-            user_id=user_id,
-            is_simulation=is_sim,
-            ip_address=client_ip,
-            user_agent=user_agent,
-            payload_details=payload_details
-        )
-        db.add(event)
-        await db.commit()
-        await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
-
-    html_content = f"""<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <title>RansomGuard SAT Center - 보안 훈련 안내</title>
-    <style>
-        body {{ font-family: 'Apple SD Gothic Neo', sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }}
-        .card {{ background: rgba(30, 41, 59, 0.85); border: 1px solid #334155; border-radius: 12px; padding: 2.5rem; max-width: 520px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); backdrop-filter: blur(10px); }}
-        .badge {{ background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; display: inline-block; margin-bottom: 1.25rem; }}
-        h2 {{ margin-top: 0; color: #fff; font-size: 1.4rem; }}
-        p {{ color: #94a3b8; font-size: 0.95rem; line-height: 1.6; }}
-        .info-box {{ background: rgba(15, 23, 42, 0.6); border: 1px solid #334155; border-radius: 8px; padding: 1rem; margin-top: 1.5rem; font-size: 0.82rem; color: #cbd5e1; text-align: left; }}
-    </style>
-</head>
-<body>
-    <div class="card">
-        <div class="badge">⚠️ 피싱 훈련 링크 감지</div>
-        <h2>사내 보안 인식 훈련 안내</h2>
-        <p>방금 클릭하신 메일 링크는 <strong>RansomGuard 사내 보안 인식 훈련용 모의 피싱 메시지</strong>입니다.</p>
-        <p>실제 해킹 공격이나 악성코드가 아니니 안심하시기 바라며, 출처가 불분명한 메일의 첨부파일이나 링크 접속 시 항시 주의해 주시기 바랍니다.</p>
-        <div class="info-box">
-            <div>• 훈련 대상자: <strong>{user_name}</strong> ({target_email or '미등록 계정'})</div>
-            <div>• 수신 메일 토큰: <code>{token_val}</code></div>
-            <div>• 탐지 시각: 방금 전</div>
-        </div>
-    </div>
-</body>
-</html>"""
-    return HTMLResponse(content=html_content, status_code=200)
-
-
-@router.post("/pixel")
-async def track_email_open(
-    payload: EmailPixelPayload,
-    request: Request,
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    1. 피싱 이메일 개봉 트래킹 API (POST JSON 수신)
-    """
-    client_ip = request.client.host if request.client else "0.0.0.0"
-    user_agent = request.headers.get("user-agent", "Unknown")
-
-    token = payload.token
-
-    if not token or token == "preview_sample_token" or token.startswith("preview_"):
-        return {
-            "status": "ignored",
-            "recorded": False,
-            "reason": "preview_token",
-            "message": "미리보기 템플릿 토큰이므로 트래킹 수집에서 제외되었습니다.",
-            "token": token
-        }
-
-    is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
-
-    if not payload.is_simulation and not is_registered:
-        return {
-            "status": "ignored",
-            "recorded": False,
-            "reason": "unregistered_equipment",
-            "message": f"등록되지 않은 훈련 장비 토큰({token}) 요청이므로 수집 카운트 제외되었습니다.",
-            "token": token
-        }
-
-    user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
-
-    payload_details = {
-        "equipment_name": eq_name or "Test Simulation Equipment",
-        "is_simulation": payload.is_simulation,
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": user_email,
-        "detection_method": detection_method,
-        **user_extra
-    }
-
-    event = EventLog(
-        event_type=EventType.EMAIL_OPEN,
-        token=token,
-        user_id=user_id,
-        is_simulation=payload.is_simulation,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
-    )
-    db.add(event)
-    await db.commit()
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
-
-    return {
-        "status": "recorded",
-        "recorded": True,
-        "event_type": EventType.EMAIL_OPEN,
-        "token": token,
-        "equipment_name": eq_name or "Test Simulation Equipment",
-        "user_name": user_name,
-        "user_email": user_email,
-        "is_simulation": payload.is_simulation,
-        "message": f"피싱 이메일 개봉 감지 (사용자 탐지: {detection_method})"
-    }
-
-
-@router.post("/click")
-async def track_link_click(
-    payload: LinkClickPayload,
-    request: Request,
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    2. 피싱 링크 클릭 트래킹 API (LinkClickPayload 수신: token, is_simulation, user_email)
-    """
-    client_ip = request.client.host if request.client else "0.0.0.0"
-    user_agent = request.headers.get("user-agent", "Unknown")
-
-    token = payload.token
-    is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
-
-    if not payload.is_simulation and not is_registered:
-        return {
-            "status": "ignored",
-            "recorded": False,
-            "reason": "unregistered_equipment",
-            "message": f"등록되지 않은 훈련 장비 토큰({token}) 요청이므로 수집 카운트 제외되었습니다.",
-            "token": token
-        }
-
-    user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
-
-    payload_details = {
-        "equipment_name": eq_name or "Test Simulation Equipment",
-        "is_simulation": payload.is_simulation,
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": user_email,
-        "detection_method": detection_method,
-        **user_extra
-    }
-
-    event = EventLog(
-        event_type=EventType.LINK_CLICK,
-        token=token,
-        user_id=user_id,
-        is_simulation=payload.is_simulation,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
-    )
-    db.add(event)
-    await db.commit()
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
-
-    return {
-        "status": "recorded",
-        "recorded": True,
-        "event_type": EventType.LINK_CLICK,
-        "token": token,
-        "equipment_name": eq_name or "Test Simulation Equipment",
-        "user_name": user_name,
-        "user_email": user_email,
-        "is_simulation": payload.is_simulation,
-        "message": f"피싱 링크 클릭 감지 (사용자 탐지: {detection_method})"
-    }
 
 
 @router.post("/submit")
@@ -487,6 +214,7 @@ async def track_form_submit(
     )
     db.add(event)
     await db.commit()
+    await update_user_security_score(db, user_id, "form_submit")
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
 
     return {
@@ -551,6 +279,7 @@ async def track_ducky_beacon(
     )
     db.add(event)
     await db.commit()
+    await update_user_security_score(db, user_id, "ducky_beacon")
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "ducky_beacon"})
 
     return {

@@ -10,15 +10,6 @@ class TrackingPayloadBase(BaseModel):
     is_simulation: bool = Field(default=False, description="모의 테스트/시뮬레이터 전용 핑 여부")
 
 
-class EmailPixelPayload(TrackingPayloadBase):
-    """1. 피싱 이메일 개봉 전용 DTO (mac_or_serial 제외)"""
-    user_email: Optional[str] = Field(None, description="피싱 이메일 수신 임직원 이메일 주소")
-
-
-class LinkClickPayload(TrackingPayloadBase):
-    """2. 피싱 링크 클릭 전용 DTO (mac_or_serial 제외)"""
-    user_email: Optional[str] = Field(None, description="피싱 링크를 클릭한 임직원 이메일 주소")
-
 
 class FormSubmitPayload(TrackingPayloadBase):
     """3. 피싱 폼 입력/제출 전용 DTO (mac_or_serial 제외)"""

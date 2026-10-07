@@ -117,7 +117,8 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
     'email_open': { name: '피싱 이메일 개봉', icon: 'fa-envelope-open-text', badgeClass: 'badge-email_open', color: '#22d3ee' },
     'link_click': { name: '피싱 링크 클릭', icon: 'fa-arrow-pointer', badgeClass: 'badge-link_click', color: '#fbbf24' },
     'form_submit': { name: '비밀번호 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
-    'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' }
+    'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
+    'spam_complaint': { name: '피싱 메일 신고 (우수)', icon: 'fa-shield-heart', badgeClass: 'badge-email_open', color: '#10b981' }
   };
 
   const allTypes = Array.from(new Set([...Object.keys(typeConfig), ...Object.keys(countsMap)]));
@@ -569,24 +570,32 @@ async function deleteUser(userId) {
 /* 5. Beacon Simulator Playground (is_simulation = true) */
 async function simulatePixel() {
   const token = 'TE-SIM-PIXEL-001';
-  await fetch(`${API_BASE}/track/pixel`, {
+  await fetch(`${API_BASE}/webhooks/mailtrap`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: token, user_email: 'user1@ransomguard.com', is_simulation: true })
+    body: JSON.stringify({
+      event: 'open',
+      email: 'user1@ransomguard.com',
+      custom_variables: { email_token: token, is_simulation: 'true' }
+    })
   });
-  alert(`[시뮬레이터] 피싱 이메일 개봉 픽셀 모의 POST 요청이 전송되었습니다. (Equipment Token: ${token})`);
+  alert(`[시뮬레이터] Mailtrap 웹훅 피싱 이메일 개봉(Open) 모의 요청이 전송되었습니다.`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
 
 async function simulateClick() {
   const token = 'TE-SIM-CLICK-001';
-  await fetch(`${API_BASE}/track/click`, {
+  await fetch(`${API_BASE}/webhooks/mailtrap`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: token, user_email: 'user2@ransomguard.com', target_url: 'https://phish.ransomguard.com/login', is_simulation: true })
+    body: JSON.stringify({
+      event: 'click',
+      email: 'user2@ransomguard.com',
+      custom_variables: { email_token: token, is_simulation: 'true' }
+    })
   });
-  alert(`[시뮬레이터] 피싱 링크 클릭 모의 POST 요청이 전송되었습니다. (Equipment Token: ${token})`);
+  alert(`[시뮬레이터] Mailtrap 웹훅 피싱 링크 클릭(Click) 모의 요청이 전송되었습니다.`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
@@ -928,9 +937,11 @@ async function loadEmailDispatches() {
 
     container.innerHTML = dispatches.map(d => {
       const simTag = d.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
-      const statusBadge = d.status === 'sent' 
-        ? `<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">발송 완료</span>`
-        : `<span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;">${d.status}</span>`;
+      const statusBadge = (d.status === 'sent' || d.status === 'delivered')
+        ? `<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">${d.status === 'delivered' ? '수신 완료' : '발송 완료'}</span>`
+        : d.status === 'failed'
+          ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444;">전송 실패</span>`
+          : `<span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;">${d.status}</span>`;
 
       return `
         <tr>

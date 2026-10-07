@@ -79,43 +79,32 @@ def render_phishing_email_html(
     target_name: str,
     domain: str,
     email_token: str,
-    template_id: str = "security_notice",
-    include_pixel_img: bool = False
+    template_id: str = "security_notice"
 ) -> str:
     """
-    선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링
+    선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링 (트래킹 픽셀 <img> 삭제)
     """
     base_url = domain.rstrip("/")
     tmpl_info = next((t for t in AVAILABLE_TEMPLATES if t["id"] == template_id), AVAILABLE_TEMPLATES[0])
     tmpl_filename = tmpl_info["file"]
 
     template = email_jinja_env.get_template(tmpl_filename)
-    html_content = template.render(
+    return template.render(
         TARGET_NAME=target_name,
         DOMAIN=base_url,
         EMAIL_TOKEN=email_token
     )
-
-    if include_pixel_img:
-        # 개봉 트래킹 픽셀 <img> 임베딩 (모든 이메일에 </body> 직전 자동 삽입)
-        pixel_url = f"{base_url}/api/v1/track/pixel?email_token={email_token}&template_id={template_id}"
-        pixel_img_tag = f'<img src="{pixel_url}" width="1" height="1" alt="" style="display:none; visibility:hidden; width:0; height:0;" />'
-        if "</body>" in html_content:
-            html_content = html_content.replace("</body>", f"{pixel_img_tag}\n</body>")
-        else:
-            html_content += f"\n{pixel_img_tag}"
-
-    return html_content
 
 
 def _send_mailtrap_sdk_sync(
     to_email: str,
     target_name: str,
     subject: str,
-    html_body: str
+    html_body: str,
+    custom_variables: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
-    Mailtrap 공식 SDK(mailtrap)를 이용한 이메일 동기 발송 유틸리티 (asyncio.to_thread로 실행)
+    Mailtrap 공식 SDK(mailtrap)를 이용한 이메일 동기 발송 유틸리티 (custom_variables 지원)
     """
     token = settings.MAILTRAP_API_TOKEN
     sender_email = settings.MAILTRAP_SENDER_EMAIL or "hello@demomailtrap.co"
@@ -123,17 +112,21 @@ def _send_mailtrap_sdk_sync(
 
     if token:
         try:
-            mail = mt.Mail(
-                sender=mt.Address(email=sender_email, name=sender_name),
-                to=[mt.Address(email=to_email, name=target_name)],
-                subject=subject,
-                html=html_body,
-                category="Security Awareness Training"
-            )
+            mail_kwargs = {
+                "sender": mt.Address(email=sender_email, name=sender_name),
+                "to": [mt.Address(email=to_email, name=target_name)],
+                "subject": subject,
+                "html": html_body,
+                "category": "Security Awareness Training"
+            }
+            if custom_variables:
+                mail_kwargs["custom_variables"] = custom_variables
+
+            mail = mt.Mail(**mail_kwargs)
             client = mt.MailtrapClient(token=token)
             response = client.send(mail)
 
-            logger.info(f"[Mailtrap SDK] 이메일 발송 성공: {to_email}, Response: {response}")
+            logger.info(f"[Mailtrap SDK] 이메일 발송 성공: {to_email}, CustomVars: {custom_variables}, Response: {response}")
             return {
                 "sent": True,
                 "method": "mailtrap_sdk",
@@ -169,26 +162,29 @@ async def send_phishing_email(
     subject: str,
     template_id: str = "security_notice",
     email_token: Optional[str] = None,
-    is_simulation: bool = False
+    is_simulation: bool = False,
+    user_id: Optional[int] = None
 ) -> Dict[str, Any]:
     """
-    비동기 트래킹 이메일 발송 함수 (고유 email_token 생성 및 Mailtrap SDK 지원)
+    비동기 트래킹 이메일 발송 함수 (고유 email_token 생성 및 Mailtrap SDK custom_variables 지원)
     """
     base_url = settings.BASE_URL.rstrip("/")
     if not email_token:
         email_token = f"emt_{uuid.uuid4().hex}"
     
-    # 훈련 이메일 전용 고유 트래킹 URL (email_token 쿼리 파라미터 적용)
-    click_url = f"{base_url}/api/v1/track/click?email_token={email_token}"
-    pixel_url = f"{base_url}/api/v1/track/pixel?email_token={email_token}"
-
     html_body = render_phishing_email_html(
         target_name=target_name,
         domain=base_url,
         email_token=email_token,
-        template_id=template_id,
-        include_pixel_img=True
+        template_id=template_id
     )
+
+    custom_vars = {
+        "email_token": email_token,
+        "template_id": template_id,
+        "target_name": target_name,
+        "user_id": str(user_id) if user_id else ""
+    }
 
     if is_simulation:
         return {
@@ -198,16 +194,12 @@ async def send_phishing_email(
             "email_token": email_token,
             "template_id": template_id,
             "domain": base_url,
-            "click_url": click_url,
-            "pixel_url": pixel_url,
             "message": f"[시뮬레이션] 모의 이메일 전송이 완결되었습니다. (수신자: {to_email}, email_token: {email_token})"
         }
 
     # asyncio.to_thread로 Mailtrap SDK 발송 함수 실행
-    result = await asyncio.to_thread(_send_mailtrap_sdk_sync, to_email, target_name, subject, html_body)
+    result = await asyncio.to_thread(_send_mailtrap_sdk_sync, to_email, target_name, subject, html_body, custom_vars)
     result["domain"] = base_url
     result["email_token"] = email_token
     result["template_id"] = template_id
-    result["click_url"] = click_url
-    result["pixel_url"] = pixel_url
     return result

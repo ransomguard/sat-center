@@ -28,6 +28,4 @@ class SendPhishingEmailResponse(BaseModel):
     to: str
     email_token: str = Field(..., description="자동 생성된 고유 이메일 트래킹 식별자 (email_token)")
     template_id: Optional[PhishingTemplateID] = PhishingTemplateID.SECURITY_NOTICE
-    click_url: Optional[str] = None
-    pixel_url: Optional[str] = None
     message: str

@@ -47,8 +47,7 @@ async def preview_email_template(
         target_name=target_name or "홍길동",
         domain=domain,
         email_token="preview_sample_token",
-        template_id=tmpl_id,
-        include_pixel_img=False
+        template_id=tmpl_id
     )
     return HTMLResponse(content=html_content, status_code=200)
 

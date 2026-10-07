@@ -79,7 +79,7 @@ async def test_include_simulation_toggle_query():
     """시뮬레이션 모의 핑 데이터 포함(include_simulation=true) 조회 기능 검증"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. 시뮬레이션 모의 핑 전송
-        res_sim = await ac.post("/api/v1/track/pixel", json={"token": "RD-2026-001", "is_simulation": True})
+        res_sim = await ac.post("/api/v1/track/beacon", json={"token": "RD-2026-001", "is_simulation": True})
         assert res_sim.status_code == 200
 
         # 2. include_simulation=false (기본값) 통계 조회 -> 시뮬레이션 미포함
@@ -96,46 +96,29 @@ async def test_include_simulation_toggle_query():
 
 
 @pytest.mark.asyncio
-async def test_pixel_tracking():
+async def test_mailtrap_open_webhook_tracking():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # 1. 등록된 훈련 장비 시리얼로 POST body 요청 (수집 성공)
-        res_registered = await ac.post("/api/v1/track/pixel", json={"token": "RD-2026-001"})
-        assert res_registered.status_code == 200
-        data_reg = res_registered.json()
-        assert data_reg["status"] == "recorded"
-        assert data_reg["recorded"] is True
-
-        # 2. 미등록 디바이스 토큰 POST body 요청 (수집 거부/카운트 제외)
-        res_unregistered = await ac.post("/api/v1/track/pixel", json={"token": "unregistered_token_999"})
-        assert res_unregistered.status_code == 200
-        data_unreg = res_unregistered.json()
-        assert data_unreg["status"] == "ignored"
-        assert data_unreg["recorded"] is False
-
-        # 3. 시뮬레이션 모의 핑 POST body 요청 (수집 허용)
-        res_sim = await ac.post("/api/v1/track/pixel", json={"token": "sim_test_123", "is_simulation": True})
-        assert res_sim.status_code == 200
-        data_sim = res_sim.json()
-        assert data_sim["status"] == "recorded"
-        assert data_sim["is_simulation"] is True
+        # Mailtrap open 웹훅 수신 테스트
+        res_open = await ac.post("/api/v1/webhooks/mailtrap", json={
+            "event": "open",
+            "email": "admin.kim@company.com",
+            "custom_variables": {"email_token": "emt_sim_test_123"}
+        })
+        assert res_open.status_code == 200
+        assert res_open.json()["status"] == "success"
 
 
 @pytest.mark.asyncio
-async def test_click_tracking():
+async def test_mailtrap_click_webhook_tracking():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # 1. 등록된 디바이스 POST body 요청
-        res_reg = await ac.post("/api/v1/track/click", json={"token": "RD-2026-001"})
-        assert res_reg.status_code == 200
-        data = res_reg.json()
-        assert data["status"] == "recorded"
-        assert data["recorded"] is True
-
-        # 2. 미등록 디바이스 요청 (카운트 제외)
-        res_unreg = await ac.post("/api/v1/track/click", json={"token": "unknown_click_token"})
-        assert res_unreg.status_code == 200
-        data_unreg = res_unreg.json()
-        assert data_unreg["status"] == "ignored"
-        assert data_unreg["recorded"] is False
+        # Mailtrap click 웹훅 수신 테스트
+        res_click = await ac.post("/api/v1/webhooks/mailtrap", json={
+            "event": "click",
+            "email": "admin.kim@company.com",
+            "custom_variables": {"email_token": "emt_sim_test_click_123"}
+        })
+        assert res_click.status_code == 200
+        assert res_click.json()["status"] == "success"
 
 
 @pytest.mark.asyncio
@@ -179,27 +162,9 @@ async def test_post_body_tracking_all_types():
 
 @pytest.mark.asyncio
 async def test_endpoint_specific_payload_schemas():
-    """엔드포인트별 분리된 전용 Payload 스키마 (EmailPixelPayload, LinkClickPayload, FormSubmitPayload, DuckyBeaconPayload) 검증"""
+    """엔드포인트별 분리된 전용 Payload 스키마 (FormSubmitPayload, DuckyBeaconPayload) 검증"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # 1. Email open with EmailPixelPayload (token, user_email, is_simulation)
-        res_pixel = await ac.post("/api/v1/track/pixel", json={
-            "token": "RD-2026-001",
-            "user_email": "admin.kim@company.com",
-            "is_simulation": False
-        })
-        assert res_pixel.status_code == 200
-        assert res_pixel.json()["status"] == "recorded"
-
-        # 2. Link click with LinkClickPayload (token, user_email, is_simulation)
-        res_click = await ac.post("/api/v1/track/click", json={
-            "token": "RD-2026-001",
-            "user_email": "admin.kim@company.com",
-            "is_simulation": False
-        })
-        assert res_click.status_code == 200
-        assert res_click.json()["status"] == "recorded"
-
-        # 3. Form submit with FormSubmitPayload (token, user_email, is_simulation)
+        # 1. Form submit with FormSubmitPayload (token, user_email, is_simulation)
         res_submit = await ac.post("/api/v1/track/submit", json={
             "token": "RD-2026-001",
             "user_email": "gildong.hong@company.com",
@@ -208,7 +173,7 @@ async def test_endpoint_specific_payload_schemas():
         assert res_submit.status_code == 200
         assert res_submit.json()["status"] == "recorded"
 
-        # 4. Beacon with DuckyBeaconPayload (token, mac_or_serial, is_simulation)
+        # 2. Beacon with DuckyBeaconPayload (token, mac_or_serial, is_simulation)
         res_beacon = await ac.post("/api/v1/track/beacon", json={
             "token": "RD-2026-001",
             "mac_or_serial": "MAC-ADMIN-MBP",
@@ -222,7 +187,7 @@ async def test_endpoint_specific_payload_schemas():
 async def test_user_detection_via_body_email():
     """Body의 user_email을 통한 사용자 자동 탐지 검증"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        res = await ac.post("/api/v1/track/pixel", json={
+        res = await ac.post("/api/v1/track/submit", json={
             "token": "RD-2026-001",
             "user_email": "admin.kim@company.com"
         })
@@ -253,7 +218,7 @@ async def test_user_detection_via_request_headers():
     """Request Header(X-User-Email)를 통한 사용자 자동 탐지 검증"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         headers = {"X-User-Email": "chulsoo.kim@company.com"}
-        res = await ac.post("/api/v1/track/click", json={
+        res = await ac.post("/api/v1/track/submit", json={
             "token": "RD-2026-001"
         }, headers=headers)
         assert res.status_code == 200

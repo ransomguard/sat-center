@@ -1,8 +1,6 @@
 from app.schemas.tracking import (
     TrackingPayload,
     TrackingPayloadBase,
-    EmailPixelPayload,
-    LinkClickPayload,
     FormSubmitPayload,
     DuckyBeaconPayload,
     EventLogResponse
@@ -11,13 +9,11 @@ from app.schemas.campaign import CampaignCreate, CampaignResponse, StatsOverview
 from app.schemas.user import UserCreate, UserResponse, UserDetailResponse
 from app.schemas.device import DeviceCreate, DeviceResponse
 from app.schemas.equipment import EquipmentCreate, EquipmentResponse
-from app.schemas.email import EmailTemplateID, SendPhishingEmailRequest, SendPhishingEmailResponse
+from app.schemas.email import EmailTemplateID, SendEmailRequest, SendEmailResponse
 
 __all__ = [
     "TrackingPayload",
     "TrackingPayloadBase",
-    "EmailPixelPayload",
-    "LinkClickPayload",
     "FormSubmitPayload",
     "DuckyBeaconPayload",
     "EventLogResponse",
@@ -32,6 +28,6 @@ __all__ = [
     "EquipmentCreate",
     "EquipmentResponse",
     "EmailTemplateID",
-    "SendPhishingEmailRequest",
-    "SendPhishingEmailResponse"
+    "SendEmailRequest",
+    "SendEmailResponse"
 ]

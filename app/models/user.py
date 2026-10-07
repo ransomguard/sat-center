@@ -24,6 +24,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100))
     position: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     department_id: Mapped[Optional[int]] = mapped_column(ForeignKey("departments.id"), nullable=True)
+    security_score: Mapped[int] = mapped_column(Integer, default=100)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
 
     department: Mapped[Optional["Department"]] = relationship("Department", back_populates="users")
