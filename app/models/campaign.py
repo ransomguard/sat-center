@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, Text, Enum, ForeignKey, func
+from sqlalchemy import String, Integer, DateTime, Text, Enum, ForeignKey, func, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import List, Optional
@@ -33,7 +33,12 @@ class Campaign(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(200), index=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    target_department: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    # 대상 지정 방식: "all"(전 직원) | "departments"(부서) | "users"(직원)
+    target_type: Mapped[str] = mapped_column(String(20), default="all")
+    # target_type에 따른 참조값: 부서명 리스트 또는 User.id 리스트
+    target_refs: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    # 사람이 읽기 위한 대상 요약 (예: "전체", "개발1팀, 인사팀", "3명 지정")
+    target_department: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     template_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     status: Mapped[CampaignStatus] = mapped_column(Enum(CampaignStatus), default=CampaignStatus.DRAFT)
     template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("mail_templates.id"), nullable=True)

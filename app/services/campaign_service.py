@@ -29,15 +29,32 @@ def _template_subject(template_code: str) -> str:
     return tmpl["default_subject"] if tmpl else "[보안 훈련] 피싱 모의 훈련"
 
 
-async def _collect_targets(db: AsyncSession, target_department: Optional[str]) -> list[User]:
-    """캠페인 대상 사용자(임직원) 집합 조회. '전체'/미지정이면 이메일 보유 전 사용자."""
-    stmt = select(User).where(User.email.isnot(None))
-    if target_department and target_department != "전체":
+async def _collect_targets(db: AsyncSession, campaign: Campaign) -> list[User]:
+    """
+    캠페인 대상 지정 방식(target_type)에 따라 대상 임직원 집합을 조회합니다.
+    - all: 이메일 보유 전 직원
+    - departments: target_refs(부서명 리스트)에 속한 직원
+    - users: target_refs(User.id 리스트) 직원
+    """
+    refs = campaign.target_refs or []
+    target_type = campaign.target_type or "all"
+
+    if target_type == "departments" and refs:
+        dept_names = [str(r) for r in refs]
         stmt = (
             select(User)
             .join(Department, User.department_id == Department.id, isouter=True)
-            .where(Department.name == target_department)
+            .where(User.email.isnot(None), Department.name.in_(dept_names))
         )
+    elif target_type == "users" and refs:
+        try:
+            user_ids = [int(r) for r in refs]
+        except (ValueError, TypeError):
+            user_ids = []
+        stmt = select(User).where(User.email.isnot(None), User.id.in_(user_ids))
+    else:  # all
+        stmt = select(User).where(User.email.isnot(None))
+
     return list((await db.execute(stmt)).scalars().all())
 
 
@@ -48,7 +65,7 @@ async def launch_campaign(db: AsyncSession, campaign: Campaign) -> dict:
     """
     template_code = _resolve_template_code(campaign.template_code)
     subject = _template_subject(template_code)
-    targets = await _collect_targets(db, campaign.target_department)
+    targets = await _collect_targets(db, campaign)
 
     sent, failed = 0, 0
     for user in targets:

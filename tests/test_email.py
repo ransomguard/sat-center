@@ -83,23 +83,16 @@ async def test_list_email_templates():
         res = await ac.get("/api/v1/emails/templates")
         assert res.status_code == 200
         templates = res.json()
-        assert len(templates) >= 6
+        # 캠페인 전용 템플릿은 폐지(무통보 전환)되어 피싱 템플릿 3종만 존재
+        assert len(templates) == 3
         tmpl_ids = [t["id"] for t in templates]
         assert "security_notice" in tmpl_ids
-        assert "campaign_annual_training" in tmpl_ids
+        assert all(t["type"] == "phishing" for t in templates)
 
-        # 1. phishing 전용 템플릿 필터링 (캠페인 템플릿이 피싱 중심으로 통합되어 전체가 phishing)
+        # phishing 필터도 동일하게 3종
         email_res = await ac.get("/api/v1/emails/templates?type=phishing")
         assert email_res.status_code == 200
-        email_tmpls = email_res.json()
-        assert all(t["type"] == "phishing" for t in email_tmpls)
-        assert len(email_tmpls) == 6
-        assert "campaign_annual_training" in {t["id"] for t in email_tmpls}
-
-        # 2. campaign 타입 템플릿은 더 이상 존재하지 않음
-        campaign_res = await ac.get("/api/v1/emails/templates?type=campaign")
-        assert campaign_res.status_code == 200
-        assert len(campaign_res.json()) == 0
+        assert len(email_res.json()) == 3
 
 
 @pytest.mark.asyncio

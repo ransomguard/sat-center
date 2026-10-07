@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import init_db, get_db
 from app.api.v1.router import api_v1_router
 from app.core.mailer import get_available_templates
-from app.models.user import User
+from app.models.user import User, Department
 from app.services.landing_service import record_landing_click
 
 
@@ -70,6 +70,9 @@ async def _render_page(
     users_res = await db.execute(select(User).order_by(User.id))
     users = users_res.scalars().all()
 
+    depts_res = await db.execute(select(Department).order_by(Department.name))
+    departments = depts_res.scalars().all()
+
     return templates.TemplateResponse(
         request=request,
         name=template_name,
@@ -78,10 +81,9 @@ async def _render_page(
             "page_title": page_title,
             "page_desc": page_desc,
             "users": users,
+            "departments": departments,
             "phishing_templates": get_available_templates(template_type="phishing"),
             "email_templates": get_available_templates(template_type="phishing"),
-            # 캠페인은 피싱 템플릿을 미끼로 사용하므로 피싱 템플릿 목록을 그대로 제공
-            "campaign_templates": get_available_templates(template_type="phishing"),
             "all_templates": get_available_templates()
         }
     )
@@ -126,64 +128,57 @@ async def get_equipments_page(request: Request, db: AsyncSession = Depends(get_d
     )
 
 
-@app.get("/phishing", include_in_schema=False)
-async def get_phishing_page():
-    return RedirectResponse(url="/phishing/dispatch")
-
-
-@app.get("/phishing/dispatch", include_in_schema=False)
-async def get_phishing_dispatch_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """피싱 메일 훈련 발송 & 미리보기 뷰"""
-    return await _render_page(
-        request=request,
-        template_name="phishing_dispatch.html",
-        active_tab="phishing_dispatch",
-        page_title="피싱 메일 훈련 발송 & 미리보기",
-        page_desc="피싱 이메일 템플릿 미리보기 및 즉시 훈련 발송",
-        db=db
-    )
-
-
-@app.get("/phishing/list", include_in_schema=False)
-async def get_phishing_list_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """피싱 메일 발송 내역 & 목록 뷰"""
-    return await _render_page(
-        request=request,
-        template_name="phishing_list.html",
-        active_tab="phishing_list",
-        page_title="피싱 메일 발송 내역 & 목록",
-        page_desc="사내 임직원 대상 발송된 피싱 훈련 이메일 전송 결과 및 고유 토큰 관리",
-        db=db
-    )
-
+# --- 피싱 훈련(Simulations) 그룹: 캠페인 관리 + 단건 테스트 ---
 
 @app.get("/campaigns", include_in_schema=False)
-async def get_campaigns_page():
-    return RedirectResponse(url="/campaigns/dispatch")
-
-
-@app.get("/campaigns/dispatch", include_in_schema=False)
-async def get_campaigns_dispatch_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """캠페인 훈련 발송 & 미리보기 뷰"""
-    return await _render_page(
-        request=request,
-        template_name="campaign_dispatch.html",
-        active_tab="campaigns_dispatch",
-        page_title="캠페인 훈련 발송 & 미리보기",
-        page_desc="캠페인 전용 안내 이메일 템플릿 미리보기 및 훈련 발송",
-        db=db
-    )
-
-
-@app.get("/campaigns/list", include_in_schema=False)
-async def get_campaigns_list_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """캠페인 관리 & 프로젝트 목록 뷰"""
+async def get_campaigns_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """캠페인 관리 뷰 (피싱 작전 생성/실행/통계)"""
     return await _render_page(
         request=request,
         template_name="campaigns.html",
         active_tab="campaigns_list",
-        page_title="캠페인 관리 & 프로젝트 목록",
-        page_desc="사내 부서별 보안 인식 훈련 프로젝트 등록, 실행 및 상태 관리",
+        page_title="캠페인 관리",
+        page_desc="미끼 피싱 템플릿과 대상 그룹을 묶어 훈련 캠페인을 생성·실행하고 감염률 통계를 확인합니다.",
+        db=db
+    )
+
+
+@app.get("/campaigns/sent", include_in_schema=False)
+async def get_campaign_dispatches_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """캠페인 발송 메일 목록 뷰 (campaign_id가 있는 발송 건만)"""
+    return await _render_page(
+        request=request,
+        template_name="campaign_dispatches.html",
+        active_tab="campaigns_sent",
+        page_title="캠페인 발송 메일 목록",
+        page_desc="훈련 캠페인 실행으로 임직원에게 발송된 피싱 메일 전송 결과 및 고유 토큰을 조회합니다.",
+        db=db
+    )
+
+
+# 레거시 경로 호환 리다이렉트
+@app.get("/campaigns/list", include_in_schema=False)
+@app.get("/campaigns/dispatch", include_in_schema=False)
+async def redirect_legacy_campaigns():
+    return RedirectResponse(url="/campaigns")
+
+
+@app.get("/phishing", include_in_schema=False)
+@app.get("/phishing/dispatch", include_in_schema=False)
+@app.get("/phishing/list", include_in_schema=False)
+async def redirect_legacy_phishing():
+    return RedirectResponse(url="/phishing/test")
+
+
+@app.get("/phishing/test", include_in_schema=False)
+async def get_phishing_test_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """단건 테스트(Quick Fire) 샌드박스 뷰 - 통계 오염 없이 단일 메일 발송 + 실시간 이벤트/내역"""
+    return await _render_page(
+        request=request,
+        template_name="phishing_test.html",
+        active_tab="phishing_test",
+        page_title="단건 테스트 (Quick Fire)",
+        page_desc="통계에 영향 없이 단일 수신자에게 피싱 메일을 즉시 발송하고 실시간 이벤트와 전송 내역을 확인합니다.",
         db=db
     )
 
@@ -214,15 +209,6 @@ PHISHING_LANDING_PAGES = {
     "/phishing/security-incident-warning": (
         "security_incident_warning", "비정상 접속 차단 및 계정 보호",
         "해외 미승인 로그인 시도가 감지되었습니다. 본인 확인을 위해 로그인해 주세요.", "계정 보호하기", "#dc2626"),
-    "/campaigns/annual-training": (
-        "campaign_annual_training", "2026 정기 보안 교육 참가",
-        "정기 보안 교육 참가 확인을 위해 사내 계정으로 로그인해 주세요.", "교육 참가하기", "#4f46e5"),
-    "/campaigns/quarterly-survey": (
-        "campaign_quarterly_survey", "보안 인식 설문 응답",
-        "전사 보안 인식 설문 응답을 위해 로그인이 필요합니다.", "설문 응답하기", "#0891b2"),
-    "/campaigns/incidents-drill": (
-        "campaign_incident_drill", "침해사고 대응 훈련 조치",
-        "침해사고 대응 훈련 결과 조치를 위해 사내 계정으로 로그인해 주세요.", "대응 조치하기", "#dc2626"),
 }
 
 

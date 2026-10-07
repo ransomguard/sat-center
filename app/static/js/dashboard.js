@@ -20,8 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.location.pathname === '/' || window.location.pathname === '/dashboard') {
         loadOverviewStats();
         loadRecentEvents(false);
-      } else if (window.location.pathname === '/emails/list' || window.location.pathname === '/phishing/list') {
-        loadEmailDispatches();
+      } else if (window.location.pathname === '/campaigns/sent') {
+        loadCampaignDispatches();
       }
     });
   }
@@ -44,8 +44,6 @@ document.addEventListener('DOMContentLoaded', () => {
           loadRecentEvents(false);
         } else if (currentPath === '/simulator') {
           loadRecentEvents(true);
-        } else if (currentPath === '/emails/list' || currentPath === '/phishing/list') {
-          loadEmailDispatches();
         }
       });
     } catch (e) {
@@ -55,14 +53,13 @@ document.addEventListener('DOMContentLoaded', () => {
     loadUsersAndDevices();
   } else if (path === '/equipments') {
     loadTrainingEquipments();
-  } else if (path === '/campaigns' || path === '/campaigns/list') {
+  } else if (path === '/campaigns') {
     loadCampaigns();
-  } else if (path === '/campaigns/dispatch') {
+  } else if (path === '/campaigns/sent') {
+    loadCampaignDispatches();
+  } else if (path === '/phishing/test') {
     updateEmailTemplatePreview();
-  } else if (path === '/emails' || path === '/emails/dispatch' || path === '/phishing/dispatch') {
-    updateEmailTemplatePreview();
-  } else if (path === '/emails/list' || path === '/phishing/list') {
-    loadEmailDispatches();
+    initQuickfireStream();
   } else if (path === '/simulator') {
     loadRecentEvents(true);
   }
@@ -650,7 +647,58 @@ async function simulateDuckyBeacon() {
   }
 }
 
-/* 6. Web Email Campaign Dispatching (Mailtrap SDK) & Realtime Preview */
+/* 6-0. Quick Fire 실시간 이벤트 터미널 (단건 테스트 전용 SSE) */
+let quickfireSource = null;
+
+function appendQuickfireLine(text, color) {
+  const term = document.getElementById('quickfireTerminal');
+  if (!term) return;
+  const ts = new Date().toLocaleTimeString();
+  const line = document.createElement('div');
+  line.style.color = color || '#9ef06f';
+  line.textContent = `[${ts}] ${text}`;
+  term.appendChild(line);
+  term.scrollTop = term.scrollHeight;
+}
+
+function clearQuickfireTerminal() {
+  const term = document.getElementById('quickfireTerminal');
+  if (term) term.innerHTML = '<div style="color:#64748b;">[system] 터미널을 비웠습니다. 새 이벤트 대기 중...</div>';
+}
+window.clearQuickfireTerminal = clearQuickfireTerminal;
+
+function initQuickfireStream() {
+  if (quickfireSource) return;  // 중복 연결 방지
+  try {
+    quickfireSource = new EventSource(`${API_BASE}/stats/stream`);
+    quickfireSource.addEventListener('stats_update', (e) => {
+      let data = {};
+      try { data = JSON.parse(e.data); } catch (_) { return; }
+
+      if (data.type === 'email_dispatched') {
+        appendQuickfireLine(`DISPATCH  → 메일 발송 레코드 생성 (status=${data.status || 'sent'})`, '#38bdf8');
+      } else if (data.type === 'event_log_created') {
+        const labelMap = {
+          email_open: ['OPEN', '#22d3ee'],
+          link_click: ['CLICK', '#fbbf24'],
+          form_submit: ['SUBMIT', '#f87171'],
+          ducky_beacon: ['BEACON', '#c084fc'],
+          spam_complaint: ['REPORT', '#10b981'],
+          unsubscribe: ['UNSUB', '#94a3b8'],
+        };
+        const [label, color] = labelMap[data.event_type] || [data.event_type?.toUpperCase() || 'EVENT', '#9ef06f'];
+        appendQuickfireLine(`${label.padEnd(8)}→ 수집 이벤트 발생 (${data.event_type})`, color);
+      } else if (data.type === 'connected') {
+        appendQuickfireLine('수집 스트림 연결됨 (SSE connected)', '#64748b');
+      }
+    });
+    quickfireSource.onerror = () => appendQuickfireLine('스트림 연결 오류 - 재연결 시도 중...', '#f87171');
+  } catch (err) {
+    console.warn('Quickfire SSE setup failed:', err);
+  }
+}
+
+/* 6. Web Email Dispatching (Mailtrap SDK) & Realtime Preview */
 function updateEmailTemplatePreview() {
   const templateSelect = document.getElementById('sendEmailTemplateSelect');
   const targetNameInput = document.getElementById('sendEmailTargetName');
@@ -738,14 +786,22 @@ async function handleSendEmailSubmit(e) {
 
     const data = await res.json();
     if (res.ok && data.sent) {
-      alert(`[이메일 훈련 발송 성공]\n수신자: ${data.to}\n고유 메일 토큰: ${data.email_token}\n발송 방식: ${data.method}\n결과: ${data.message}`);
+      if (typeof appendQuickfireLine === 'function') {
+        appendQuickfireLine(`FIRE    → ${data.to} 발송 (token=${data.email_token}, method=${data.method})`, '#a5b4fc');
+      }
       loadRecentEvents(isSimulation);
     } else {
-      alert(`[이메일 발송 실패]\n${data.message || '이메일 발송에 실패했습니다.'}`);
+      if (typeof appendQuickfireLine === 'function') {
+        appendQuickfireLine(`ERROR   → 발송 실패: ${data.message || '알 수 없는 오류'}`, '#f87171');
+      } else {
+        alert(`[이메일 발송 실패]\n${data.message || '이메일 발송에 실패했습니다.'}`);
+      }
     }
   } catch (err) {
     console.error('Failed to dispatch phishing email:', err);
-    alert('이메일 발송 중 네트워크 오류가 발생했습니다.');
+    if (typeof appendQuickfireLine === 'function') {
+      appendQuickfireLine('ERROR   → 네트워크 오류가 발생했습니다.', '#f87171');
+    }
   }
 }
 
@@ -753,6 +809,10 @@ async function handleSendEmailSubmit(e) {
 function openAddCampaignModal() {
   const modal = document.getElementById('addCampaignModal');
   if (modal) modal.classList.add('open');
+  const allRadio = document.querySelector('input[name="campaignTargetType"][value="all"]');
+  if (allRadio) allRadio.checked = true;
+  onCampaignTargetTypeChange('all');
+  initCampaignComboboxes();
 }
 
 function closeAddCampaignModal() {
@@ -760,23 +820,118 @@ function closeAddCampaignModal() {
   if (modal) modal.classList.remove('open');
 }
 
+const COMBO_SELECT_MAP = { dept: 'campaignDeptMultiSelect', user: 'campaignUserMultiSelect' };
+
+function setupCombobox(comboEl) {
+  const select = document.getElementById(COMBO_SELECT_MAP[comboEl.dataset.combo]);
+  if (!select) return;
+  const control = comboEl.querySelector('[data-combo-control]');
+  const input = comboEl.querySelector('[data-combo-input]');
+  const dropdown = comboEl.querySelector('[data-combo-dropdown]');
+
+  function render() {
+    // 선택된 칩 갱신 (입력란 앞에 배치)
+    control.querySelectorAll('.combo-chip').forEach(c => c.remove());
+    Array.from(select.options).filter(o => o.selected).forEach(o => {
+      const chip = document.createElement('span');
+      chip.className = 'combo-chip';
+      chip.innerHTML = `<span>${o.textContent}</span><span class="combo-chip-x">&times;</span>`;
+      chip.querySelector('.combo-chip-x').addEventListener('click', (e) => {
+        e.stopPropagation();
+        o.selected = false;
+        render();
+      });
+      control.insertBefore(chip, input);
+    });
+    renderDropdown();
+  }
+
+  function renderDropdown() {
+    const q = input.value.trim().toLowerCase();
+    const available = Array.from(select.options).filter(o => !o.selected && o.textContent.toLowerCase().includes(q));
+    if (available.length === 0) {
+      dropdown.innerHTML = `<div class="combo-empty">${select.options.length && Array.from(select.options).every(o => o.selected) ? '모두 선택되었습니다.' : '일치하는 항목이 없습니다.'}</div>`;
+      return;
+    }
+    dropdown.innerHTML = '';
+    available.forEach(o => {
+      const item = document.createElement('div');
+      item.className = 'combo-option';
+      item.textContent = o.textContent;
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        o.selected = true;
+        input.value = '';
+        render();
+        input.focus();
+      });
+      dropdown.appendChild(item);
+    });
+  }
+
+  if (!comboEl.dataset.bound) {
+    control.addEventListener('click', () => input.focus());
+    input.addEventListener('focus', () => { renderDropdown(); dropdown.classList.add('open'); });
+    input.addEventListener('input', renderDropdown);
+    document.addEventListener('click', (e) => {
+      if (!comboEl.contains(e.target)) dropdown.classList.remove('open');
+    });
+    comboEl.dataset.bound = '1';
+  }
+  comboEl._render = render;
+  render();
+}
+
+function initCampaignComboboxes() {
+  // 선택 상태 초기화 후 콤보박스 UI 재구성
+  ['campaignDeptMultiSelect', 'campaignUserMultiSelect'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (sel) Array.from(sel.options).forEach(o => (o.selected = false));
+  });
+  document.querySelectorAll('#addCampaignModal .combobox[data-combo]').forEach(setupCombobox);
+}
+
+function onCampaignTargetTypeChange(value) {
+  const deptGroup = document.getElementById('campaignDeptGroup');
+  const userGroup = document.getElementById('campaignUserGroup');
+  if (deptGroup) deptGroup.style.display = (value === 'departments') ? 'block' : 'none';
+  if (userGroup) userGroup.style.display = (value === 'users') ? 'block' : 'none';
+}
+window.onCampaignTargetTypeChange = onCampaignTargetTypeChange;
+
+function getSelectedValues(selectId) {
+  const el = document.getElementById(selectId);
+  if (!el) return [];
+  return Array.from(el.selectedOptions).map(o => o.value);
+}
+
 async function handleAddCampaignSubmit(e) {
   e.preventDefault();
   const name = document.getElementById('campaignNameInput').value;
-  const target_department = document.getElementById('campaignDeptSelect').value;
   const template_code = document.getElementById('campaignTemplateSelect').value;
   const description = document.getElementById('campaignDescInput').value;
+  const target_type = (document.querySelector('input[name="campaignTargetType"]:checked') || {}).value || 'all';
+
+  let target_refs = [];
+  if (target_type === 'departments') {
+    target_refs = getSelectedValues('campaignDeptMultiSelect');
+    if (target_refs.length === 0) { alert('대상 부서를 1개 이상 선택하세요.'); return; }
+  } else if (target_type === 'users') {
+    target_refs = getSelectedValues('campaignUserMultiSelect').map(v => parseInt(v, 10));
+    if (target_refs.length === 0) { alert('대상 직원을 1명 이상 선택하세요.'); return; }
+  }
 
   try {
     const res = await fetch(`${API_BASE}/campaigns/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, target_department, template_code, description })
+      body: JSON.stringify({ name, template_code, description, target_type, target_refs })
     });
 
     if (res.ok) {
       closeAddCampaignModal();
       document.getElementById('addCampaignForm').reset();
+      onCampaignTargetTypeChange('all');
       loadCampaigns();
     } else {
       alert('캠페인 생성에 실패했습니다.');
@@ -1007,6 +1162,46 @@ async function loadEmailDispatches() {
   }
 }
 window.loadEmailDispatches = loadEmailDispatches;
+
+function _dispatchStatusBadge(status) {
+  if (status === 'sent' || status === 'delivered') {
+    return `<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">${status === 'delivered' ? '수신 완료' : '발송 완료'}</span>`;
+  }
+  if (status === 'failed') {
+    return `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444;">전송 실패</span>`;
+  }
+  return `<span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;">${status}</span>`;
+}
+
+async function loadCampaignDispatches() {
+  const container = document.getElementById('campaignDispatchTableBody');
+  if (!container) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/emails/dispatches?campaign_only=true`);
+    if (!res.ok) return;
+    const dispatches = await res.json();
+
+    if (dispatches.length === 0) {
+      container.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-sub); padding: 2rem;">캠페인으로 발송된 메일이 아직 없습니다. 캠페인 관리에서 캠페인을 실행해 보세요.</td></tr>`;
+      return;
+    }
+
+    container.innerHTML = dispatches.map(d => `
+        <tr>
+          <td style="font-weight: 500; color: #fff;">${d.campaign_name || '-'}</td>
+          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem;">${d.email_token}</td>
+          <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
+          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
+          <td>${_dispatchStatusBadge(d.status)}</td>
+          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.sent_at || '-'}</td>
+        </tr>
+    `).join('');
+  } catch (err) {
+    console.error('Failed to load campaign dispatches:', err);
+  }
+}
+window.loadCampaignDispatches = loadCampaignDispatches;
 
 
 

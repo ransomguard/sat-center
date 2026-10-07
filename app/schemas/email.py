@@ -7,30 +7,18 @@ from app.schemas.phishing import (
     SendPhishingEmailRequest,
     SendPhishingEmailResponse
 )
-from app.schemas.campaign import (
-    CampaignTemplateID,
-    SendCampaignEmailRequest,
-    SendCampaignEmailResponse
-)
 
 
 class EmailTemplateID(str, Enum):
-    """공통 이메일 템플릿 ID (피싱 템플릿 및 캠페인 템플릿 통합 Enum)"""
-    # Phishing Templates
+    """공통 피싱 이메일 템플릿 ID"""
     SECURITY_NOTICE = "security_notice"
     HR_SALARY_UPDATE = "hr_salary_update"
     SECURITY_INCIDENT_WARNING = "security_incident_warning"
-
-    # Campaign Templates
-    CAMPAIGN_ANNUAL_TRAINING = "campaign_annual_training"
-    CAMPAIGN_QUARTERLY_SURVEY = "campaign_quarterly_survey"
-    CAMPAIGN_INCIDENT_DRILL = "campaign_incident_drill"
 
 
 class TemplateTypeFilter(str, Enum):
     ALL = "all"
     PHISHING = "phishing"
-    CAMPAIGN = "campaign"
 
 
 class SendEmailRequest(BaseModel):

@@ -36,7 +36,7 @@ async def seed_initial_data(db: AsyncSession):
 
     # 3. 10명의 임시 사용자 등록 (1번 관리자 + 9명 직원)
     users_data = [
-        {"name": "김보안 (관리자)", "email": "admin.kim@company.com", "position": "정보보안 팀장", "dept": "정보보안팀"},
+        {"name": "김보안 (관리자)", "email": "admin.kim@company.com", "position": "정보보안 팀장", "dept": "정보보안팀", "is_admin": True},
         {"name": "홍길동", "email": "gildong.hong@company.com", "position": "보안 수석연구원", "dept": "정보보안팀"},
         {"name": "이영희", "email": "younghee.lee@company.com", "position": "인사팀 과장", "dept": "인사팀"},
         {"name": "김철수", "email": "chulsoo.kim@company.com", "position": "선임 개발자", "dept": "개발1팀"},
@@ -44,7 +44,7 @@ async def seed_initial_data(db: AsyncSession):
         {"name": "최유진", "email": "yujin.choi@company.com", "position": "마케팅 대리", "dept": "마케팅팀"},
         {"name": "정우성", "email": "woosung.jung@company.com", "position": "영업 부장", "dept": "영업본부"},
         {"name": "강지민", "email": "jimin.kang@company.com", "position": "CS 사원", "dept": "고객지원팀"},
-        {"name": "윤서준", "email": "seojun.yoon@company.com", "position": "개발2팀 팀장", "dept": "개발2팀"},
+        {"name": "윤서준", "email": "seojun.yoon@company.com", "position": "개발2팀 팀장", "dept": "개발2팀", "is_admin": True},
         {"name": "한소희", "email": "sohee.han@company.com", "position": "경영지원 대리", "dept": "경영지원팀"}
     ]
 
@@ -55,7 +55,8 @@ async def seed_initial_data(db: AsyncSession):
             name=u_info["name"],
             email=u_info["email"],
             position=u_info["position"],
-            department_id=dept_obj.id if dept_obj else None
+            department_id=dept_obj.id if dept_obj else None,
+            is_admin=u_info.get("is_admin", False)
         )
         db.add(user)
         created_users.append(user)

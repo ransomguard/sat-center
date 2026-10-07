@@ -1,43 +1,22 @@
 from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, Dict
+from typing import Optional, Dict, List, Union
 from datetime import datetime
 from app.models.campaign import CampaignStatus
 
 
-class CampaignTemplateID(str, Enum):
-    CAMPAIGN_ANNUAL_TRAINING = "campaign_annual_training"
-    CAMPAIGN_QUARTERLY_SURVEY = "campaign_quarterly_survey"
-    CAMPAIGN_INCIDENT_DRILL = "campaign_incident_drill"
-
-
-class SendCampaignEmailRequest(BaseModel):
-    user_id: Optional[int] = Field(None, description="등록된 사용자(User.id) 선택적 ID")
-    target_email: Optional[str] = Field(None, description="수신자 이메일 주소")
-    target_name: Optional[str] = Field("임직원", description="수신자 이름")
-    template_id: CampaignTemplateID = Field(
-        CampaignTemplateID.CAMPAIGN_ANNUAL_TRAINING,
-        description="선택된 캠페인 이메일 템플릿 ID"
-    )
-    subject: str = Field("[보안 훈련 캠페인] 사내 보안 인식 점검 안내", description="캠페인 이메일 제목")
-    is_simulation: bool = Field(False, description="시뮬레이션 모드 전용 핑 여부")
-
-
-class SendCampaignEmailResponse(BaseModel):
-    status: str
-    sent: bool
-    method: str
-    to: str
-    email_token: str
-    template_id: Optional[CampaignTemplateID] = CampaignTemplateID.CAMPAIGN_ANNUAL_TRAINING
-    message: str
-
+class CampaignTargetType(str, Enum):
+    ALL = "all"            # 전 직원
+    DEPARTMENTS = "departments"  # 부서
+    USERS = "users"        # 직원
 
 
 class CampaignCreate(BaseModel):
     name: str
     description: Optional[str] = None
-    target_department: Optional[str] = "전체"
+    # 대상 지정 방식 및 참조값
+    target_type: CampaignTargetType = Field(CampaignTargetType.ALL, description="전체/부서/직원 중 대상 지정 방식")
+    target_refs: List[Union[str, int]] = Field(default_factory=list, description="부서명 목록 또는 User.id 목록 (target_type이 all이면 무시)")
     # 미끼로 사용할 피싱 이메일 템플릿 ID (예: security_notice)
     template_code: Optional[str] = Field(None, description="캠페인 미끼로 사용할 피싱 이메일 템플릿 ID")
 
@@ -63,6 +42,8 @@ class CampaignResponse(BaseModel):
     id: int
     name: str
     description: Optional[str]
+    target_type: str
+    target_refs: Optional[List[Union[str, int]]] = None
     target_department: Optional[str]
     template_code: Optional[str]
     status: CampaignStatus

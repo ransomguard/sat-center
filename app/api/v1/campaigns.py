@@ -6,6 +6,7 @@ from datetime import datetime
 
 from app.core.database import get_db
 from app.models.campaign import Campaign, CampaignStatus
+from app.models.user import User, Department
 from app.schemas.campaign import (
     CampaignCreate,
     CampaignResponse,
@@ -15,6 +16,20 @@ from app.schemas.campaign import (
 )
 from app.services.campaign_service import launch_campaign, compute_campaign_metrics
 from app.core.events import stats_broadcaster
+
+
+async def _build_target_summary(payload: CampaignCreate, db: AsyncSession) -> str:
+    """대상 지정 방식을 사람이 읽을 수 있는 요약 문자열로 변환"""
+    if payload.target_type == "departments" and payload.target_refs:
+        return ", ".join(str(r) for r in payload.target_refs)
+    if payload.target_type == "users" and payload.target_refs:
+        try:
+            ids = [int(r) for r in payload.target_refs]
+        except (ValueError, TypeError):
+            ids = []
+        names = (await db.execute(select(User.name).where(User.id.in_(ids)))).scalars().all()
+        return f"{len(names)}명 지정 ({', '.join(names)})" if names else "직원 지정 없음"
+    return "전체"
 
 router = APIRouter(prefix="/campaigns", tags=["Campaigns"])
 
@@ -31,10 +46,14 @@ async def _get_campaign_or_404(campaign_id: int, db: AsyncSession) -> Campaign:
 @router.post("/", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
 async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(get_db)):
     """신규 보안 훈련 캠페인(피싱 작전) 생성 - 미끼 피싱 템플릿 + 대상 부서를 묶는 컨테이너"""
+    target_type = payload.target_type.value if hasattr(payload.target_type, "value") else payload.target_type
+    target_refs = payload.target_refs if target_type != "all" else []
     campaign = Campaign(
         name=payload.name,
         description=payload.description,
-        target_department=payload.target_department,
+        target_type=target_type,
+        target_refs=target_refs,
+        target_department=await _build_target_summary(payload, db),
         template_code=payload.template_code,
         status=CampaignStatus.DRAFT,
     )

@@ -7,6 +7,7 @@ from typing import Optional
 from app.core.database import get_db
 from app.models.user import User
 from app.models.email_dispatch import EmailDispatch
+from app.models.campaign import Campaign
 from app.core.config import settings
 from app.schemas.email import (
     SendEmailRequest,
@@ -55,22 +56,31 @@ async def preview_email_template(
 @router.get("/dispatches")
 async def list_all_email_dispatches(
     is_simulation: Optional[bool] = None,
+    campaign_only: bool = False,
     db: AsyncSession = Depends(get_db)
 ):
     """
     전체 이메일 전송 내역 목록 조회 API
+    - campaign_only=true: 캠페인으로 발송된 메일(campaign_id 존재)만 조회
     """
-    stmt = select(EmailDispatch).order_by(EmailDispatch.sent_at.desc())
+    stmt = (
+        select(EmailDispatch, Campaign.name)
+        .join(Campaign, EmailDispatch.campaign_id == Campaign.id, isouter=True)
+        .order_by(EmailDispatch.sent_at.desc())
+    )
     if is_simulation is not None:
         stmt = stmt.where(EmailDispatch.is_simulation == is_simulation)
+    if campaign_only:
+        stmt = stmt.where(EmailDispatch.campaign_id.isnot(None))
     res = await db.execute(stmt)
-    dispatches = res.scalars().all()
-    
+
     return [
         {
             "id": d.id,
             "email_token": d.email_token,
             "user_id": d.user_id,
+            "campaign_id": d.campaign_id,
+            "campaign_name": campaign_name,
             "target_email": d.target_email,
             "target_name": d.target_name,
             "template_id": d.template_id,
@@ -79,7 +89,7 @@ async def list_all_email_dispatches(
             "status": d.status,
             "sent_at": d.sent_at.strftime("%Y-%m-%d %H:%M:%S") if d.sent_at else None
         }
-        for d in dispatches
+        for d, campaign_name in res.all()
     ]
 
 

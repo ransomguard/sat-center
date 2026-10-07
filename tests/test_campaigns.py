@@ -11,14 +11,16 @@ async def test_campaign_crud_flow():
         create_res = await ac.post("/api/v1/campaigns/", json={
             "name": "2026년 2분기 사내 보안 교육 훈련",
             "description": "보안 인식 고취 훈련 프로젝트",
-            "target_department": "정보보안팀",
-            "template_code": "campaign_annual_training"
+            "target_type": "departments",
+            "target_refs": ["정보보안팀"],
+            "template_code": "security_notice"
         })
         assert create_res.status_code == 201
         campaign = create_res.json()
         campaign_id = campaign["id"]
         assert campaign["name"] == "2026년 2분기 사내 보안 교육 훈련"
-        assert campaign["target_department"] == "정보보안팀"
+        assert campaign["target_type"] == "departments"
+        assert campaign["target_department"] == "정보보안팀"  # 요약 문자열
         assert campaign["status"] == "draft"
 
         # 2. Campaign 목록 조회
@@ -57,7 +59,8 @@ async def _create_campaign(ac, department="인사팀", template="hr_salary_updat
     res = await ac.post("/api/v1/campaigns/", json={
         "name": f"{department} 피싱 훈련",
         "description": "부서 타깃 피싱 작전",
-        "target_department": department,
+        "target_type": "departments",
+        "target_refs": [department],
         "template_code": template,
     })
     assert res.status_code == 201
@@ -138,3 +141,55 @@ async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
         assert (await ac.get("/api/v1/users/3")).json()["security_score"] == score_before  # 점수 불변
         stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
         assert stats["clicked"] == 0  # 지각 이벤트 집계 제외
+
+
+@pytest.mark.asyncio
+async def test_campaign_target_modes(mock_mailtrap_sdk):
+    """전체/특정 부서/특정 직원 3가지 대상 지정 방식의 발송 대상 수 검증"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 전체 직원 (시드 10명)
+        r = await ac.post("/api/v1/campaigns/", json={
+            "name": "전사", "target_type": "all", "target_refs": [], "template_code": "security_notice"})
+        all_id = r.json()["id"]
+        assert r.json()["target_department"] == "전체"
+        assert (await ac.post(f"/api/v1/campaigns/{all_id}/launch")).json()["target_count"] == 10
+
+        # 특정 부서 다중 (정보보안팀 2명 + 인사팀 1명)
+        r = await ac.post("/api/v1/campaigns/", json={
+            "name": "부서", "target_type": "departments", "target_refs": ["정보보안팀", "인사팀"],
+            "template_code": "security_notice"})
+        dept_id = r.json()["id"]
+        assert (await ac.post(f"/api/v1/campaigns/{dept_id}/launch")).json()["target_count"] == 3
+
+        # 특정 직원 다중
+        r = await ac.post("/api/v1/campaigns/", json={
+            "name": "직원", "target_type": "users", "target_refs": [2, 4], "template_code": "security_notice"})
+        user_id = r.json()["id"]
+        assert (await ac.post(f"/api/v1/campaigns/{user_id}/launch")).json()["target_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_campaign_only_dispatch_listing_excludes_sandbox(mock_mailtrap_sdk):
+    """캠페인 발송 메일 목록(campaign_only)은 단건 테스트(샌드박스) 발송을 제외한다"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        await ac.post(f"/api/v1/campaigns/{cid}/launch")
+        # 단건 테스트(샌드박스) 발송 1건
+        await ac.post("/api/v1/emails/phishing/send", json={"user_id": 1, "is_simulation": True})
+
+        all_rows = (await ac.get("/api/v1/emails/dispatches")).json()
+        camp_rows = (await ac.get("/api/v1/emails/dispatches?campaign_only=true")).json()
+
+        assert len(all_rows) > len(camp_rows)
+        assert all(r["campaign_id"] is not None for r in camp_rows)
+        assert all(r["campaign_name"] for r in camp_rows)
+
+
+@pytest.mark.asyncio
+async def test_seed_marks_admin_users():
+    """시드 사용자 중 관리자 급(is_admin)이 지정되어 있다 (단건 테스트 대상 제한용)"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        users = (await ac.get("/api/v1/users/")).json()
+        admins = [u for u in users if u.get("is_admin")]
+        assert len(admins) >= 1
+        assert any(u["email"] == "admin.kim@company.com" for u in admins)

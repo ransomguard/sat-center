@@ -47,47 +47,30 @@
                     </a>
                 </li>
                 <li class="nav-group">
-                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
+                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('phishing') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
                         <div style="display: flex; align-items: center; gap: 0.75rem;">
                             <i class="fa-solid fa-flag"></i>
-                            <span>보안 훈련 캠페인</span>
+                            <span>피싱 훈련</span>
                         </div>
                         <i class="fa-solid fa-chevron-down nav-chevron"></i>
                     </button>
-                    <ul class="nav-sub-menu {% if active_tab.startswith('campaigns') %}open{% endif %}">
+                    <ul class="nav-sub-menu {% if active_tab.startswith('campaigns') or active_tab.startswith('phishing') %}open{% endif %}">
                         <li>
-                            <a href="/campaigns/dispatch" class="nav-sub-item {% if active_tab == 'campaigns_dispatch' %}active{% endif %}">
-                                <i class="fa-solid fa-paper-plane"></i>
-                                <span>캠페인 훈련 발송 & 미리보기</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="/campaigns/list" class="nav-sub-item {% if active_tab == 'campaigns_list' %}active{% endif %}">
+                            <a href="/campaigns" class="nav-sub-item {% if active_tab == 'campaigns_list' %}active{% endif %}">
                                 <i class="fa-solid fa-list-check"></i>
-                                <span>캠페인 관리 & 프로젝트 목록</span>
-                            </a>
-                        </li>
-                    </ul>
-                </li>
-                <li class="nav-group">
-                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('phishing') or active_tab.startswith('emails') %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
-                        <div style="display: flex; align-items: center; gap: 0.75rem;">
-                            <i class="fa-solid fa-envelope"></i>
-                            <span>피싱 메일 훈련</span>
-                        </div>
-                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
-                    </button>
-                    <ul class="nav-sub-menu {% if active_tab.startswith('phishing') or active_tab.startswith('emails') %}open{% endif %}">
-                        <li>
-                            <a href="/phishing/dispatch" class="nav-sub-item {% if active_tab == 'phishing_dispatch' or active_tab == 'emails_dispatch' %}active{% endif %}">
-                                <i class="fa-solid fa-paper-plane"></i>
-                                <span>피싱 메일 발송 & 미리보기</span>
+                                <span>캠페인 관리</span>
                             </a>
                         </li>
                         <li>
-                            <a href="/phishing/list" class="nav-sub-item {% if active_tab == 'phishing_list' or active_tab == 'emails_list' %}active{% endif %}">
+                            <a href="/campaigns/sent" class="nav-sub-item {% if active_tab == 'campaigns_sent' %}active{% endif %}">
                                 <i class="fa-solid fa-envelope-open-text"></i>
-                                <span>피싱 메일 발송 내역 & 목록</span>
+                                <span>캠페인 발송 메일</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/phishing/test" class="nav-sub-item {% if active_tab == 'phishing_test' %}active{% endif %}">
+                                <i class="fa-solid fa-flask-vial"></i>
+                                <span>단건 테스트 (Quick Fire)</span>
                             </a>
                         </li>
                     </ul>
