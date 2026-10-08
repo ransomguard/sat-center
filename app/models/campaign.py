@@ -48,7 +48,7 @@ class Campaign(Base):
 
     template: Mapped[Optional["MailTemplate"]] = relationship("MailTemplate", back_populates="campaigns")
     event_logs: Mapped[List["EventLog"]] = relationship("EventLog", back_populates="campaign")
-    # 캠페인에 속한 발송 피싱 메일(타깃) 목록 (EmailDispatch = Campaign_Target 역할)
+    # 캠페인에 속한 발송 훈련용 이메일(타깃) 목록 (EmailDispatch = Campaign_Target 역할)
     dispatches: Mapped[List["EmailDispatch"]] = relationship(
         "EmailDispatch", back_populates="campaign"
     )

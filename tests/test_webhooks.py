@@ -18,7 +18,7 @@ def mock_mailtrap_sdk(monkeypatch):
 
 
 async def _send_real_email(ac, user_id: int = 2) -> str:
-    res = await ac.post("/api/v1/emails/phishing/send", json={"user_id": user_id, "is_simulation": False})
+    res = await ac.post("/api/v1/emails/send", json={"user_id": user_id, "is_simulation": False})
     assert res.status_code == 200
     return res.json()["email_token"]
 
@@ -76,7 +76,7 @@ async def test_mailtrap_webhook_open_deduction():
                 "email_token": "emt_test_open_001",
                 "user_id": "1",
                 "target_name": "김보안 (관리자)",
-                "template_id": "security_notice"
+                "template_id": "naver_new_env_login"
             },
             "email": "admin.kim@company.com",
             "event_id": "evt_open_001"
@@ -148,7 +148,7 @@ def _mailtrap_event(event: str, event_id: str, email_token: str, **extra):
     return {
         "event": event,
         "category": "[보안공지] 계정 점검",
-        "custom_variables": {"email_token": email_token, "template_id": "security_notice"},
+        "custom_variables": {"email_token": email_token, "template_id": "naver_new_env_login"},
         "message_id": f"msg_{event_id}",
         "email": "gildong.hong@company.com",
         "event_id": event_id,

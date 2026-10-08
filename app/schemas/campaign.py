@@ -17,8 +17,8 @@ class CampaignCreate(BaseModel):
     # 대상 지정 방식 및 참조값
     target_type: CampaignTargetType = Field(CampaignTargetType.ALL, description="전체/부서/직원 중 대상 지정 방식")
     target_refs: List[Union[str, int]] = Field(default_factory=list, description="부서명 목록 또는 User.id 목록 (target_type이 all이면 무시)")
-    # 미끼로 사용할 피싱 이메일 템플릿 ID (예: security_notice)
-    template_code: Optional[str] = Field(None, description="캠페인 미끼로 사용할 피싱 이메일 템플릿 ID")
+    # 이메일 템플릿 ID (예: naver_new_env_login)
+    template_code: Optional[str] = Field(None, description="캠페인 메일 전송 시 사용할 훈련용 이메일 템플릿 ID")
 
 
 class CampaignStatusUpdate(BaseModel):

@@ -58,7 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
   } else if (path === '/campaigns/sent') {
     loadCampaignDispatches();
     initQuickfireStream();
-  } else if (path === '/phishing/preview') {
+  } else if (path === '/emails/preview') {
     updateEmailTemplatePreview();
   } else if (path === '/simulator') {
     loadRecentEvents(true);
@@ -111,12 +111,12 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
   if (!container) return;
 
   const typeConfig = {
-    'email_open': { name: '피싱 이메일 개봉', icon: 'fa-envelope-open-text', badgeClass: 'badge-email_open', color: '#22d3ee' },
-    'link_click': { name: '피싱 링크 클릭', icon: 'fa-arrow-pointer', badgeClass: 'badge-link_click', color: '#fbbf24' },
-    'form_submit': { name: '비밀번호 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
+    'email_open': { name: '이메일 오픈', icon: 'fa-envelope-open-text', badgeClass: 'badge-email_open', color: '#22d3ee' },
+    'link_click': { name: '메일 내 링크 클릭', icon: 'fa-arrow-pointer', badgeClass: 'badge-link_click', color: '#fbbf24' },
+    'form_submit': { name: '로그인 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
     'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' },
-    'spam_complaint': { name: '피싱 메일 신고 (우수)', icon: 'fa-shield-heart', badgeClass: 'badge-email_open', color: '#10b981' }
+    'spam_complaint': { name: '스팸 메일 신고 (우수)', icon: 'fa-shield-heart', badgeClass: 'badge-email_open', color: '#10b981' }
   };
 
   const allTypes = Array.from(new Set([...Object.keys(typeConfig), ...Object.keys(countsMap)]));
@@ -586,7 +586,7 @@ async function simulatePixel() {
       custom_variables: { email_token: token, is_simulation: 'true' }
     })
   });
-  alert(`[시뮬레이터] Mailtrap 웹훅 피싱 이메일 개봉(Open) 모의 요청이 전송되었습니다.`);
+  alert(`[시뮬레이터] Mailtrap 웹훅 이메일 개봉(Open) 모의 요청이 전송되었습니다.`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
@@ -602,7 +602,7 @@ async function simulateClick() {
       custom_variables: { email_token: token, is_simulation: 'true' }
     })
   });
-  alert(`[시뮬레이터] Mailtrap 웹훅 피싱 링크 클릭(Click) 모의 요청이 전송되었습니다.`);
+  alert(`[시뮬레이터] Mailtrap 웹훅 메일 내 링크 클릭(Click) 모의 요청이 전송되었습니다.`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
@@ -621,7 +621,7 @@ async function simulateFormSubmit() {
     })
   });
   const data = await res.json();
-  alert(`[시뮬레이터] 피싱 폼 비밀번호 입력 시도가 로깅되었습니다.\n결과: ${data.message}`);
+  alert(`[시뮬레이터] 이메일 폼 비밀번호 입력 시도가 로깅되었습니다.\n결과: ${data.message}`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
@@ -724,13 +724,13 @@ function initQuickfireStream() {
   }
 }
 
-/* 6. 피싱 이메일 템플릿 미리보기 (선택한 템플릿만 반영) */
+/* 6. 이메일 템플릿 미리보기 (선택한 템플릿만 반영) */
 function updateEmailTemplatePreview() {
   const templateSelect = document.getElementById('sendEmailTemplateSelect');
   const iframe = document.getElementById('emailTemplatePreviewIframe');
   if (!templateSelect || !iframe) return;
 
-  const templateId = templateSelect.value || 'security_notice';
+  const templateId = templateSelect.value || 'naver_new_env_login';
   iframe.src = `${API_BASE}/emails/template/preview?template_id=${templateId}`;
 }
 window.updateEmailTemplatePreview = updateEmailTemplatePreview;
@@ -944,7 +944,7 @@ async function loadCampaigns() {
                 <span style="color: #fff; font-weight: 500;">${c.target_department || '전체'}</span>
               </div>
               <div style="display: flex; justify-content: space-between;">
-                <span style="color: var(--text-sub);">🪝 미끼 템플릿:</span>
+                <span style="color: var(--text-sub);">🪝 이메일 템플릿:</span>
                 <span style="color: var(--secondary); font-weight: 500;">${c.template_code || '미지정'}</span>
               </div>
             </div>
@@ -966,7 +966,7 @@ async function loadCampaigns() {
                 <option value="running" ${c.status === 'running' ? 'selected' : ''}>상태: 진행 중 (실행)</option>
                 <option value="completed" ${c.status === 'completed' ? 'selected' : ''}>상태: 완료됨 (종료)</option>
               </select>
-              <button class="btn btn-primary btn-sm" style="white-space: nowrap;" onclick="launchCampaign(${c.id}, '${(c.name || '').replace(/'/g, "\\'")}')" ${c.status === 'completed' ? 'disabled' : ''} title="대상자에게 미끼 피싱 메일 발송">
+              <button class="btn btn-primary btn-sm" style="white-space: nowrap;" onclick="launchCampaign(${c.id}, '${(c.name || '').replace(/'/g, "\\'")}')" ${c.status === 'completed' ? 'disabled' : ''} title="대상자에게 훈련용 이메일 발송">
                 <i class="fa-solid fa-rocket"></i> 실행
               </button>
             </div>
@@ -997,7 +997,7 @@ function renderCampaignMetrics(m) {
 }
 
 async function launchCampaign(campaignId, name) {
-  if (!confirm(`'${name}' 캠페인을 실행하여 대상 임직원에게 미끼 피싱 메일을 발송하시겠습니까?`)) return;
+  if (!confirm(`'${name}' 캠페인을 실행하여 대상 임직원에게 훈련용 이메일을 발송하시겠습니까?`)) return;
   try {
     const res = await fetch(`${API_BASE}/campaigns/${campaignId}/launch`, { method: 'POST' });
     const data = await res.json();
@@ -1073,7 +1073,7 @@ async function loadEmailDispatches() {
 
   try {
     const includeSim = getIncludeSimulationState();
-    let url = `${API_BASE}/emails/phishing/dispatches`;
+    let url = `${API_BASE}/emails/dispatches`;
     if (!includeSim) {
       url += `?is_simulation=false`;
     }

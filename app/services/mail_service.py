@@ -6,26 +6,9 @@ import uuid
 
 from app.models.user import User
 from app.models.email_dispatch import EmailDispatch
-from app.core.mailer import send_phishing_email
+from app.core.mailer import send_mail
 from app.core.config import settings
 from app.core.events import stats_broadcaster
-
-
-class MailService:
-    """피싱 훈련 이메일 템플릿 바인딩 및 발송 서비스"""
-
-    @staticmethod
-    def render_phishing_email(
-        raw_html: str,
-        user_name: str,
-        tracking_token: str
-    ) -> str:
-        """
-        이메일 HTML 본문 사용자 변수 치환
-        """
-        rendered = raw_html.replace("{{USER_NAME}}", user_name)
-        rendered = rendered.replace("{{TARGET_NAME}}", user_name)
-        return rendered
 
 
 async def execute_email_send(payload: Any, db: AsyncSession, campaign_id: Optional[int] = None):
@@ -64,7 +47,7 @@ async def execute_email_send(payload: Any, db: AsyncSession, campaign_id: Option
     db.add(dispatch_record)
     await db.commit()
 
-    res = await send_phishing_email(
+    res = await send_mail(
         to_email=to_email,
         target_name=target_name,
         subject=payload.subject,

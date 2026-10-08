@@ -179,7 +179,7 @@ async def track_form_submit(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    3. 피싱 폼 입력/제출 트래킹 API (FormSubmitPayload 수신: token, is_simulation, user_email)
+    3. 로그인 폼 입력/제출 트래킹 API (FormSubmitPayload 수신: token, is_simulation, user_email)
     """
     client_ip = request.client.host if request.client else "0.0.0.0"
     user_agent = request.headers.get("user-agent", "Unknown")
@@ -235,7 +235,7 @@ async def track_form_submit(
         "user_name": user_name,
         "user_email": user_email,
         "is_simulation": payload.is_simulation,
-        "message": f"피싱 폼 제출 감지 (사용자 탐지: {detection_method})"
+        "message": f"로그인 폼 제출 감지 (사용자 탐지: {detection_method})"
     }
 
 

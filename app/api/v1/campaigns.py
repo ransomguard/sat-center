@@ -46,7 +46,7 @@ async def _get_campaign_or_404(campaign_id: int, db: AsyncSession) -> Campaign:
 
 @router.post("/", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
 async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(get_db)):
-    """신규 보안 훈련 캠페인(피싱 작전) 생성 - 훈련용 피싱 메일 템플릿 + 대상 부서를 묶는 컨테이너"""
+    """신규 보안 훈련 캠페인 생성 - 훈련용 이메일 템플릿 + 대상 부서를 묶는 컨테이너"""
     target_type = payload.target_type.value if hasattr(payload.target_type, "value") else payload.target_type
     target_refs = payload.target_refs if target_type != "all" else []
     campaign = Campaign(
@@ -88,7 +88,7 @@ async def get_campaign_stats(campaign_id: int, db: AsyncSession = Depends(get_db
 
 @router.post("/{campaign_id}/launch", response_model=CampaignLaunchResult)
 async def launch_campaign_endpoint(campaign_id: int, db: AsyncSession = Depends(get_db)):
-    """캠페인 실행(Launch) - 대상 부서(또는 전체) 임직원에게 훈련용 피싱 메일 일괄 발송"""
+    """캠페인 실행(Launch) - 대상 부서(또는 전체) 임직원에게 훈련용 이메일 일괄 발송"""
     campaign = await _get_campaign_or_404(campaign_id, db)
     if campaign.status == CampaignStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="이미 종료된 캠페인은 실행할 수 없습니다.")

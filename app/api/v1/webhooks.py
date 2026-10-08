@@ -146,7 +146,7 @@ async def handle_mailtrap_webhook(
     - soft bounce: 일시 오류(재시도 대상)이므로 상태 변경 없이 로깅만 수행
     - open: EMAIL_OPEN 기록 및 보안 점수 -10점
     - click: LINK_CLICK 기록 (클릭 URL 포함) 및 보안 점수 -25점
-    - spam: SPAM_COMPLAINT 기록 및 보안 점수 +20점 (피싱 신고)
+    - spam: SPAM_COMPLAINT 기록 및 보안 점수 +20점 (스팸 신고)
     - unsubscribe: UNSUBSCRIBE 기록 (점수 변동 없음)
     - custom_variables.is_simulation=true 인 경우 시뮬레이션 이벤트로 분리 저장하며 점수에 반영하지 않음
     - 동일 event_id 재수신 시 중복 처리하지 않음
@@ -171,7 +171,7 @@ async def handle_mailtrap_webhook(
             "email_token": str(custom_vars.get("email_token") or ""),
             "email_addr": email_addr,
             "target_name": custom_vars.get("target_name") or "임직원",
-            "template_id": custom_vars.get("template_id") or "security_notice",
+            "template_id": custom_vars.get("template_id") or "naver_new_env_login",
             "is_simulation": _to_bool(custom_vars.get("is_simulation", False)),
             "user_id": await _resolve_user_id(db, custom_vars, email_addr),
             "occurred_at": _parse_timestamp(payload.get("timestamp")),
@@ -264,7 +264,7 @@ async def handle_mailtrap_webhook(
                 "sending_domain_name": payload.get("sending_domain_name"),
             }
             if event_name == "spam_complaint":
-                payload_details["action"] = "phishing_reported_successfully"
+                payload_details["action"] = "email_reported_successfully"
 
             # 소속 캠페인 연동 및 종료된 캠페인의 지각 이벤트 판별
             campaign_id, is_late = await resolve_campaign_for_token(db, email_token)

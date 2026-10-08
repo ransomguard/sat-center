@@ -19,7 +19,7 @@ async def record_landing_click(
     template_id: str,
 ) -> Dict[str, Any]:
     """
-    피싱 훈련 랜딩 페이지 진입(링크 클릭)을 기록하고 email_token으로 대상 사용자를 탐지합니다.
+    훈련용 메일에서 랜딩 페이지 진입(링크 클릭)을 기록하고 email_token으로 대상 사용자를 탐지합니다.
 
     - email_token이 등록된 발송 이력(EmailDispatch)과 일치할 때만 LINK_CLICK 이벤트를 수집하고 점수에 반영합니다.
     - 점수 반영은 recompute 기반이므로 (email_token, link_click)별 최초 1회만 감점됩니다.
@@ -54,7 +54,7 @@ async def record_landing_click(
         "user_id": dispatch.user_id,
         "user_name": info["target_name"],
         "user_email": dispatch.target_email,
-        "detection_method": "phishing_landing_click",
+        "detection_method": "email_landing_click",
         "email_token": token,
         "template_id": info["template_id"],
     }
@@ -86,7 +86,7 @@ async def record_landing_click(
         campaign_id=campaign_id,
         is_simulation=dispatch.is_simulation,
         is_late=is_late,
-        detection_method="phishing_landing_implied_open",
+        detection_method="email_landing_implied_open",
         ip_address=client_ip,
         user_agent=user_agent,
         extra={

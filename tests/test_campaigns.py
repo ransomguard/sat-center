@@ -13,7 +13,7 @@ async def test_campaign_crud_flow():
             "description": "보안 인식 고취 훈련 프로젝트",
             "target_type": "departments",
             "target_refs": ["정보보안팀"],
-            "template_code": "security_notice"
+            "template_code": "naver_new_env_login"
         })
         assert create_res.status_code == 201
         campaign = create_res.json()
@@ -59,7 +59,7 @@ def mock_mailtrap_sdk(monkeypatch):
     monkeypatch.setattr("app.core.mailer._send_mailtrap_sdk_sync", fake_send)
 
 
-async def _create_campaign(ac, department="인사팀", template="hr_salary_update"):
+async def _create_campaign(ac, department="인사팀", template="naver_new_env_login"):
     res = await ac.post("/api/v1/campaigns/", json={
         "name": f"{department} 피싱 훈련",
         "description": "부서 타깃 피싱 작전",
@@ -75,10 +75,10 @@ async def _create_campaign(ac, department="인사팀", template="hr_salary_updat
 async def test_campaign_uses_phishing_template_and_metrics_shape(mock_mailtrap_sdk):
     """캠페인은 피싱 템플릿을 미끼로 사용하고, 목록 조회 시 집계 지표(metrics)를 포함한다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         campaigns = (await ac.get("/api/v1/campaigns/")).json()
         c = next(x for x in campaigns if x["id"] == cid)
-        assert c["template_code"] == "hr_salary_update"
+        assert c["template_code"] == "naver_new_env_login"
         assert c["metrics"]["total_targets"] == 0  # 아직 미발송
 
 
@@ -86,7 +86,7 @@ async def test_campaign_uses_phishing_template_and_metrics_shape(mock_mailtrap_s
 async def test_campaign_launch_fans_out_to_department(mock_mailtrap_sdk):
     """캠페인 실행 시 대상 부서 임직원 수만큼 피싱 메일(EmailDispatch)이 발송되고 RUNNING 전환"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
 
         res = await ac.post(f"/api/v1/campaigns/{cid}/launch")
         assert res.status_code == 200
@@ -108,14 +108,14 @@ async def test_campaign_launch_fans_out_to_department(mock_mailtrap_sdk):
 async def test_campaign_events_linked_and_rates(mock_mailtrap_sdk):
     """실행된 캠페인의 토큰으로 클릭/제출 발생 시 캠페인 지표(열람/클릭/제출)에 집계된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         await ac.post(f"/api/v1/campaigns/{cid}/launch")
 
         dispatches = (await ac.get("/api/v1/emails/dispatches")).json()
         token = next(d["email_token"] for d in dispatches if d["target_email"] == "younghee.lee@company.com")
 
         # 랜딩 클릭 + 폼 제출
-        await ac.get(f"/phishing/hr-salary-update?token={token}")
+        await ac.get(f"/landing/naver-login?token={token}")
         await ac.post("/api/v1/track/submit", json={"token": token, "is_simulation": False, "submitted_password": "pw12345"})
 
         stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
@@ -129,7 +129,7 @@ async def test_campaign_events_linked_and_rates(mock_mailtrap_sdk):
 async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
     """종료된 캠페인의 지각 이벤트는 점수에 반영되지 않고 캠페인 클릭 집계에서도 제외된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         await ac.post(f"/api/v1/campaigns/{cid}/launch")
         dispatches = (await ac.get("/api/v1/emails/dispatches")).json()
         token = next(d["email_token"] for d in dispatches if d["target_email"] == "younghee.lee@company.com")
@@ -140,7 +140,7 @@ async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
         await ac.patch(f"/api/v1/campaigns/{cid}/status", json={"status": "completed"})
 
         # 종료 후 지각 클릭
-        await ac.get(f"/phishing/hr-salary-update?token={token}")
+        await ac.get(f"/landing/naver-login?token={token}")
 
         assert (await ac.get("/api/v1/users/3")).json()["security_score"] == score_before  # 점수 불변
         stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
@@ -153,7 +153,7 @@ async def test_campaign_target_modes(mock_mailtrap_sdk):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 전체 직원 (시드 10명)
         r = await ac.post("/api/v1/campaigns/", json={
-            "name": "전사", "target_type": "all", "target_refs": [], "template_code": "security_notice"})
+            "name": "전사", "target_type": "all", "target_refs": [], "template_code": "naver_new_env_login"})
         all_id = r.json()["id"]
         assert r.json()["target_department"] == "전체"
         assert (await ac.post(f"/api/v1/campaigns/{all_id}/launch")).json()["target_count"] == 10
@@ -161,13 +161,13 @@ async def test_campaign_target_modes(mock_mailtrap_sdk):
         # 특정 부서 다중 (정보보안팀 2명 + 인사팀 1명)
         r = await ac.post("/api/v1/campaigns/", json={
             "name": "부서", "target_type": "departments", "target_refs": ["정보보안팀", "인사팀"],
-            "template_code": "security_notice"})
+            "template_code": "naver_new_env_login"})
         dept_id = r.json()["id"]
         assert (await ac.post(f"/api/v1/campaigns/{dept_id}/launch")).json()["target_count"] == 3
 
         # 특정 직원 다중
         r = await ac.post("/api/v1/campaigns/", json={
-            "name": "직원", "target_type": "users", "target_refs": [2, 4], "template_code": "security_notice"})
+            "name": "직원", "target_type": "users", "target_refs": [2, 4], "template_code": "naver_new_env_login"})
         user_id = r.json()["id"]
         assert (await ac.post(f"/api/v1/campaigns/{user_id}/launch")).json()["target_count"] == 2
 
@@ -176,10 +176,10 @@ async def test_campaign_target_modes(mock_mailtrap_sdk):
 async def test_campaign_only_dispatch_listing_excludes_sandbox(mock_mailtrap_sdk):
     """캠페인 발송 메일 목록(campaign_only)은 단건 테스트(샌드박스) 발송을 제외한다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         await ac.post(f"/api/v1/campaigns/{cid}/launch")
         # 단건 테스트(샌드박스) 발송 1건
-        await ac.post("/api/v1/emails/phishing/send", json={"user_id": 1, "is_simulation": True})
+        await ac.post("/api/v1/emails/send", json={"user_id": 1, "is_simulation": True})
 
         all_rows = (await ac.get("/api/v1/emails/dispatches")).json()
         camp_rows = (await ac.get("/api/v1/emails/dispatches?campaign_only=true")).json()
@@ -195,7 +195,7 @@ async def test_launch_blocked_when_mailtrap_unconfigured(monkeypatch):
     from app.core.config import settings
     monkeypatch.setattr(settings, "MAILTRAP_API_TOKEN", "your_mailtrap_token_here")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        cid = await _create_campaign(ac, "인사팀", "hr_salary_update")
+        cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         res = await ac.post(f"/api/v1/campaigns/{cid}/launch")
         assert res.status_code == 400
         assert "MAILTRAP_API_TOKEN" in res.json()["detail"]

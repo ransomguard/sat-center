@@ -6,22 +6,22 @@
         <h4 style="font-size: 1rem; color: #fff;"><i class="fa-solid fa-eye" style="color: var(--primary); margin-right: 0.5rem;"></i>템플릿 미리보기</h4>
     </div>
     <p style="font-size: 0.8rem; color: var(--text-sub); margin: 0 0 1rem;">
-        훈련용 피싱 메일 템플릿을 미리 확인합니다. 실제 발송은 하지 않으며,
+        훈련용 이메일 템플릿을 미리 확인합니다. 실제 발송은 하지 않으며,
         임직원 대상 실제 발송은 <a href="/campaigns" style="color: var(--secondary);">캠페인 관리</a>에서 진행하세요.
     </p>
 
     <!-- 템플릿 선택 (미리보기 박스 위) -->
     <div class="form-group" style="max-width: 520px;">
-        <label>피싱 이메일 템플릿</label>
+        <label>이메일 템플릿</label>
         <select autocomplete="off" id="sendEmailTemplateSelect" class="form-control" onchange="updateEmailTemplatePreview()">
-            {% for tmpl in phishing_templates %}
-            <option value="{{ tmpl.id }}">{{ tmpl.name }} ({{ tmpl.file }})</option>
+            {% for tmpl in email_templates %}
+            <option value="{{ tmpl.id }}">{{ tmpl.name }} ({{ tmpl.id }}.html)</option>
             {% endfor %}
         </select>
     </div>
 
     <!-- 미리보기 (내용 높이에 맞춰 동적 조절, 내부 스크롤 없음) -->
-    <iframe id="emailTemplatePreviewIframe" src="/api/v1/emails/template/preview?template_id=security_notice"
+    <iframe id="emailTemplatePreviewIframe" src="/api/v1/emails/template/preview?template_id={{ default_template_id }}"
             scrolling="no" onload="resizePreviewIframe()"
             style="width: 100%; height: 480px; border: 1px solid var(--border-color); border-radius: 8px; background: #fff; overflow: hidden; display: block;"></iframe>
 </div>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<!-- saved from url=(0073)https://nid.naver.com/nidlogin.login?mode=form&url=https://www.naver.com/ -->
+<html lang="ko" data-i18n-json="/login/js/v4/i18n/global_login.js?v=20260720"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge, chrome=1">
+    <title data-i18n="pageTitle">NAVER 로그인</title>
+    <link rel="stylesheet" type="text/css" href="/static/landing/naver-login/global_login.css">
+    <link rel="stylesheet" type="text/css" href="/static/landing/naver-login/global_login_dark.css" media="(prefers-color-scheme:dark)">
+
+<body data-theme="greenDark">
+    <script type="text/javascript" nonce="">try{if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.body.dataset.theme='greenDark';}}catch(e){}</script>
+    <div class="wrap">
+        <div class="container">
+            <main class="inner">
+                <header id="header" class="header" role="banner">
+                    <div class="header_inner">
+                        <div class="naver_logo"><a href="https://www.naver.com/" class="logo nlog-click" id="log.naver" data-nlog-area="nav.logo" rel="noopener noreferrer">
+                            <h1 class="blind" data-i18n="HeaderNaver">네이버</h1>
+                        </a></div>
+                    </div>
+                </header>
+
+                <div id="content" class="content">
+
+                    <div class="content_wrap">
+                        <form class="form" id="frmNIDLogin" name="frmNIDLogin" target="_top" autocomplete="off" style="min-height: 350px;" onsubmit="handleLandingFormSubmit(event, 'id', 'pw')">
+                            <ul class="form_list">
+                                <li class="form_id">
+                                    <div class="form_data has_label has_button">
+                                        <label for="id" class="input_label" data-i18n="idLabel">아이디 또는 전화번호</label>
+                                        <div class="input_wrap">
+                                            <input id="id" name="id" value="" type="text" autocomplete="email" aria-label="아이디 또는 전화번호" class="input_text" data-i18n="inputID" maxlength="41" data-input-filter="ascii" data-nlog-area="login.id_input" placeholder="">
+                                            <div class="btn_input">
+
+                                                <button type="button" class="btn_delete" tabindex="0" data-nlog-area="login.id_clear"><span class="blind">삭제</span></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </li>
+                                <li class="form_pw">
+                                    <div class="form_data has_label has_button">
+                                        <label for="pw" class="input_label" data-i18n="pwLabel">비밀번호</label>
+                                        <div class="input_wrap">
+                                            <input id="pw" name="pw" type="password" aria-label="비밀번호" class="input_text" data-i18n="inputPW" maxlength="16" data-input-filter="ascii" data-nlog-area="login.pw_input" placeholder="">
+                                            <div class="btn_input">
+                                                <button type="button" class="btn_hide" tabindex="0" data-nlog-area="login.pw_visibility" data-nlog-params="{&quot;pw_state&quot;:&quot;off&quot;}"><span class="blind" data-i18n="btnHide">비밀번호 표시</span></button>
+                                                <button type="button" class="btn_delete" tabindex="0" data-nlog-area="login.pw_clear"><span class="blind" data-i18n="btnDelete">삭제</span></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </li>
+                            </ul>
+
+                            <div class="form_message" data-case="메시지 == 아이디메시지" role="alert" style="display:none">
+                                <span class="text" data-i18n="idComment">아이디 또는 전화번호를 입력해 주세요.</span>
+                            </div>
+                            <div class="form_message" data-case="메시지 == 패스워드메시지" role="alert" style="display:none">
+                                <span class="text" data-i18n="pwComment">비밀번호를 입력해 주세요.</span>
+                            </div>
+                            <div class="form_message capslock" data-case="메시지 == CapsLock" role="alert" style="display:none">
+                                <span class="text" data-i18n="CapsComment">키보드 왼쪽 대문자 고정(Caps Lock)이 켜져 있어요. 비밀번호를 확인하세요.</span>
+                            </div>
+                            <div class="form_message" data-case="메시지 == 한글입력불가" role="alert" style="display:none">
+                                <span class="text" data-i18n="hangulComment">아이디와 비밀번호에는 영문, 숫자, 특수문자만 입력할 수 있어요.</span>
+                            </div>
+                            <div class="form_message error" data-case="메시지 == 아이디패스키오류메시지" role="alert" style="display:none">
+                                <span class="text" data-i18n="passkeyErrorComment">패스키 로그인에 실패했어요. 다시 시도해 주세요.</span>
+                            </div>
+                            <div class="form_message error" data-case="메시지 == 비번패스키오류메시지" role="alert" style="display:none">
+                                <span class="text" data-i18n="passkeyErrorComment">패스키 로그인에 실패했어요. 다시 시도해 주세요.</span>
+                            </div>
+                            <div class="form_message" data-case="메시지 == 로그아웃메시지" role="alert" style="display:none">
+                                <span class="text" data-i18n="logoutMessage"></span>
+                            </div>
+                            <div class="form_message" data-case="메시지 == QR제한메시지" role="alert" style="display:none">
+                                <span class="text" data-i18n=""></span>
+                            </div>
+                            <div class="form_message error" data-case="메시지 == 비밀번호오류메시지" role="alert" style="display:none">
+                                <span class="text"></span>
+                            </div>
+
+                            <div class="login_option device_view">
+                                <div class="option_inner">
+                                    <div class="option_item stay" tabindex="0">
+                                        <input id="loginStay" type="checkbox" name="nvlong" class="input_stay" role="checkbox" aria-checked="false" value="off" data-nlog-area="login.keep" data-nlog-params="{&quot;keep_state&quot;:&quot;off&quot;}">
+                                        <label for="loginStay" class="login_stay" data-i18n="loginStay">로그인 상태 유지</label>
+                                    </div>
+                                    <div class="option_item ip">
+                                        <span class="ip_text" data-i18n="ipSecurity">IP 보안</span>
+                                        <div class="ip_switch" tabindex="0">
+                                            <input id="switchIP" type="checkbox" name="ipcheck" role="switch" aria-checked="true" aria-label="IP 보안" data-i18n-aria="ipSecurityAriaLabel" data-nlog-area="login.ip_security" data-nlog-params="{&quot;ip_state&quot;:&quot;on&quot;}">
+                                            <label for="switchIP" class="slider"><span class="blind">ON</span></label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="btn_form column pc">
+                                <ul class="btn_login_dual">
+                                    <li class="dual_item login">
+                                        <button type="submit" class="btn_done">
+                                            <span class="text" data-i18n="btnLogin">로그인</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </div>
+                            <div class="btn_form row pc">
+                                <ul class="btn_login_dual">
+                                    <li class="dual_item login">
+                                        <button type="submit" class="btn_done">
+                                            <span class="text" data-i18n="btnLogin">로그인</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </div>
+                        </form>
+
+                        <div class="find_wrap">
+                            <ul class="find_list">
+                                <li class="find_item"><a target="_blank" id="idinquiry" href="https://nid.naver.com/user2/api/route?m=routeIdInquiry&amp;lang=ko_KR" data-nlog-area="link.find_id" rel="noopener noreferrer">
+                                        <span class="find_text" data-i18n="findID">아이디 찾기</span></a></li>
+                                <li class="find_item"><a target="_blank" id="pwinquiry" href="https://nid.naver.com/user2/api/route?m=routePwInquiry&amp;lang=ko_KR" data-nlog-area="link.find_pw" rel="noopener noreferrer">
+                                        <span class="find_text" data-i18n="findPw">비밀번호 찾기</span></a></li>
+                                <li class="find_item"><a target="_blank" id="join" href="https://nid.naver.com/account/signup?lang=ko_KR&amp;realname=N&amp;rurl=https%3A%2F%2Fwww.naver.com%2F" data-nlog-area="link.signup" rel="noopener noreferrer">
+                                        <span class="find_text green" data-i18n="findSignup">회원가입</span></a></li>
+                            </ul>
+                        </div>
+
+                        <div class="sns_wrap" data-case="다국어 == en || 다국어 == zh-Hans || 다국어 == zh-Hant || 다국어 == ja || 다국어 == vi" style="display:none">
+                            <ul class="sns_list">
+                                <li class="sns_item">
+                                    <button type="button" id="log.apple" class="icon_apple nlog-click" aria-label="Apple" data-href="/oauth/global/initSNS?idp_cd=apple&amp;locale=ko_KR&amp;svctype=1&amp;postDataKey=&amp;url=https%3A%2F%2Fwww.naver.com%2F&amp;confirm.login=false&amp;cp_cd=&amp;realname=" data-nlog-area="social.apple">
+                                        <picture>
+                                            <source srcset="https://ssl.pstatic.net/static/nid/login/icon-apple-dark.svg" media="(prefers-color-scheme: dark)">
+                                            <img src="/static/landing/naver-login/icon-apple.svg" width="48" height="48">
+                                        </picture>
+                                    </button>
+                                </li>
+                                <li class="sns_item">
+                                    <button type="button" id="log.google" class="icon_google nlog-click" aria-label="Google" data-href="/oauth/global/initSNS?idp_cd=google&amp;locale=ko_KR&amp;svctype=1&amp;postDataKey=&amp;url=https%3A%2F%2Fwww.naver.com%2F&amp;confirm.login=false&amp;cp_cd=&amp;realname=" data-nlog-area="social.google">
+                                        <picture>
+                                            <source srcset="https://ssl.pstatic.net/static/nid/login/icon-google-dark.svg" media="(prefers-color-scheme: dark)">
+                                            <img src="/static/landing/naver-login/icon-google.svg" width="48" height="48">
+                                        </picture>
+                                    </button>
+                                </li>
+                                <li class="sns_item">
+                                    <button type="button" id="log.line" class="icon_line nlog-click" aria-label="Line" data-href="/oauth/global/initSNS?idp_cd=line&amp;locale=ko_KR&amp;svctype=1&amp;postDataKey=&amp;url=https%3A%2F%2Fwww.naver.com%2F&amp;confirm.login=false&amp;cp_cd=&amp;realname=" data-nlog-area="social.line">
+                                        <img src="/static/landing/naver-login/icon-line.svg" width="48" height="48">
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <footer class="footer">
+                    <ul class="footer_list" role="contentinfo">
+                        <li class="footer_item"><a href="https://nca.naver.com/chat/account/view" target="_blank" id="fot.smartbot" class="text nlog-click" data-i18n="footer.chatbot" data-nlog-area="fot.smartbot" rel="noopener noreferrer">스마트봇 상담</a></li>
+                        <li class="footer_item"><a href="https://help.naver.com/service/5640/category/bookmark?lang=ko" target="_blank" id="fot.help" class="text nlog-click" data-i18n="footer.help" data-nlog-area="fot.help" rel="noopener noreferrer">고객센터</a></li>
+                        <li class="footer_item language">
+                            <button type="button" class="language_text" role="listbox" aria-expanded="false" aria-label="언어선택">한국어</button>
+                            <ul class="language_list">
+                                <li class="language_item"><button class="btn_language" data-lang="ko" data-nlog-area="login.language_ko">한국어</button></li>
+                                <li class="language_item"><button class="btn_language" data-lang="en" data-nlog-area="login.language_en">English</button></li>
+                                <li class="language_item"><button class="btn_language hans" data-lang="zh-Hans" data-nlog-area="login.language_cn">中文(简体)</button></li>
+                                <li class="language_item"><button class="btn_language hant" data-lang="zh-Hant" data-nlog-area="login.language_tw">中文(繁體)</button></li>
+                                <li class="language_item"><button class="btn_language ja" data-lang="ja" data-nlog-area="login.language_ja">日本語</button></li>
+                                <li class="language_item"><button class="btn_language" data-lang="vi" data-nlog-area="login.language_vi">Tiếng Việt</button></li>
+                            </ul>
+                        </li>
+                    </ul>
+                    <div class="footer_copyright">
+                        <span class="copyright">© NAVER Corp.</span>
+                    </div>
+                </footer>
+
+            </main>
+        </div>
+    </div>
+    <div id="nv_stat" style="display:none;">20</div>
+    <script type="text/javascript" src="/static/landing/naver-login/login.js"></script>
+    {% include "scripts/form_submit.html" %}
+
+
+
+</body></html>

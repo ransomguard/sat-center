@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 async def seed_initial_data(db: AsyncSession):
     """
-    초기 시드 데이터 생성 (임시 사용자 10명, 훈련 장비, 피싱 템플릿, 피싱 클릭/러버더키 수집 이벤트)
+    초기 시드 데이터 생성 (임시 사용자 10명, 훈련 장비, 이메일 템플릿, 메일 내 링크 클릭/러버더키 수집 이벤트)
     """
     # 1. 사용자 수 확인 (이미 데이터가 있으면 스킵)
     user_count = (await db.execute(select(func.count(User.id)))).scalar() or 0
@@ -94,7 +94,7 @@ async def seed_initial_data(db: AsyncSession):
             equipment_name="보안팀 훈련용 러버더키 1호",
             equipment_type=EquipmentType.RUBBER_DUCKY,
             serial_number="RD-2026-001",
-            description="관리자(김보안) 등록 - 사내 USB 드롭 피싱 훈련용 타겟 페이로드 수신 디바이스",
+            description="관리자(김보안) 등록 - 사내 USB 드롭 훈련용 타겟 페이로드 수신 디바이스",
             created_by_user_id=admin_user.id,
             device_token=f"eq_{generate_tracking_token(16)}"
         ),
@@ -126,7 +126,7 @@ async def seed_initial_data(db: AsyncSession):
     for eq in equipments:
         db.add(eq)
 
-    # 6. 피싱 이메일 템플릿 (관리자 등록)
+    # 6. 이메일 템플릿 (관리자 등록)
     mail_templates = [
         MailTemplate(
             title="[관리자 등록] 긴급 사내 계정 보안 재인증 요청",
@@ -136,7 +136,7 @@ async def seed_initial_data(db: AsyncSession):
             body_html="<h1>계정 보안 재인증</h1>"
         ),
         MailTemplate(
-            title="[관리자 등록] 국세청 전자세금계산서 피싱 템플릿",
+            title="[관리자 등록] 국세청 전자세금계산서 템플릿",
             subject="[국세청] 2026년 3분기 전자세금계산서 도달 안내",
             sender_name="국세청 홈택스",
             sender_email="hometax-admin@company-notice.com",
@@ -148,7 +148,7 @@ async def seed_initial_data(db: AsyncSession):
 
     await db.flush()
 
-    # 7. 피싱 이메일 클릭 및 러버더키 USB 비콘 수집 임시 이벤트 데이터 (EventLog)
+    # 7. 이메일 클릭 및 러버더키 USB 비콘 수집 임시 이벤트 데이터 (EventLog)
     now = datetime.now()
 
     sample_events = [
@@ -181,14 +181,14 @@ async def seed_initial_data(db: AsyncSession):
             timestamp=now - timedelta(minutes=30)
         ),
 
-        # (2) 피싱 이메일 링크 클릭 (LINK_CLICK - 피싱에 속은 직원들)
+        # (2) 이메일 링크 클릭 (LINK_CLICK - 이메일 내 링크를 클릭함)
         EventLog(
             event_type=EventType.LINK_CLICK,
             token="token_click_01",
             user_id=created_users[1].id, # 홍길동
             ip_address="192.168.1.45",
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-            payload_details={"clicked_url": "http://sat-phishing-test.com/login", "user_name": "홍길동"},
+            payload_details={"clicked_url": "http://fake-sat-center-test.com/login", "user_name": "홍길동"},
             timestamp=now - timedelta(minutes=42)
         ),
         EventLog(
@@ -206,11 +206,11 @@ async def seed_initial_data(db: AsyncSession):
             user_id=created_users[5].id, # 최유진 대리
             ip_address="192.168.1.150",
             user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)",
-            payload_details={"clicked_url": "http://hr-salary-fake.com/verify", "user_name": "최유진"},
+            payload_details={"clicked_url": "http://fake-naver-login.com/verify", "user_name": "최유진"},
             timestamp=now - timedelta(minutes=25)
         ),
 
-        # (3) 피싱 폼 비밀번호 제출 (FORM_SUBMIT - 계정 유출 위험 당함)
+        # (3) 로그인 폼 비밀번호 제출 (FORM_SUBMIT - 계정 유출 위험 당함)
         EventLog(
             event_type=EventType.FORM_SUBMIT,
             token="token_form_01",
@@ -306,21 +306,14 @@ async def seed_initial_data(db: AsyncSession):
     for evt in sample_events:
         db.add(evt)
 
-    # 8. 샘플 훈련 캠페인 (피싱 작전 컨테이너)
+    # 8. 샘플 훈련 캠페인
     from app.models.campaign import Campaign, CampaignStatus
     sample_campaigns = [
         Campaign(
-            name="인사팀 연봉 미끼 집중 훈련",
-            description="인사팀 대상 성과급/연봉 명세 미끼 피싱 훈련",
-            target_department="인사팀",
-            template_code="hr_salary_update",
-            status=CampaignStatus.DRAFT,
-        ),
-        Campaign(
-            name="2026 상반기 전사 피싱 모의훈련",
-            description="전 임직원 대상 계정 재인증 미끼 피싱 훈련",
+            name="2026 상반기 전사 피싱 메일 모의훈련",
+            description="전 임직원 대상 새로운 환경 로그인 알림 메일 모의훈련",
             target_department="전체",
-            template_code="security_notice",
+            template_code="naver_new_env_login",
             status=CampaignStatus.DRAFT,
         ),
     ]

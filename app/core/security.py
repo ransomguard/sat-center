@@ -16,7 +16,7 @@ def verify_beacon_secret(token: str) -> bool:
 
 def mask_sensitive_data(value: str) -> str:
     """
-    피싱 폼 입력값 수집 시 민감 정보(비밀번호 등) 식별 마스킹
+    로그인 폼 입력값 수집 시 민감 정보(비밀번호 등) 식별 마스킹
     예: 'password123!' -> 'pa*********'
     """
     if not value:
@@ -25,3 +25,16 @@ def mask_sensitive_data(value: str) -> str:
     if length <= 2:
         return "*" * length
     return value[:2] + "*" * (length - 2)
+
+def mask_email(value: str) -> str:
+    """
+    이메일 주소 마스킹
+    예: 'user@example.com' -> 'us**'
+    """
+    email_id = value.split("@")[0]
+    if not email_id:
+        return ""
+
+    email_id_length = len(email_id)
+    masked_email = f"{email_id[:email_id_length//2]}{"*" * email_id_length}" if email_id else None
+    return masked_email

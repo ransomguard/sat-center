@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>보안 훈련 결과</title>
+    <style>
+        :root {
+            --accent: {{ accent }};
+            --bg: #0f172a;
+            --card: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif;
+            color: var(--text);
+            padding: 16px;
+        }
+        .card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--card);
+            border-radius: 14px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+            overflow: hidden;
+        }
+        .card__head {
+            background: var(--accent);
+            color: #fff;
+            padding: 28px 32px 22px;
+        }
+        .card__head h1 { margin: 0; font-size: 1.25rem; }
+        .card__head p { margin: 8px 0 0; font-size: 0.85rem; opacity: 0.9; }
+        .result {
+            padding: 32px;
+            text-align: center;
+        }
+        .result .icon {
+            width: 72px; height: 72px; line-height: 72px;
+            margin: 0 auto 18px;
+            border-radius: 50%;
+            background: #dcfce7; color: #16a34a;
+            font-size: 2rem;
+        }
+        .result h2 { margin: 0 0 10px; color: #16a34a; font-size: 1.3rem; }
+        .result p { margin: 6px 0; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+        .result .warn { color: #b91c1c; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="result" id="resultView">
+            <div class="icon">&#9888;</div>
+            <h2>보안 훈련 알림</h2>
+            <p class="warn">귀하의 계정 정보가 유출되었을 수 있습니다.</p>
+            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 피싱 페이지입니다.</p>
+            <p>출처가 불분명한 메일의 링크와 로그인 요청은 항상 의심하시기 바랍니다.</p>
+        </div>
+    </div>
+</body>
+</html>

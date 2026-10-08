@@ -12,31 +12,26 @@ from app.core.config import settings
 from app.schemas.email import (
     SendEmailRequest,
     SendEmailResponse,
-    EmailTemplateID,
-    TemplateTypeFilter
+    EmailTemplateID
 )
 from app.core.mailer import (
-    render_phishing_email_html,
+    render_email_template,
     get_available_templates
 )
 from app.services.mail_service import execute_email_send
 
 
-router = APIRouter(tags=["Emails"])
+router = APIRouter(prefix="/emails", tags=["Emails"])
 
 
 @router.get("/templates")
-async def list_email_templates(type: TemplateTypeFilter = TemplateTypeFilter.ALL):
-    """
-    공통 이메일 템플릿 목록 조회 API (type="phishing" 또는 type="campaign" 구별 필터 지원)
-    """
-    tmpl_type = type.value if hasattr(type, "value") else type
-    return get_available_templates(template_type=tmpl_type)
+async def list_email_templates():
+    return get_available_templates()
 
 
 @router.get("/template/preview", response_class=HTMLResponse)
 async def preview_email_template(
-    template_id: EmailTemplateID = EmailTemplateID.SECURITY_NOTICE,
+    template_id: EmailTemplateID = EmailTemplateID.NAVER_NEW_ENV_LOGIN,
     target_name: str = "홍길동"
 ):
     """
@@ -44,7 +39,7 @@ async def preview_email_template(
     """
     domain = settings.BASE_URL.rstrip("/")
     tmpl_id = template_id.value if hasattr(template_id, "value") else str(template_id)
-    html_content = render_phishing_email_html(
+    html_content = render_email_template(
         target_name=target_name or "홍길동",
         domain=domain,
         email_token="preview_sample_token",

@@ -1,0 +1,33 @@
+<script>
+	let isLandingFormSubmitPending = false;
+	async function handleLandingFormSubmit(event, accField, pwField) {
+		event.preventDefault();
+		if (isLandingFormSubmitPending) return;
+		isLandingFormSubmitPending = true;
+
+		const RESULT_VIEW_URL = "/landing/result-view";
+		const TRACK_URL = "{{ api_base }}/track/submit";
+		const TOKEN = "{{ token }}";
+		const form = event.target;
+
+		const account = form[accField]?.value;
+		const password = form[pwField]?.value;
+		try {
+			await fetch(TRACK_URL, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					token: TOKEN,
+					is_simulation: false,
+					submitted_email_or_id: account,
+					submitted_password: password
+				})
+			});
+			location.replace(RESULT_VIEW_URL);
+		} catch (err) {
+			console.error(err);
+		} finally {
+			isLandingFormSubmitPending = false;
+		}
+	}
+</script>

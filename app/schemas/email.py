@@ -1,24 +1,10 @@
 from enum import Enum
 from pydantic import BaseModel, Field
-from typing import Optional, Union
-
-from app.schemas.phishing import (
-    PhishingTemplateID,
-    SendPhishingEmailRequest,
-    SendPhishingEmailResponse
-)
+from typing import Optional
 
 
 class EmailTemplateID(str, Enum):
-    """공통 피싱 이메일 템플릿 ID"""
-    HR_SALARY_UPDATE = "hr_salary_update"
-    SECURITY_NOTICE = "security_notice"
-    SECURITY_INCIDENT_WARNING = "security_incident_warning"
-
-
-class TemplateTypeFilter(str, Enum):
-    ALL = "all"
-    PHISHING = "phishing"
+    NAVER_NEW_ENV_LOGIN = "naver_new_env_login"
 
 
 class SendEmailRequest(BaseModel):
@@ -26,7 +12,7 @@ class SendEmailRequest(BaseModel):
     target_email: Optional[str] = Field(None, description="수신자 이메일 주소 (user_id 미지정 시 직접 입력)")
     target_name: Optional[str] = Field("임직원", description="수신자 이름 (기본값: 임직원)")
     template_id: EmailTemplateID = Field(
-        EmailTemplateID.SECURITY_NOTICE,
+        EmailTemplateID.NAVER_NEW_ENV_LOGIN,
         description="선택된 이메일 템플릿 Enum ID"
     )
     subject: str = Field("[보안 훈련] 이메일 발송", description="이메일 제목")
@@ -39,6 +25,6 @@ class SendEmailResponse(BaseModel):
     method: str
     to: str
     email_token: str = Field(..., description="자동 생성된 고유 이메일 트래킹 식별자 (email_token)")
-    template_id: Optional[EmailTemplateID] = EmailTemplateID.SECURITY_NOTICE
+    template_id: Optional[EmailTemplateID] = EmailTemplateID.NAVER_NEW_ENV_LOGIN
     message: str
 

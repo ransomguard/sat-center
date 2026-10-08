@@ -9,28 +9,14 @@ from app.core.config import settings
 
 logger = logging.getLogger("sat_center.mailer")
 
+
+DEFAULT_TEMPLATE_ID = "naver_new_env_login"
 AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
     {
-        "id": "hr_salary_update",
-        "type": "phishing",
-        "name": "[인사팀] 성과급 및 연봉 조정 내역 안내",
-        "file": "phishing/hr_salary_update.html",
-        "default_subject": "[인사팀] 2026년 상반기 성과급 및 연봉 조정 내역 안내"
+        "id": "naver_new_env_login",
+        "name": "네이버 새로운 환경 로그인",
+        "subject": "[네이버] 새로운 환경에서 로그인 되었습니다.",
     },
-    {
-        "id": "security_notice",
-        "type": "phishing",
-        "name": "[보안공지] 긴급 계정 보안 인증",
-        "file": "phishing/security_notice.html",
-        "default_subject": "[긴급] 사내 계정 보안 인증 업데이트"
-    },
-    {
-        "id": "security_incident_warning",
-        "type": "phishing",
-        "name": "[보안경고] 해외 비정상 접속 시도 감지",
-        "file": "phishing/security_incident_warning.html",
-        "default_subject": "[보안경고] 해외 미승인 로그인 시도 감지 및 즉시 차단 안내"
-    }
 ]
 
 # Jinja2 Environment 초기화 (templates/emails 하위)
@@ -52,34 +38,32 @@ def is_mailtrap_configured(token: Optional[str] = None) -> bool:
     return True
 
 
-def get_available_templates(template_type: Optional[str] = None) -> List[Dict[str, str]]:
-    if template_type and template_type != "all":
-        return [t for t in AVAILABLE_TEMPLATES if t.get("type") == template_type]
-    return AVAILABLE_TEMPLATES
+def get_available_templates() -> List[str]:
+    return [x for x in AVAILABLE_TEMPLATES]
 
 
-def get_template_path(template_id: str = "security_notice") -> Path:
+def get_template_path(template_id: str = DEFAULT_TEMPLATE_ID) -> Path:
     base_dir = Path(__file__).resolve().parent.parent
-    tmpl_file = AVAILABLE_TEMPLATES[0]["file"]
+    tmpl_id = AVAILABLE_TEMPLATES[0]["id"] + ".html"
     for tmpl in AVAILABLE_TEMPLATES:
         if tmpl["id"] == template_id:
-            tmpl_file = tmpl["file"]
+            tmpl_id = tmpl["id"]
             break
-    return base_dir / "templates" / "emails" / tmpl_file
+    return base_dir / "templates" / "emails" / f"{tmpl_id}.html"
 
 
-def render_phishing_email_html(
+def render_email_template(
     target_name: str,
     domain: str,
     email_token: str,
-    template_id: str = "security_notice"
+    template_id: str = DEFAULT_TEMPLATE_ID
 ) -> str:
     """
     선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링 (트래킹 픽셀 <img> 삭제)
     """
     base_url = domain.rstrip("/")
     tmpl_info = next((t for t in AVAILABLE_TEMPLATES if t["id"] == template_id), AVAILABLE_TEMPLATES[0])
-    tmpl_filename = tmpl_info["file"]
+    tmpl_filename = f"{tmpl_info['id']}.html"
 
     template = email_jinja_env.get_template(tmpl_filename)
     return template.render(
@@ -149,11 +133,11 @@ def _send_mailtrap_sdk_sync(
 import uuid
 
 
-async def send_phishing_email(
+async def send_mail(
     to_email: str,
     target_name: str,
     subject: str,
-    template_id: str = "security_notice",
+    template_id: str = DEFAULT_TEMPLATE_ID,
     email_token: Optional[str] = None,
     is_simulation: bool = False,
     user_id: Optional[int] = None
@@ -165,7 +149,7 @@ async def send_phishing_email(
     if not email_token:
         email_token = f"emt_{uuid.uuid4().hex}"
     
-    html_body = render_phishing_email_html(
+    html_body = render_email_template(
         target_name=target_name,
         domain=base_url,
         email_token=email_token,
