@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>사내 무료 Wi-Fi 이벤트</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif;
+            background: #eef2f7;
+            display: flex;
+            justify-content: center;
+            padding: 24px;
+        }
+        .poster {
+            width: 100%;
+            max-width: 520px;
+            background: linear-gradient(160deg, #0ea5e9 0%, #2563eb 100%);
+            color: #fff;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+        }
+        .poster__head { padding: 40px 36px 20px; text-align: center; }
+        .poster__badge {
+            display: inline-block; font-size: 0.85rem; font-weight: 700;
+            background: rgba(255, 255, 255, 0.2); padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+        }
+        .poster__title { font-size: 2.1rem; font-weight: 800; line-height: 1.25; }
+        .poster__title span { color: #fde047; }
+        .poster__sub { margin-top: 14px; font-size: 1rem; opacity: 0.92; line-height: 1.5; }
+        .poster__qr {
+            margin: 24px 36px; background: #fff; border-radius: 16px; padding: 24px;
+            display: flex; flex-direction: column; align-items: center; gap: 12px;
+        }
+        .poster__qr img { width: 240px; height: 240px; display: block; }
+        .poster__qr p { color: #0f172a; font-weight: 700; font-size: 1.05rem; }
+        .poster__foot {
+            padding: 16px 36px 30px; text-align: center; font-size: 0.82rem; opacity: 0.85;
+        }
+    </style>
+</head>
+<body>
+    <div class="poster">
+        <div class="poster__head">
+            <div class="poster__badge">사내 복지 이벤트</div>
+            <div class="poster__title">무료 사내 Wi-Fi<br><span>지금 바로 연결하세요</span></div>
+            <p class="poster__sub">아래 QR 코드를 스캔하고 사내 통합 계정으로 로그인하면<br>고속 게스트 Wi-Fi를 즉시 이용할 수 있습니다.</p>
+        </div>
+        <div class="poster__qr">
+            <img id="posterQr" alt="접속 QR 코드">
+            <p>QR 스캔 후 로그인</p>
+        </div>
+        <div class="poster__foot">정보보안팀 · 문의: security@company.com</div>
+    </div>
+
+    <div id="qrTmp" style="display:none;"></div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        (function () {
+            var qrImg = {{ (qr_img or '') | tojson }};
+            var url = {{ (url or '') | tojson }};
+            var target = document.getElementById('posterQr');
+            if (qrImg) { target.src = qrImg; return; }   // 저장된 QR 이미지 직접 삽입
+            if (!url) return;
+            var tmp = document.getElementById('qrTmp');
+            new QRCode(tmp, { text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+            setTimeout(function () {
+                var canvas = tmp.querySelector('canvas');
+                var img = tmp.querySelector('img');
+                var src = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+                if (src) target.src = src;
+            }, 150);
+        })();
+    </script>
+</body>
+</html>

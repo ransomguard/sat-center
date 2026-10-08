@@ -1,0 +1,22 @@
+"""
+훈련용 이메일/QR 링크가 가리키는 랜딩(모의 로그인) 페이지 정의.
+
+- key(slug): URL 경로(`/landing/<slug>`) 및 템플릿 파일명(`templates/landing/<slug의 - 를 _로>.html`)의 기준.
+- value(label): 사람이 읽는 표시명 (QR 생성/관리 UI의 select box 등에서 사용).
+
+새 랜딩 페이지 추가 시: 아래 dict에 항목을 추가하고 대응하는 `templates/landing/<slug_underscore>.html` 파일을 만든다.
+"""
+from typing import List, Dict
+
+LANDING_PAGES: Dict[str, str] = {
+    "naver-login": "네이버 로그인",
+}
+
+
+def is_valid_landing(slug: str) -> bool:
+    return slug in LANDING_PAGES
+
+
+def landing_page_options() -> List[Dict[str, str]]:
+    """select box 등에서 쓰기 좋은 [{slug, label}] 형태 목록 반환."""
+    return [{"slug": slug, "label": label} for slug, label in LANDING_PAGES.items()]

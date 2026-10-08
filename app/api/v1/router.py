@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1 import users, devices, equipments, tracking, campaigns, stats, emails, webhooks
+from app.api.v1 import users, devices, equipments, tracking, campaigns, stats, emails, webhooks, qr
 
 api_v1_router = APIRouter()
 
@@ -12,4 +12,5 @@ api_v1_router.include_router(equipments.router)
 api_v1_router.include_router(tracking.router)
 api_v1_router.include_router(campaigns.router)
 api_v1_router.include_router(emails.router)
+api_v1_router.include_router(qr.router)
 

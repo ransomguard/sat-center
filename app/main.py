@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from pathlib import Path
 import os
 
 from app.core.config import settings
@@ -14,6 +15,8 @@ from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
 from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
 from app.core.security import get_client_ip
+from app.core.landing import LANDING_PAGES, landing_page_options
+from app.core.posters import POSTERS, poster_options
 from app.models.user import User, Department
 from app.services.landing_service import record_landing_click
 
@@ -87,6 +90,8 @@ async def _render_page(
             "mailtrap_configured": is_mailtrap_configured(),
             "email_templates": get_available_templates(),
             "default_template_id": DEFAULT_TEMPLATE_ID,
+            "landing_pages": landing_page_options(),
+            "posters": poster_options(),
         }
     )
 
@@ -185,10 +190,62 @@ async def get_simulator_page(request: Request, db: AsyncSession = Depends(get_db
     )
 
 
-# 훈련용 이메일 내 링크가 가리키는 실제 랜딩(로그인 폼) 페이지 정의
-LANDING_PAGES = [
-    "naver-login",
-]
+@app.get("/qr", include_in_schema=False)
+async def get_qr_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """QR 코드 생성 뷰 - 랜딩 페이지를 선택하면 QR 전용 토큰이 포함된 접속 URL의 QR 코드를 생성"""
+    return await _render_page(
+        request=request,
+        template_name="qr.html",
+        active_tab="qr",
+        page_title="QR 코드 생성",
+        page_desc="모의 로그인 랜딩 페이지를 선택해 QR 전용 토큰이 포함된 접속 URL의 QR 코드를 생성합니다.",
+        db=db
+    )
+
+
+def _safe_qr_file(name: str):
+    """QR_STORAGE_DIR 내부의 안전한 파일 경로를 반환(경로 탈출 차단). 유효하지 않으면 None."""
+    storage = Path(settings.QR_STORAGE_DIR).resolve()
+    candidate = (storage / name).resolve()
+    if storage not in candidate.parents or not candidate.is_file():
+        return None
+    return candidate
+
+
+@app.get("/qr-files/{name}", include_in_schema=False)
+async def get_qr_file(name: str):
+    """관리자가 직접 올린 QR 이미지(QR_STORAGE_DIR) 서빙 (포스터 <img> 및 미리보기용)"""
+    path = _safe_qr_file(name)
+    if not path:
+        raise HTTPException(status_code=404)
+    return FileResponse(path)
+
+
+@app.get("/poster/{slug}", include_in_schema=False)
+async def get_poster(request: Request, slug: str, page: str = "", token: str = "", qr: str = ""):
+    """
+    QR 홍보 포스터 뷰. QR 소스는 둘 중 하나:
+    - 랜딩 모드: page(+token)로 만든 접속 URL을 qrcode.js로 즉시 생성
+    - 저장 QR 모드: 서버에 올린 QR 이미지(qr=<파일명>)를 그대로 삽입
+    """
+    if slug not in POSTERS:
+        raise HTTPException(status_code=404)
+
+    qr_img = ""
+    url = ""
+    if qr:
+        if not _safe_qr_file(qr):
+            raise HTTPException(status_code=404)
+        qr_img = f"/qr-files/{qr}"
+    elif page and token:
+        base_url = settings.BASE_URL.rstrip("/")
+        url = f"{base_url}/landing/{page}?token={token}"
+
+    return templates.TemplateResponse(
+        request=request,
+        name=f"posters/{slug}.html",
+        context={"url": url, "qr_img": qr_img, "page": page, "token": token, "poster": slug},
+    )
 
 
 async def _render_email_landing(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):

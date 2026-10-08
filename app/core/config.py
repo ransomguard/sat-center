@@ -1,5 +1,9 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
+from pathlib import Path
+
+# 프로젝트 루트 (app/core/config.py -> core -> app -> <root>)
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -15,6 +19,9 @@ class Settings(BaseSettings):
     # Tracking & Beacon
     BASE_URL: str = "http://localhost:8000"
     BEACON_SECRET_TOKEN: str = "rg_ducky_secret_beacon_2026"
+
+    # 관리자가 직접 올린 QR 코드 이미지 저장 경로 (app 외부, 볼륨 마운트 권장)
+    QR_STORAGE_DIR: str = str(BASE_DIR / "data" / "qrcodes")
 
     # Mailtrap SDK Settings
     MAILTRAP_API_TOKEN: Optional[str] = None

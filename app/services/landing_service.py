@@ -9,6 +9,7 @@ from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
 from app.services.campaign_service import resolve_campaign_for_token
 from app.services.email_event_service import upsert_email_open
+from app.services.qr_service import resolve_qr_for_token, qr_payload_tag
 
 
 async def record_landing_click(
@@ -40,6 +41,31 @@ async def record_landing_click(
         select(EmailDispatch).where(EmailDispatch.email_token == token)
     )).scalar_one_or_none()
     if not dispatch:
+        # 발송 이력에 없는 토큰이면 QR 발급 토큰인지 확인 -> QR 유입으로 탐지/기록
+        qr = await resolve_qr_for_token(db, token)
+        if qr:
+            qr_details = {
+                "is_simulation": False,
+                "user_id": None,
+                "detection_method": "qr_landing_click",
+                "template_id": template_id,
+                **qr_payload_tag(qr),
+            }
+            db.add(EventLog(
+                event_type=EventType.LINK_CLICK,
+                token=token,
+                user_id=None,
+                campaign_id=None,
+                is_simulation=False,
+                ip_address=(client_ip or "0.0.0.0")[:45],
+                user_agent=(user_agent or "Unknown")[:500],
+                payload_details=qr_details,
+            ))
+            await db.commit()
+            await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
+            info["recorded"] = True
+            info["via_qr"] = True
+            return info
         return info
 
     info["template_id"] = dispatch.template_id or template_id

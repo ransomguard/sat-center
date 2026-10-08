@@ -21,6 +21,7 @@ from app.schemas.tracking import (
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
 from app.services.campaign_service import resolve_campaign_for_token
+from app.services.qr_service import resolve_qr_for_token, qr_payload_tag
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
@@ -210,6 +211,10 @@ async def track_form_submit(
     if is_late:
         payload_details["late_event"] = True
 
+    qr = await resolve_qr_for_token(db, token)
+    if qr:
+        payload_details.update(qr_payload_tag(qr))
+
     event = EventLog(
         event_type=EventType.FORM_SUBMIT,
         token=token,
@@ -268,6 +273,10 @@ async def track_ducky_beacon(
         "detection_method": detection_method,
         **user_extra
     }
+
+    qr = await resolve_qr_for_token(db, target_token)
+    if qr:
+        payload_details.update(qr_payload_tag(qr))
 
     event = EventLog(
         event_type=EventType.DUCKY_BEACON,
@@ -332,6 +341,10 @@ async def track_wifi_connect(
         "detection_method": detection_method,
         **user_extra
     }
+
+    qr = await resolve_qr_for_token(db, target_token)
+    if qr:
+        payload_details.update(qr_payload_tag(qr))
 
     event = EventLog(
         event_type=EventType.WIFI_CONNECT,
