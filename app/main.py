@@ -13,6 +13,7 @@ from app.core.database import init_db, get_db
 from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
 from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
+from app.core.security import get_client_ip
 from app.models.user import User, Department
 from app.services.landing_service import record_landing_click
 
@@ -196,7 +197,7 @@ async def _render_email_landing(request: Request, token: str = "", db: AsyncSess
         raise HTTPException(status_code=404)
 
     template_id = request.url.path.split("/")[-1].replace("-", "_")  # URL 경로에서 템플릿 ID 추출 (예: naver-login -> naver_login)
-    client_ip = request.client.host if request.client else None
+    client_ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent")
     user_info = await record_landing_click(db, token, client_ip, user_agent, template_id)
 

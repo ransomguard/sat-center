@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from typing import Optional, Tuple, Dict, Any
 
 from app.core.database import get_db
-from app.core.security import verify_beacon_secret, mask_sensitive_data
+from app.core.security import verify_beacon_secret, mask_sensitive_data, get_client_ip
 from app.models.event_log import EventLog, EventType
 from app.models.user import User
 from app.models.device import Device
@@ -181,7 +181,7 @@ async def track_form_submit(
     """
     3. 로그인 폼 입력/제출 트래킹 API (FormSubmitPayload 수신: token, is_simulation, user_email)
     """
-    client_ip = request.client.host if request.client else "0.0.0.0"
+    client_ip = get_client_ip(request) or "0.0.0.0"
     user_agent = request.headers.get("user-agent", "Unknown")
 
     token = payload.token
@@ -248,7 +248,7 @@ async def track_ducky_beacon(
     """
     4. 러버더키 / USB 훈련 비콘 수신 API (DuckyBeaconPayload 수신: token, is_simulation, mac_or_serial, user_email)
     """
-    client_ip = request.client.host if request.client else "0.0.0.0"
+    client_ip = get_client_ip(request) or "0.0.0.0"
     user_agent = request.headers.get("user-agent", "RubberDuckyPayload")
 
     target_token = payload.token
@@ -311,7 +311,7 @@ async def track_wifi_connect(
     - 미등록 훈련 장비의 실제 요청은 수집/카운트에서 제외
     - 접속 단말(mac_or_serial)/이메일/헤더 기반 다중 탐지 체인으로 대상 사용자 식별
     """
-    client_ip = request.client.host if request.client else "0.0.0.0"
+    client_ip = get_client_ip(request) or "0.0.0.0"
     user_agent = request.headers.get("user-agent", "WifiProbe")
 
     target_token = payload.token
