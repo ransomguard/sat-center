@@ -11,18 +11,18 @@ logger = logging.getLogger("sat_center.mailer")
 
 AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
     {
-        "id": "security_notice",
-        "type": "phishing",
-        "name": "[보안공지] 긴급 계정 보안 인증",
-        "file": "phishing/security_notice.html",
-        "default_subject": "[긴급] 사내 계정 보안 인증 업데이트"
-    },
-    {
         "id": "hr_salary_update",
         "type": "phishing",
         "name": "[인사팀] 성과급 및 연봉 조정 내역 안내",
         "file": "phishing/hr_salary_update.html",
         "default_subject": "[인사팀] 2026년 상반기 성과급 및 연봉 조정 내역 안내"
+    },
+    {
+        "id": "security_notice",
+        "type": "phishing",
+        "name": "[보안공지] 긴급 계정 보안 인증",
+        "file": "phishing/security_notice.html",
+        "default_subject": "[긴급] 사내 계정 보안 인증 업데이트"
     },
     {
         "id": "security_incident_warning",

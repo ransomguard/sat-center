@@ -202,12 +202,12 @@ async def get_simulator_page(request: Request, db: AsyncSession = Depends(get_db
 # 피싱 훈련 이메일 링크가 가리키는 실제 랜딩(로그인 폼) 페이지 정의
 # 경로 -> (template_id, 제목, 안내문구, 버튼문구, 강조색)
 PHISHING_LANDING_PAGES = {
-    "/phishing/security-notice": (
-        "security_notice", "사내 계정 보안 재인증",
-        "계정 보호를 위해 사내 통합 계정으로 다시 로그인해 주세요.", "계정 재인증하기", "#0284c7"),
     "/phishing/hr-salary-update": (
         "hr_salary_update", "성과급 · 연봉 명세서 확인",
         "개인 연봉/성과급 명세서 열람을 위해 로그인이 필요합니다.", "명세서 확인하기", "#0d9488"),
+    "/phishing/security-notice": (
+        "security_notice", "사내 계정 보안 재인증",
+        "계정 보호를 위해 사내 통합 계정으로 다시 로그인해 주세요.", "계정 재인증하기", "#0284c7"),
     "/phishing/security-incident-warning": (
         "security_incident_warning", "비정상 접속 차단 및 계정 보호",
         "해외 미승인 로그인 시도가 감지되었습니다. 본인 확인을 위해 로그인해 주세요.", "계정 보호하기", "#dc2626"),

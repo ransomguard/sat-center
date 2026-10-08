@@ -11,8 +11,8 @@ from app.schemas.phishing import (
 
 class EmailTemplateID(str, Enum):
     """공통 피싱 이메일 템플릿 ID"""
-    SECURITY_NOTICE = "security_notice"
     HR_SALARY_UPDATE = "hr_salary_update"
+    SECURITY_NOTICE = "security_notice"
     SECURITY_INCIDENT_WARNING = "security_incident_warning"
 
 

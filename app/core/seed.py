@@ -293,17 +293,17 @@ async def seed_initial_data(db: AsyncSession):
     from app.models.campaign import Campaign, CampaignStatus
     sample_campaigns = [
         Campaign(
-            name="2026 상반기 전사 피싱 모의훈련",
-            description="전 임직원 대상 계정 재인증 미끼 피싱 훈련",
-            target_department="전체",
-            template_code="security_notice",
-            status=CampaignStatus.DRAFT,
-        ),
-        Campaign(
             name="인사팀 연봉 미끼 집중 훈련",
             description="인사팀 대상 성과급/연봉 명세 미끼 피싱 훈련",
             target_department="인사팀",
             template_code="hr_salary_update",
+            status=CampaignStatus.DRAFT,
+        ),
+        Campaign(
+            name="2026 상반기 전사 피싱 모의훈련",
+            description="전 임직원 대상 계정 재인증 미끼 피싱 훈련",
+            target_department="전체",
+            template_code="security_notice",
             status=CampaignStatus.DRAFT,
         ),
     ]

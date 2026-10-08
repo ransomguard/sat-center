@@ -4,8 +4,8 @@ from typing import Optional
 
 
 class PhishingTemplateID(str, Enum):
-    SECURITY_NOTICE = "security_notice"
     HR_SALARY_UPDATE = "hr_salary_update"
+    SECURITY_NOTICE = "security_notice"
     SECURITY_INCIDENT_WARNING = "security_incident_warning"
 
 
@@ -15,7 +15,7 @@ class SendPhishingEmailRequest(BaseModel):
     target_name: Optional[str] = Field("임직원", description="수신자 이름 (기본값: 임직원)")
     template_id: PhishingTemplateID = Field(
         PhishingTemplateID.SECURITY_NOTICE,
-        description="선택된 피싱 메일 템플릿 Enum ID (security_notice, hr_salary_update, security_incident_warning)"
+        description="선택된 피싱 메일 템플릿 Enum ID (hr_salary_update, security_notice, security_incident_warning)"
     )
     subject: str = Field("[긴급] 사내 계정 보안 인증 업데이트", description="피싱 이메일 제목")
     is_simulation: bool = Field(False, description="시뮬레이션 모드 전용 핑 여부")
