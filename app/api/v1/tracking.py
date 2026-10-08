@@ -185,16 +185,8 @@ async def track_form_submit(
     user_agent = request.headers.get("user-agent", "Unknown")
 
     token = payload.token
+    # 토큰은 선택값입니다. 없거나 미등록(TrainingEquipment 불일치)이어도 수집합니다.
     is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
-
-    if not payload.is_simulation and not is_registered:
-        return {
-            "status": "ignored",
-            "recorded": False,
-            "reason": "unregistered_equipment",
-            "message": f"등록되지 않은 훈련 장비 토큰({token}) 요청이므로 수집 카운트 제외되었습니다.",
-            "token": token
-        }
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 
@@ -260,16 +252,8 @@ async def track_ducky_beacon(
     user_agent = request.headers.get("user-agent", "RubberDuckyPayload")
 
     target_token = payload.token
+    # 토큰은 선택값입니다. 없거나 미등록이어도 수집합니다.
     is_registered, eq_obj, eq_name = await get_registered_equipment(target_token, db)
-
-    if not payload.is_simulation and not is_registered:
-        return {
-            "status": "ignored",
-            "recorded": False,
-            "reason": "unregistered_equipment",
-            "message": f"등록되지 않은 훈련 장비 토큰({target_token}) 요청이므로 수집 카운트 제외되었습니다.",
-            "token": target_token
-        }
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 
@@ -331,16 +315,8 @@ async def track_wifi_connect(
     user_agent = request.headers.get("user-agent", "WifiProbe")
 
     target_token = payload.token
+    # 토큰은 선택값입니다. 없거나 미등록이어도 수집합니다.
     is_registered, eq_obj, eq_name = await get_registered_equipment(target_token, db)
-
-    if not payload.is_simulation and not is_registered:
-        return {
-            "status": "ignored",
-            "recorded": False,
-            "reason": "unregistered_equipment",
-            "message": f"등록되지 않은 훈련 장비 토큰({target_token}) 요청이므로 수집 카운트 제외되었습니다.",
-            "token": target_token
-        }
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 

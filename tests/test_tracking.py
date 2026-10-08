@@ -132,13 +132,19 @@ async def test_ducky_beacon_tracking():
         assert res_valid.json()["status"] == "recorded"
         assert res_valid.json()["recorded"] is True
 
-        # 2. 미등록 장비 ID -> 수집 카운트 제외 (status: ignored)
+        # 2. 미등록 장비 ID도 수집됨 (토큰 선택적 변경)
         res_unreg = await ac.post("/api/v1/track/beacon", json={
             "token": "UNREGISTERED_HARDWARE_DUCKY"
         })
         assert res_unreg.status_code == 200
-        assert res_unreg.json()["status"] == "ignored"
-        assert res_unreg.json()["recorded"] is False
+        assert res_unreg.json()["status"] == "recorded"
+        assert res_unreg.json()["recorded"] is True
+
+        # 3. 토큰 없이도 수집됨
+        res_notoken = await ac.post("/api/v1/track/beacon", json={})
+        assert res_notoken.status_code == 200
+        assert res_notoken.json()["status"] == "recorded"
+        assert res_notoken.json()["recorded"] is True
 
 
 @pytest.mark.asyncio
@@ -234,7 +240,7 @@ async def test_user_detection_via_request_headers():
 
 @pytest.mark.asyncio
 async def test_wifi_connect_tracking():
-    """악성/훈련용 Wi-Fi 접속 탐지 수집 및 미등록 장비 제외 검증"""
+    """악성/훈련용 Wi-Fi 접속 탐지 수집 검증 (토큰 선택적: 미등록/누락도 수집)"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. 등록된 Wi-Fi Pineapple 장비 시리얼(WP-2026-X) + 단말 MAC으로 소유자 탐지
         res_valid = await ac.post("/api/v1/track/wifi", json={
@@ -250,11 +256,17 @@ async def test_wifi_connect_tracking():
         assert body["ssid"] == "Company_Free_WiFi"
         assert body["user_name"] == "김보안 (관리자)"
 
-        # 2. 미등록 장비 토큰 -> 수집 카운트 제외
+        # 2. 미등록 장비 토큰도 수집됨
         res_unreg = await ac.post("/api/v1/track/wifi", json={"token": "UNREGISTERED_AP"})
         assert res_unreg.status_code == 200
-        assert res_unreg.json()["status"] == "ignored"
-        assert res_unreg.json()["recorded"] is False
+        assert res_unreg.json()["status"] == "recorded"
+        assert res_unreg.json()["recorded"] is True
+
+        # 3. 토큰 없이도 수집됨
+        res_notoken = await ac.post("/api/v1/track/wifi", json={"ssid": "Free_Airport_WiFi"})
+        assert res_notoken.status_code == 200
+        assert res_notoken.json()["status"] == "recorded"
+        assert res_notoken.json()["recorded"] is True
 
 
 @pytest.mark.asyncio

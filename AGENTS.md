@@ -109,9 +109,10 @@ center/
   - `POST /api/v1/track/submit`: `FormSubmitPayload` (`token`, `is_simulation`, 선택적 `user_email`)
   - `POST /api/v1/track/beacon`: `DuckyBeaconPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, 선택적 `user_email`)
   - `POST /api/v1/track/wifi`: `WifiConnectPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, `user_email`, `ssid`, `bssid`) — 악성/훈련용 Wi-Fi(로그 AP, Wi-Fi Pineapple) 접속 탐지 → `EventType.WIFI_CONNECT` 기록, 점수 -30
-- **훈련 전용 장비(`TrainingEquipment`) 토큰 검증**:
-  - `token` 키는 **최상위 훈련 전용 장비(`TrainingEquipment`)의 식별 전용 값**입니다 (`device_token` 또는 `serial_number`).
-  - `is_simulation=False`인 실제 훈련 수집 시 센터에 정식 등록되지 않은 훈련 장비의 요청은 `{"status": "ignored", "recorded": false}` 응답을 반환하고 **`EventLog`에 저장하지 않으며 통계에서 엄격히 제외**합니다.
+- **훈련 전용 장비(`TrainingEquipment`) 토큰은 선택값**:
+  - `token` 키는 최상위 훈련 전용 장비(`TrainingEquipment`)의 식별 값(`device_token` 또는 `serial_number`)이지만 **선택적**입니다.
+  - 모든 `track/*` 엔드포인트는 **토큰이 없거나 등록 장비와 일치하지 않아도 이벤트를 수집**합니다(장비명은 매칭 시에만 `payload_details`에 채워짐). 과거의 `{"status":"ignored","recorded":false}` 제외 동작은 폐지되었습니다.
+  - 참고: `webhooks`/이메일 `email_token` 계열은 이 규정과 별개이며 기존처럼 토큰 기반으로 조회·처리합니다.
 - **다중 탐지 체인 기반 대상 사용자(임직원) 조율**:
   - 사용자 식별은 `token`에 의존하지 않으며, 다음 3가지 탐지 체인을 통해 자동 식별·연동합니다:
     1. Body Payload의 `user_email` 또는 `submitted_email_or_id` 필드 기반 DB `User` 검색

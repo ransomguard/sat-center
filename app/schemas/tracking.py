@@ -6,7 +6,7 @@ from app.models.event_log import EventType
 
 class TrackingPayloadBase(BaseModel):
     """트래킹 수신 공통 Base DTO"""
-    token: str = Field(..., description="등록된 훈련 전용 장비(TrainingEquipment) 토큰 또는 시리얼 번호")
+    token: Optional[str] = Field(None, description="훈련 전용 장비(TrainingEquipment) 토큰 또는 시리얼 번호 (선택: 없거나 미등록이어도 수집됨)")
     is_simulation: bool = Field(default=False, description="모의 테스트/시뮬레이터 전용 핑 여부")
 
 
