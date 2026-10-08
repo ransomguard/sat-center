@@ -5,14 +5,14 @@
             <h3 style="font-size: 1.2rem;"><span id="targetUserNameSpan"></span> 님에게 개인 기기 연결</h3>
             <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddDeviceModal()"></i>
         </div>
-        <form id="addDeviceForm" onsubmit="handleAddDeviceSubmit(event)">
+        <form autocomplete="off" id="addDeviceForm" onsubmit="handleAddDeviceSubmit(event)">
             <div class="form-group">
                 <label>기기 명칭</label>
-                <input type="text" id="deviceNameInput" class="form-control" placeholder="예: 업무용 랩탑, 개인 스마트폰" required>
+                <input autocomplete="off" type="text" id="deviceNameInput" class="form-control" placeholder="예: 업무용 랩탑, 개인 스마트폰" required>
             </div>
             <div class="form-group">
                 <label>기기 유형</label>
-                <select id="deviceTypeSelect" class="form-control">
+                <select autocomplete="off" id="deviceTypeSelect" class="form-control">
                     <option value="pc">데스크톱 PC</option>
                     <option value="laptop">노트북 (Laptop)</option>
                     <option value="mobile">모바일 스마트폰</option>
@@ -22,23 +22,23 @@
             </div>
             <div class="form-group">
                 <label>OS 및 환경 정보</label>
-                <input type="text" id="deviceOsInput" class="form-control" placeholder="예: Windows 11, iOS 17.4, macOS">
+                <input autocomplete="off" type="text" id="deviceOsInput" class="form-control" placeholder="예: Windows 11, iOS 17.4, macOS">
             </div>
             <div class="form-group">
                 <label>MAC 주소 (선택)</label>
-                <input type="text" id="deviceMacAddressInput" class="form-control" placeholder="예: 00:1B:44:11:3A:B7">
+                <input autocomplete="off" type="text" id="deviceMacAddressInput" class="form-control" placeholder="예: 00:1B:44:11:3A:B7">
             </div>
             <div class="form-group">
                 <label>시리얼 번호 (선택)</label>
-                <input type="text" id="deviceSerialNumberInput" class="form-control" placeholder="예: MAC-LAPTOP-01 또는 SN-2026-X">
+                <input autocomplete="off" type="text" id="deviceSerialNumberInput" class="form-control" placeholder="예: MAC-LAPTOP-01 또는 SN-2026-X">
             </div>
             <div class="form-group">
                 <label>IPv4 주소 (선택)</label>
-                <input type="text" id="deviceIpv4Input" class="form-control" placeholder="예: 192.168.1.150">
+                <input autocomplete="off" type="text" id="deviceIpv4Input" class="form-control" placeholder="예: 192.168.1.150">
             </div>
             <div class="form-group">
                 <label>IPv6 주소 (선택)</label>
-                <input type="text" id="deviceIpv6Input" class="form-control" placeholder="예: fe80::a00:27ff:fe4e:66a1">
+                <input autocomplete="off" type="text" id="deviceIpv6Input" class="form-control" placeholder="예: fe80::a00:27ff:fe4e:66a1">
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddDeviceModal()">취소</button>

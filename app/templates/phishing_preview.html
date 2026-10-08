@@ -13,7 +13,7 @@
     <!-- 템플릿 선택 (미리보기 박스 위) -->
     <div class="form-group" style="max-width: 520px;">
         <label>피싱 이메일 템플릿</label>
-        <select id="sendEmailTemplateSelect" class="form-control" onchange="updateEmailTemplatePreview()">
+        <select autocomplete="off" id="sendEmailTemplateSelect" class="form-control" onchange="updateEmailTemplatePreview()">
             {% for tmpl in phishing_templates %}
             <option value="{{ tmpl.id }}">{{ tmpl.name }} ({{ tmpl.file }})</option>
             {% endfor %}
