@@ -226,7 +226,9 @@ async function loadRecentEvents(isSim = false) {
     }
 
     feedEl.innerHTML = events.map(evt => {
-      const timeStr = new Date(evt.timestamp).toLocaleTimeString();
+      const _d = new Date(evt.timestamp);
+      const _p = (n) => String(n).padStart(2, '0');
+      const timeStr = `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
       const details = evt.payload_details || {};
       const isUnregistered = details.user_status === 'unregistered' || (!evt.user_id && (details.raw_email || details.user_email || details.mac_or_serial));
 
@@ -255,7 +257,7 @@ async function loadRecentEvents(isSim = false) {
             <span style="margin-left: 0.5rem; color: var(--text-main); font-weight: 500;">${evt.ip_address}</span>
             <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${userTagStr}</span>
           </div>
-          <div style="color: var(--text-sub); font-size: 0.78rem;">${timeStr}</div>
+          <div style="color: var(--text-sub); font-size: 0.78rem; white-space: nowrap;">${timeStr}</div>
         </div>
       `;
     }).join('');
