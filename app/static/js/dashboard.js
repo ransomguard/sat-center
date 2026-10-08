@@ -344,19 +344,22 @@ function renderUserCard(user, devices) {
 
   return `
     <div class="user-card">
-      <div class="user-header">
-        <div class="user-avatar">${user.name.charAt(0)}</div>
-        <div style="flex:1;">
-          <div style="font-weight:700; color:#fff;">${user.name} <span style="font-size:0.78rem; color:var(--text-sub); font-weight:normal;">(${user.position || '직원'})</span></div>
-          <div style="font-size:0.8rem; color:var(--text-muted);">${user.email}</div>
-        </div>
-        ${scoreBadge}
+      <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-bottom:0.75rem;">
         <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${user.id})" title="사용자 정보 수정">
-          <i class="fa-solid fa-pen" style="color:var(--secondary);"></i>
+          <i class="fa-solid fa-pen" style="color:var(--secondary);"></i> 편집
         </button>
         <button class="btn btn-secondary btn-sm" onclick="deleteUser(${user.id})" title="사용자 삭제">
-          <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
+          <i class="fa-solid fa-trash" style="color:var(--danger);"></i> 삭제
         </button>
+      </div>
+
+      <div class="user-header">
+        <div class="user-avatar">${user.name.charAt(0)}</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${user.name} <span style="font-size:0.78rem; color:var(--text-sub); font-weight:normal;">(${user.position || '직원'})</span></div>
+          <div style="font-size:0.8rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${user.email}</div>
+        </div>
+        ${scoreBadge}
       </div>
 
       <div style="font-size:0.8rem; color:var(--text-sub); margin-bottom:0.5rem; display:flex; justify-content:space-between; align-items:center;">
