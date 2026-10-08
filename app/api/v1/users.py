@@ -7,6 +7,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.models.user import User, Department
 from app.schemas.user import UserCreate, UserUpdate, UserResponse, UserDetailResponse
+from app.services.backfill_service import backfill_events_for_user
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -47,6 +48,10 @@ async def create_user(
     )
     db.add(user)
     await db.commit()
+    await db.refresh(user)
+
+    # 신규 사용자 이메일과 일치하는 과거 '미등록' 이벤트를 소급 연동하고 점수 반영
+    await backfill_events_for_user(db, user)
     await db.refresh(user)
     return user
 
@@ -115,11 +120,17 @@ async def update_user(
     if "department_name" in data:
         dept_name = data.pop("department_name")
         user.department_id = await _resolve_department_id(db, dept_name)
+    email_changed = "email" in data
     for field, value in data.items():
         setattr(user, field, value)
 
     await db.commit()
     await db.refresh(user)
+
+    # 이메일이 변경되었다면 새 이메일과 일치하는 과거 미등록 이벤트를 소급 연동
+    if email_changed:
+        await backfill_events_for_user(db, user)
+        await db.refresh(user)
     return user
 
 

@@ -8,6 +8,7 @@ from app.core.security import generate_tracking_token
 from app.models.equipment import TrainingEquipment
 from app.models.user import User
 from app.schemas.equipment import EquipmentCreate, EquipmentUpdate, EquipmentResponse
+from app.services.backfill_service import backfill_events_for_equipment
 
 router = APIRouter(prefix="/equipments", tags=["Training Equipments"])
 
@@ -43,6 +44,9 @@ async def register_training_equipment(
     db.add(equipment)
     await db.commit()
     await db.refresh(equipment)
+
+    # 신규 장비의 토큰/시리얼과 일치하는 과거 이벤트의 장비명을 소급 반영
+    await backfill_events_for_equipment(db, equipment)
     return equipment
 
 
@@ -95,11 +99,16 @@ async def update_equipment(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Creator User with ID {data['created_by_user_id']} not found."
             )
+    serial_changed = "serial_number" in data
     for field, value in data.items():
         setattr(equipment, field, value)
 
     await db.commit()
     await db.refresh(equipment)
+
+    # 시리얼 번호가 변경되었다면 일치하는 과거 이벤트의 장비명을 소급 반영
+    if serial_changed:
+        await backfill_events_for_equipment(db, equipment)
     return equipment
 
 

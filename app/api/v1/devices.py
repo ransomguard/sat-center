@@ -8,6 +8,7 @@ from app.core.security import generate_tracking_token
 from app.models.user import User
 from app.models.device import Device
 from app.schemas.device import DeviceCreate, DeviceUpdate, DeviceResponse
+from app.services.backfill_service import backfill_events_for_device
 
 router = APIRouter(tags=["Devices"])
 
@@ -46,6 +47,9 @@ async def register_device_for_user(
     db.add(device)
     await db.commit()
     await db.refresh(device)
+
+    # 신규 기기의 mac/serial과 일치하는 과거 '미등록 기기' 이벤트를 소유자에게 소급 연동
+    await backfill_events_for_device(db, device)
     return device
 
 
@@ -97,11 +101,16 @@ async def update_device(
         )
 
     data = payload.model_dump(exclude_unset=True)
+    id_changed = any(k in data for k in ("mac_address", "serial_number"))
     for field, value in data.items():
         setattr(device, field, value)
 
     await db.commit()
     await db.refresh(device)
+
+    # 식별자(mac/serial)가 변경되었다면 일치하는 과거 미등록 기기 이벤트를 소급 연동
+    if id_changed:
+        await backfill_events_for_device(db, device)
     return device
 
 
