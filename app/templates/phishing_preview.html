@@ -20,7 +20,9 @@
         </select>
     </div>
 
-    <!-- 미리보기 -->
-    <iframe id="emailTemplatePreviewIframe" src="/api/v1/emails/template/preview?template_id=security_notice" style="width: 100%; height: 480px; border: 1px solid var(--border-color); border-radius: 8px; background: #fff;"></iframe>
+    <!-- 미리보기 (내용 높이에 맞춰 동적 조절, 내부 스크롤 없음) -->
+    <iframe id="emailTemplatePreviewIframe" src="/api/v1/emails/template/preview?template_id=security_notice"
+            scrolling="no" onload="resizePreviewIframe()"
+            style="width: 100%; height: 480px; border: 1px solid var(--border-color); border-radius: 8px; background: #fff; overflow: hidden; display: block;"></iframe>
 </div>
 {% endblock %}

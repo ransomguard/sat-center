@@ -714,6 +714,24 @@ function updateEmailTemplatePreview() {
 }
 window.updateEmailTemplatePreview = updateEmailTemplatePreview;
 
+/* 미리보기 iframe 높이를 내용에 맞춰 조절 (동일 출처라 contentDocument 접근 가능, 내부 스크롤 제거) */
+function resizePreviewIframe() {
+  const iframe = document.getElementById('emailTemplatePreviewIframe');
+  if (!iframe) return;
+  try {
+    const doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
+    if (!doc || !doc.body) return;
+    // 먼저 높이를 줄여 scrollHeight가 현재 iframe 크기가 아닌 '내용' 높이를 반영하도록 함
+    // (리셋하지 않으면 더 짧은 템플릿으로 바꿔도 높이가 줄어들지 않음)
+    iframe.style.height = '0px';
+    const h = doc.body.scrollHeight;
+    iframe.style.height = (h + 4) + 'px';
+  } catch (e) {
+    // 교차 출처 등 접근 불가 시 기본 높이 유지
+  }
+}
+window.resizePreviewIframe = resizePreviewIframe;
+
 /* 7. Security Awareness Campaigns Management */
 function openAddCampaignModal() {
   const modal = document.getElementById('addCampaignModal');
