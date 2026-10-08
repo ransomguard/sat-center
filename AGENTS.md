@@ -108,6 +108,7 @@ center/
   - `POST /api/v1/track/click`: `LinkClickPayload` (`token`, `is_simulation`, 선택적 `user_email`)
   - `POST /api/v1/track/submit`: `FormSubmitPayload` (`token`, `is_simulation`, 선택적 `user_email`)
   - `POST /api/v1/track/beacon`: `DuckyBeaconPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, 선택적 `user_email`)
+  - `POST /api/v1/track/wifi`: `WifiConnectPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, `user_email`, `ssid`, `bssid`) — 악성/훈련용 Wi-Fi(로그 AP, Wi-Fi Pineapple) 접속 탐지 → `EventType.WIFI_CONNECT` 기록, 점수 -30
 - **훈련 전용 장비(`TrainingEquipment`) 토큰 검증**:
   - `token` 키는 **최상위 훈련 전용 장비(`TrainingEquipment`)의 식별 전용 값**입니다 (`device_token` 또는 `serial_number`).
   - `is_simulation=False`인 실제 훈련 수집 시 센터에 정식 등록되지 않은 훈련 장비의 요청은 `{"status": "ignored", "recorded": false}` 응답을 반환하고 **`EventLog`에 저장하지 않으며 통계에서 엄격히 제외**합니다.

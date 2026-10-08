@@ -230,3 +230,44 @@ async def test_user_detection_via_request_headers():
 
 
 
+
+
+@pytest.mark.asyncio
+async def test_wifi_connect_tracking():
+    """악성/훈련용 Wi-Fi 접속 탐지 수집 및 미등록 장비 제외 검증"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. 등록된 Wi-Fi Pineapple 장비 시리얼(WP-2026-X) + 단말 MAC으로 소유자 탐지
+        res_valid = await ac.post("/api/v1/track/wifi", json={
+            "token": "WP-2026-X",
+            "mac_or_serial": "AA:BB:CC:DD:EE:01",  # 김보안 관제용 PC
+            "ssid": "Company_Free_WiFi",
+            "bssid": "00:13:37:AA:BB:CC"
+        })
+        assert res_valid.status_code == 200
+        body = res_valid.json()
+        assert body["status"] == "recorded"
+        assert body["recorded"] is True
+        assert body["ssid"] == "Company_Free_WiFi"
+        assert body["user_name"] == "김보안 (관리자)"
+
+        # 2. 미등록 장비 토큰 -> 수집 카운트 제외
+        res_unreg = await ac.post("/api/v1/track/wifi", json={"token": "UNREGISTERED_AP"})
+        assert res_unreg.status_code == 200
+        assert res_unreg.json()["status"] == "ignored"
+        assert res_unreg.json()["recorded"] is False
+
+
+@pytest.mark.asyncio
+async def test_wifi_connect_scores_user():
+    """Wi-Fi 접속 탐지 시 탐지된 사용자 보안 점수 -30점 감점"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        before = (await ac.get("/api/v1/users/1")).json()["security_score"]
+        await ac.post("/api/v1/track/wifi", json={
+            "token": "WP-2026-X",
+            "mac_or_serial": "AA:BB:CC:DD:EE:01",  # 김보안 소유 기기
+        })
+        assert (await ac.get("/api/v1/users/1")).json()["security_score"] == max(0, before - 30)
+
+        # overview 집계에 wifi_connect_count 반영
+        ov = (await ac.get("/api/v1/stats/overview?include_simulation=true")).json()
+        assert ov["wifi_connect_count"] >= 1

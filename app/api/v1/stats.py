@@ -59,6 +59,7 @@ async def get_stats_overview(
     click_count = event_type_counts.get("link_click", 0)
     submit_count = event_type_counts.get("form_submit", 0)
     ducky_count = event_type_counts.get("ducky_beacon", 0)
+    wifi_count = event_type_counts.get("wifi_connect", 0)
 
     return StatsOverview(
         total_campaigns=total_campaigns,
@@ -70,6 +71,7 @@ async def get_stats_overview(
         link_click_count=click_count,
         form_submit_count=submit_count,
         ducky_beacon_count=ducky_count,
+        wifi_connect_count=wifi_count,
         unregistered_events_count=unregistered_events_count,
         event_type_counts=event_type_counts
     )

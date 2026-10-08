@@ -11,6 +11,7 @@ class EventType(str, enum.Enum):
     LINK_CLICK = "link_click"
     FORM_SUBMIT = "form_submit"
     DUCKY_BEACON = "ducky_beacon"
+    WIFI_CONNECT = "wifi_connect"
     SPAM_COMPLAINT = "spam_complaint"
     UNSUBSCRIBE = "unsubscribe"
 

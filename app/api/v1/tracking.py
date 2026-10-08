@@ -15,7 +15,8 @@ from app.models.email_dispatch import EmailDispatch
 from app.schemas.tracking import (
     TrackingPayloadBase,
     FormSubmitPayload,
-    DuckyBeaconPayload
+    DuckyBeaconPayload,
+    WifiConnectPayload
 )
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
@@ -309,6 +310,79 @@ async def track_ducky_beacon(
         "user_email": user_email,
         "is_simulation": payload.is_simulation,
         "message": f"USB 러버더키 비콘 감지 (사용자 탐지: {detection_method})"
+    }
+
+
+@router.post("/wifi")
+async def track_wifi_connect(
+    payload: WifiConnectPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    5. 악성/훈련용 Wi-Fi(로그 AP, Wi-Fi Pineapple 등) 접속 탐지 수신 API
+    (WifiConnectPayload 수신: token, is_simulation, mac_or_serial, user_email, ssid, bssid)
+
+    - token: 등록된 최상위 훈련 장비(Wi-Fi Pineapple 등) 식별값
+    - 미등록 훈련 장비의 실제 요청은 수집/카운트에서 제외
+    - 접속 단말(mac_or_serial)/이메일/헤더 기반 다중 탐지 체인으로 대상 사용자 식별
+    """
+    client_ip = request.client.host if request.client else "0.0.0.0"
+    user_agent = request.headers.get("user-agent", "WifiProbe")
+
+    target_token = payload.token
+    is_registered, eq_obj, eq_name = await get_registered_equipment(target_token, db)
+
+    if not payload.is_simulation and not is_registered:
+        return {
+            "status": "ignored",
+            "recorded": False,
+            "reason": "unregistered_equipment",
+            "message": f"등록되지 않은 훈련 장비 토큰({target_token}) 요청이므로 수집 카운트 제외되었습니다.",
+            "token": target_token
+        }
+
+    user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
+
+    payload_details = {
+        "equipment_name": eq_name or target_token,
+        "is_simulation": payload.is_simulation,
+        "status": "rogue_wifi_connected",
+        "ssid": payload.ssid,
+        "bssid": payload.bssid,
+        "user_id": user_id,
+        "user_name": user_name,
+        "user_email": user_email,
+        "detection_method": detection_method,
+        **user_extra
+    }
+
+    event = EventLog(
+        event_type=EventType.WIFI_CONNECT,
+        token=target_token,
+        user_id=user_id,
+        is_simulation=payload.is_simulation,
+        ip_address=client_ip,
+        user_agent=user_agent,
+        payload_details=payload_details
+    )
+    db.add(event)
+    await db.commit()
+    if not payload.is_simulation:
+        await recompute_user_score(db, user_id)
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "wifi_connect"})
+
+    return {
+        "status": "recorded",
+        "recorded": True,
+        "event_type": EventType.WIFI_CONNECT,
+        "token": target_token,
+        "equipment_name": eq_name or target_token,
+        "ssid": payload.ssid,
+        "user_name": user_name,
+        "user_email": user_email,
+        "is_simulation": payload.is_simulation,
+        "message": f"악성 Wi-Fi 접속 감지 (사용자 탐지: {detection_method})"
     }
 
 

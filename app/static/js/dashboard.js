@@ -115,6 +115,7 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
     'link_click': { name: '피싱 링크 클릭', icon: 'fa-arrow-pointer', badgeClass: 'badge-link_click', color: '#fbbf24' },
     'form_submit': { name: '비밀번호 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
+    'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' },
     'spam_complaint': { name: '피싱 메일 신고 (우수)', icon: 'fa-shield-heart', badgeClass: 'badge-email_open', color: '#10b981' }
   };
 
@@ -157,7 +158,7 @@ function renderThreatChart(stats) {
   const ctx = document.getElementById('threatDistributionChart');
   if (!ctx) return;
 
-  const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count];
+  const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count, stats.wifi_connect_count || 0];
 
   if (threatChart) {
     threatChart.data.datasets[0].data = newData;
@@ -166,10 +167,10 @@ function renderThreatChart(stats) {
     threatChart = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)'],
+        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', '악성 Wi-Fi 접속'],
         datasets: [{
           data: newData,
-          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc'],
+          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc', '#38bdf8'],
           borderWidth: 0
         }]
       },
@@ -647,6 +648,25 @@ async function simulateDuckyBeacon() {
   }
 }
 
+async function simulateWifiConnect() {
+  const token = 'TE-SIM-WIFI-001';
+  const res = await fetch(`${API_BASE}/track/wifi`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: token,
+      user_email: 'user6@ransomguard.com',
+      ssid: 'Company_Free_WiFi',
+      bssid: '00:13:37:AA:BB:CC',
+      is_simulation: true
+    })
+  });
+  const data = await res.json();
+  alert(`[시뮬레이터] 악성 Wi-Fi 접속 모의 요청이 전송되었습니다.\n결과: ${data.message || data.status}`);
+  loadRecentEvents(true);
+  loadOverviewStats();
+}
+
 /* 6-0. Quick Fire 실시간 이벤트 터미널 (단건 테스트 전용 SSE) */
 let quickfireSource = null;
 
@@ -683,6 +703,7 @@ function initQuickfireStream() {
           link_click: ['CLICK', '#fbbf24'],
           form_submit: ['SUBMIT', '#f87171'],
           ducky_beacon: ['BEACON', '#c084fc'],
+          wifi_connect: ['WIFI', '#38bdf8'],
           spam_complaint: ['REPORT', '#10b981'],
           unsubscribe: ['UNSUB', '#94a3b8'],
         };

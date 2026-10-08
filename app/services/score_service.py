@@ -16,6 +16,7 @@ SCORE_RULES = {
     "link_click": -25,       # 피싱 링크 클릭
     "form_submit": -50,      # 피싱 폼 비밀번호 제출 (계정 유출 위험)
     "ducky_beacon": -40,     # USB 러버더키 비콘 실행
+    "wifi_connect": -30,     # 악성/훈련용 Wi-Fi(로그 AP) 접속
     "spam_complaint": 20,    # 피싱 메일 신고 (우수 대응)
     "unsubscribe": 0,        # 수신 거부 (기록만, 점수 영향 없음)
 }

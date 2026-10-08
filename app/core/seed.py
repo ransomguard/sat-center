@@ -283,6 +283,23 @@ async def seed_initial_data(db: AsyncSession):
                 "action": "usb_payload_executed"
             },
             timestamp=now - timedelta(minutes=5)
+        ),
+
+        # (5) 악성/훈련용 Wi-Fi(로그 AP) 접속 탐지 (WIFI_CONNECT)
+        EventLog(
+            event_type=EventType.WIFI_CONNECT,
+            token="WP-2026-X",
+            user_id=created_users[5].id,  # 최유진 (마케팅 대리)
+            ip_address="192.168.50.23",
+            user_agent="WifiProbe/1.0",
+            payload_details={
+                "equipment_name": "무선 보안점검용 Wi-Fi Pineapple",
+                "ssid": "Company_Free_WiFi",
+                "bssid": "00:13:37:AA:BB:CC",
+                "status": "rogue_wifi_connected",
+                "user_name": "최유진"
+            },
+            timestamp=now - timedelta(minutes=3)
         )
     ]
 

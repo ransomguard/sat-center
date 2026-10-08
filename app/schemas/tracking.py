@@ -24,6 +24,14 @@ class DuckyBeaconPayload(TrackingPayloadBase):
     user_email: Optional[str] = Field(None, description="선택적 탐지된 사용자 이메일 주소")
 
 
+class WifiConnectPayload(TrackingPayloadBase):
+    """5. 악성/훈련용 Wi-Fi(로그 AP, Wi-Fi Pineapple 등) 접속 탐지 전용 DTO"""
+    mac_or_serial: Optional[str] = Field(None, description="접속 단말의 MAC 주소 또는 시리얼 번호 (소유자 탐지용)")
+    user_email: Optional[str] = Field(None, description="선택적 탐지된 사용자 이메일 주소")
+    ssid: Optional[str] = Field(None, description="접속한 Wi-Fi SSID (훈련용 AP 이름)")
+    bssid: Optional[str] = Field(None, description="접속한 AP의 BSSID(MAC)")
+
+
 # 하위 호환성을 위한 alias
 TrackingPayload = DuckyBeaconPayload
 
