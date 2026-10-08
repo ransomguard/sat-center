@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
-from typing import List
+from typing import List, Optional
 
 from app.core.database import get_db
 from app.models.user import User, Department
-from app.schemas.user import UserCreate, UserResponse, UserDetailResponse
+from app.schemas.user import UserCreate, UserUpdate, UserResponse, UserDetailResponse
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -80,6 +80,46 @@ async def get_user_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User with ID {user_id} not found."
         )
+    return user
+
+
+async def _resolve_department_id(db: AsyncSession, department_name: Optional[str]) -> Optional[int]:
+    """부서명을 받아 기존 부서를 조회하거나 신규 생성 후 department_id를 반환. 빈 값이면 None."""
+    if not department_name:
+        return None
+    dept = (await db.execute(
+        select(Department).where(Department.name == department_name)
+    )).scalar_one_or_none()
+    if not dept:
+        dept = Department(name=department_name)
+        db.add(dept)
+        await db.flush()
+    return dept.id
+
+
+@router.patch("/{user_id}", response_model=UserResponse)
+async def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """사용자 정보 수정 (전달된 필드만 부분 반영)"""
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User with ID {user_id} not found."
+        )
+
+    data = payload.model_dump(exclude_unset=True)
+    if "department_name" in data:
+        dept_name = data.pop("department_name")
+        user.department_id = await _resolve_department_id(db, dept_name)
+    for field, value in data.items():
+        setattr(user, field, value)
+
+    await db.commit()
+    await db.refresh(user)
     return user
 
 

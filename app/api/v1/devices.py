@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.core.security import generate_tracking_token
 from app.models.user import User
 from app.models.device import Device
-from app.schemas.device import DeviceCreate, DeviceResponse
+from app.schemas.device import DeviceCreate, DeviceUpdate, DeviceResponse
 
 router = APIRouter(tags=["Devices"])
 
@@ -79,6 +79,29 @@ async def get_device_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Device with ID {device_id} not found."
         )
+    return device
+
+
+@router.patch("/devices/{device_id}", response_model=DeviceResponse)
+async def update_device(
+    device_id: int,
+    payload: DeviceUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """등록된 개인/업무용 기기 정보 수정 (전달된 필드만 부분 반영)"""
+    device = await db.get(Device, device_id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Device with ID {device_id} not found."
+        )
+
+    data = payload.model_dump(exclude_unset=True)
+    for field, value in data.items():
+        setattr(device, field, value)
+
+    await db.commit()
+    await db.refresh(device)
     return device
 
 

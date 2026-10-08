@@ -14,6 +14,17 @@ class DeviceCreate(BaseModel):
     ipv6_address: Optional[str] = Field(None, description="IPv6 주소 (예: fe80::1)")
 
 
+class DeviceUpdate(BaseModel):
+    """개인/업무용 기기 정보 수정 (부분 업데이트 - 전달된 필드만 반영)"""
+    device_name: Optional[str] = Field(None, description="기기 명칭")
+    device_type: Optional[DeviceType] = Field(None, description="기기 유형")
+    os_info: Optional[str] = Field(None, description="OS 버젼/환경")
+    mac_address: Optional[str] = Field(None, description="MAC 주소")
+    serial_number: Optional[str] = Field(None, description="고유 시리얼 번호")
+    ipv4_address: Optional[str] = Field(None, description="IPv4 주소")
+    ipv6_address: Optional[str] = Field(None, description="IPv6 주소")
+
+
 class DeviceResponse(BaseModel):
     id: int
     user_id: int

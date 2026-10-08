@@ -17,3 +17,10 @@
 {% include "modals/add_user_modal.html" %}
 {% include "modals/add_device_modal.html" %}
 {% endblock %}
+
+{% block scripts %}
+<script>
+  // 사용자 수정 모달에서 department_id -> 부서명 역매핑용
+  window.DEPARTMENTS = [{% for d in departments %}{"id": {{ d.id }}, "name": {{ d.name | tojson }}}{% if not loop.last %}, {% endif %}{% endfor %}];
+</script>
+{% endblock %}

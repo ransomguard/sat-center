@@ -3,12 +3,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
 from datetime import datetime
+from types import SimpleNamespace
 
 from app.core.database import get_db
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.user import User, Department
 from app.schemas.campaign import (
     CampaignCreate,
+    CampaignUpdate,
     CampaignResponse,
     CampaignStatusUpdate,
     CampaignMetrics,
@@ -115,6 +117,43 @@ async def launch_campaign_endpoint(campaign_id: int, db: AsyncSession = Depends(
         failed_count=summary["failed_count"],
         message=message,
     )
+
+
+@router.patch("/{campaign_id}", response_model=CampaignResponse)
+async def update_campaign(
+    campaign_id: int,
+    payload: CampaignUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    """캠페인 정보 수정 - 명칭/설명/대상/템플릿을 부분 업데이트하고 대상 요약을 재계산"""
+    campaign = await _get_campaign_or_404(campaign_id, db)
+
+    data = payload.model_dump(exclude_unset=True)
+    if "name" in data:
+        campaign.name = data["name"]
+    if "description" in data:
+        campaign.description = data["description"]
+    if "template_code" in data:
+        campaign.template_code = data["template_code"]
+    if "target_type" in data and data["target_type"] is not None:
+        tt = data["target_type"]
+        campaign.target_type = tt.value if hasattr(tt, "value") else tt
+    if "target_refs" in data and data["target_refs"] is not None:
+        campaign.target_refs = data["target_refs"]
+
+    # 대상 지정이 all이면 참조값 비우고, 변경 가능성이 있으므로 대상 요약 문자열을 재계산
+    if campaign.target_type == "all":
+        campaign.target_refs = []
+    campaign.target_department = await _build_target_summary(
+        SimpleNamespace(target_type=campaign.target_type, target_refs=campaign.target_refs or []),
+        db,
+    )
+
+    await db.commit()
+    await db.refresh(campaign)
+    resp = CampaignResponse.model_validate(campaign)
+    resp.metrics = await compute_campaign_metrics(db, campaign.id)
+    return resp
 
 
 @router.patch("/{campaign_id}/status", response_model=CampaignResponse)

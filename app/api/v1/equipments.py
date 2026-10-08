@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.core.security import generate_tracking_token
 from app.models.equipment import TrainingEquipment
 from app.models.user import User
-from app.schemas.equipment import EquipmentCreate, EquipmentResponse
+from app.schemas.equipment import EquipmentCreate, EquipmentUpdate, EquipmentResponse
 
 router = APIRouter(prefix="/equipments", tags=["Training Equipments"])
 
@@ -70,6 +70,36 @@ async def get_equipment_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Equipment with ID {equipment_id} not found."
         )
+    return equipment
+
+
+@router.patch("/{equipment_id}", response_model=EquipmentResponse)
+async def update_equipment(
+    equipment_id: int,
+    payload: EquipmentUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """등록된 최상위 훈련 전용 장비 정보 수정 (전달된 필드만 부분 반영)"""
+    equipment = await db.get(TrainingEquipment, equipment_id)
+    if not equipment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Equipment with ID {equipment_id} not found."
+        )
+
+    data = payload.model_dump(exclude_unset=True)
+    if data.get("created_by_user_id"):
+        creator = await db.get(User, data["created_by_user_id"])
+        if not creator:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Creator User with ID {data['created_by_user_id']} not found."
+            )
+    for field, value in data.items():
+        setattr(equipment, field, value)
+
+    await db.commit()
+    await db.refresh(equipment)
     return equipment
 
 

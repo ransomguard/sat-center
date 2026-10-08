@@ -4,6 +4,16 @@ const LS_KEY_INCLUDE_SIMULATION = 'rg_include_simulation';
 let threatChart = null;
 let currentTargetUserIdForDevice = null;
 
+/* 추가/수정 겸용 모달 상태 (null이면 신규 추가, 값이 있으면 해당 id 수정 모드) */
+let editingUserId = null;
+let editingDeviceId = null;
+let editingEquipmentId = null;
+let editingCampaignId = null;
+/* 수정 시 원본 조회용 로드 캐시 */
+const _deviceCache = {};
+let _equipmentCache = [];
+let _campaignCache = [];
+
 function getIncludeSimulationState() {
   return localStorage.getItem(LS_KEY_INCLUDE_SIMULATION) === 'true';
 }
@@ -301,6 +311,7 @@ async function loadUsersAndDevices() {
 
 function renderUserCard(user, devices) {
   const deviceChips = devices.map(d => {
+    _deviceCache[d.id] = d;
     let icon = 'fa-desktop';
     if (d.device_type === 'mobile') icon = 'fa-mobile-screen-button';
     if (d.device_type === 'laptop') icon = 'fa-laptop';
@@ -317,6 +328,7 @@ function renderUserCard(user, devices) {
       <div class="device-chip" title="${d.device_name}${netInfoStr}">
         <i class="fa-solid ${icon}"></i> ${d.device_name}
         <span style="font-size:0.7rem; color:var(--secondary); margin-left:4px;">${netInfoStr}</span>
+        <i class="fa-solid fa-pen" style="cursor:pointer; margin-left:4px; color: var(--secondary);" title="기기 정보 수정" onclick="openEditDeviceModal(${d.id})"></i>
         <i class="fa-solid fa-xmark" style="cursor:pointer; margin-left:4px; color: var(--danger);" onclick="deleteDevice(${d.id})"></i>
       </div>
     `;
@@ -339,6 +351,9 @@ function renderUserCard(user, devices) {
           <div style="font-size:0.8rem; color:var(--text-muted);">${user.email}</div>
         </div>
         ${scoreBadge}
+        <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${user.id})" title="사용자 정보 수정">
+          <i class="fa-solid fa-pen" style="color:var(--secondary);"></i>
+        </button>
         <button class="btn btn-secondary btn-sm" onclick="deleteUser(${user.id})" title="사용자 삭제">
           <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
         </button>
@@ -364,6 +379,7 @@ async function loadTrainingEquipments() {
     const res = await fetch(`${API_BASE}/equipments/`);
     if (!res.ok) return;
     const equipments = await res.json();
+    _equipmentCache = equipments;
 
     const container = document.getElementById('equipmentsGridContainer');
     if (!container) return;
@@ -397,6 +413,9 @@ async function loadTrainingEquipments() {
               <div style="font-weight:700; color:#fff;">${eq.equipment_name}</div>
               <div style="font-size:0.8rem; color:var(--text-muted);">${eq.equipment_type} | Serial: ${eq.serial_number || 'N/A'}</div>
             </div>
+            <button class="btn btn-secondary btn-sm" onclick="openEditEquipmentModal(${eq.id})" title="장비 정보 수정">
+              <i class="fa-solid fa-pen" style="color:var(--secondary);"></i>
+            </button>
             <button class="btn btn-secondary btn-sm" onclick="deleteEquipment(${eq.id})" title="장비 삭제">
               <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
             </button>
@@ -420,10 +439,34 @@ async function loadTrainingEquipments() {
 
 /* Modals & Forms */
 function openAddUserModal() {
+  editingUserId = null;
+  document.getElementById('addUserForm').reset();
+  document.getElementById('userModalTitle').innerText = '신규 사용자(직원) 등록';
+  document.getElementById('userModalSubmitBtn').innerText = '등록하기';
   document.getElementById('addUserModal').classList.add('open');
 }
 
+async function openEditUserModal(userId) {
+  editingUserId = userId;
+  try {
+    const res = await fetch(`${API_BASE}/users/${userId}`);
+    if (!res.ok) { alert('사용자 정보를 불러오지 못했습니다.'); return; }
+    const u = await res.json();
+    document.getElementById('userNameInput').value = u.name || '';
+    document.getElementById('userEmailInput').value = u.email || '';
+    document.getElementById('userPositionInput').value = u.position || '';
+    const dept = (window.DEPARTMENTS || []).find(d => d.id === u.department_id);
+    document.getElementById('userDeptInput').value = dept ? dept.name : '';
+    document.getElementById('userModalTitle').innerText = '사용자 정보 수정';
+    document.getElementById('userModalSubmitBtn').innerText = '수정 저장';
+    document.getElementById('addUserModal').classList.add('open');
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 function closeAddUserModal() {
+  editingUserId = null;
   document.getElementById('addUserModal').classList.remove('open');
 }
 
@@ -434,9 +477,13 @@ async function handleAddUserSubmit(e) {
   const position = document.getElementById('userPositionInput').value;
   const department_name = document.getElementById('userDeptInput').value;
 
+  const isEdit = editingUserId !== null;
+  const url = isEdit ? `${API_BASE}/users/${editingUserId}` : `${API_BASE}/users/`;
+  const method = isEdit ? 'PATCH' : 'POST';
+
   try {
-    const res = await fetch(`${API_BASE}/users/`, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, email, position, department_name })
     });
@@ -446,7 +493,7 @@ async function handleAddUserSubmit(e) {
       document.getElementById('addUserForm').reset();
       window.location.reload();
     } else {
-      alert('사용자 등록에 실패하였습니다.');
+      alert(isEdit ? '사용자 정보 수정에 실패하였습니다.' : '사용자 등록에 실패하였습니다.');
     }
   } catch (err) {
     console.error(err);
@@ -454,18 +501,40 @@ async function handleAddUserSubmit(e) {
 }
 
 function openAddDeviceModal(userId, userName) {
+  editingDeviceId = null;
   currentTargetUserIdForDevice = userId;
-  document.getElementById('targetUserNameSpan').innerText = userName;
+  document.getElementById('addDeviceForm').reset();
+  document.getElementById('deviceModalTitle').innerHTML = `<span id="targetUserNameSpan">${userName}</span> 님에게 개인 기기 연결`;
+  document.getElementById('deviceModalSubmitBtn').innerText = '기기 연결 등록';
+  document.getElementById('addDeviceModal').classList.add('open');
+}
+
+function openEditDeviceModal(deviceId) {
+  const d = _deviceCache[deviceId];
+  if (!d) { alert('기기 정보를 찾을 수 없습니다. 목록을 새로고침해 주세요.'); return; }
+  editingDeviceId = deviceId;
+  currentTargetUserIdForDevice = d.user_id;
+  document.getElementById('deviceNameInput').value = d.device_name || '';
+  document.getElementById('deviceTypeSelect').value = d.device_type || 'pc';
+  document.getElementById('deviceOsInput').value = d.os_info || '';
+  document.getElementById('deviceMacAddressInput').value = d.mac_address || '';
+  document.getElementById('deviceSerialNumberInput').value = d.serial_number || '';
+  document.getElementById('deviceIpv4Input').value = d.ipv4_address || '';
+  document.getElementById('deviceIpv6Input').value = d.ipv6_address || '';
+  document.getElementById('deviceModalTitle').innerText = '기기 정보 수정';
+  document.getElementById('deviceModalSubmitBtn').innerText = '수정 저장';
   document.getElementById('addDeviceModal').classList.add('open');
 }
 
 function closeAddDeviceModal() {
+  editingDeviceId = null;
   document.getElementById('addDeviceModal').classList.remove('open');
 }
 
 async function handleAddDeviceSubmit(e) {
   e.preventDefault();
-  if (!currentTargetUserIdForDevice) return;
+  const isEdit = editingDeviceId !== null;
+  if (!isEdit && !currentTargetUserIdForDevice) return;
 
   const device_name = document.getElementById('deviceNameInput').value;
   const device_type = document.getElementById('deviceTypeSelect').value;
@@ -475,9 +544,14 @@ async function handleAddDeviceSubmit(e) {
   const ipv4_address = document.getElementById('deviceIpv4Input') ? document.getElementById('deviceIpv4Input').value.trim() : '';
   const ipv6_address = document.getElementById('deviceIpv6Input') ? document.getElementById('deviceIpv6Input').value.trim() : '';
 
+  const url = isEdit
+    ? `${API_BASE}/devices/${editingDeviceId}`
+    : `${API_BASE}/users/${currentTargetUserIdForDevice}/devices`;
+  const method = isEdit ? 'PATCH' : 'POST';
+
   try {
-    const res = await fetch(`${API_BASE}/users/${currentTargetUserIdForDevice}/devices`, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         device_name,
@@ -495,7 +569,7 @@ async function handleAddDeviceSubmit(e) {
       document.getElementById('addDeviceForm').reset();
       loadUsersAndDevices();
     } else {
-      alert('기기 등록에 실패하였습니다.');
+      alert(isEdit ? '기기 정보 수정에 실패하였습니다.' : '기기 등록에 실패하였습니다.');
     }
   } catch (err) {
     console.error(err);
@@ -503,10 +577,29 @@ async function handleAddDeviceSubmit(e) {
 }
 
 function openAddEquipmentModal() {
+  editingEquipmentId = null;
+  document.getElementById('addEquipmentForm').reset();
+  document.getElementById('equipmentModalTitle').innerText = '최상위 훈련 전용 장비 등록';
+  document.getElementById('equipmentModalSubmitBtn').innerText = '훈련 장비 등록';
+  document.getElementById('addEquipmentModal').classList.add('open');
+}
+
+function openEditEquipmentModal(equipmentId) {
+  const eq = _equipmentCache.find(x => x.id === equipmentId);
+  if (!eq) { alert('장비 정보를 찾을 수 없습니다. 목록을 새로고침해 주세요.'); return; }
+  editingEquipmentId = equipmentId;
+  document.getElementById('eqNameInput').value = eq.equipment_name || '';
+  document.getElementById('eqTypeSelect').value = eq.equipment_type || 'rubber_ducky';
+  document.getElementById('eqSerialInput').value = eq.serial_number || '';
+  document.getElementById('eqDescInput').value = eq.description || '';
+  document.getElementById('eqCreatorSelect').value = eq.created_by_user_id ? String(eq.created_by_user_id) : '';
+  document.getElementById('equipmentModalTitle').innerText = '훈련 장비 정보 수정';
+  document.getElementById('equipmentModalSubmitBtn').innerText = '수정 저장';
   document.getElementById('addEquipmentModal').classList.add('open');
 }
 
 function closeAddEquipmentModal() {
+  editingEquipmentId = null;
   document.getElementById('addEquipmentModal').classList.remove('open');
 }
 
@@ -519,9 +612,13 @@ async function handleAddEquipmentSubmit(e) {
   const creatorVal = document.getElementById('eqCreatorSelect').value;
   const created_by_user_id = creatorVal ? parseInt(creatorVal) : null;
 
+  const isEdit = editingEquipmentId !== null;
+  const url = isEdit ? `${API_BASE}/equipments/${editingEquipmentId}` : `${API_BASE}/equipments/`;
+  const method = isEdit ? 'PATCH' : 'POST';
+
   try {
-    const res = await fetch(`${API_BASE}/equipments/`, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ equipment_name, equipment_type, serial_number, description, created_by_user_id })
     });
@@ -531,7 +628,7 @@ async function handleAddEquipmentSubmit(e) {
       document.getElementById('addEquipmentForm').reset();
       loadTrainingEquipments();
     } else {
-      alert('훈련 장비 등록에 실패하였습니다.');
+      alert(isEdit ? '훈련 장비 정보 수정에 실패하였습니다.' : '훈련 장비 등록에 실패하였습니다.');
     }
   } catch (err) {
     console.error(err);
@@ -755,6 +852,14 @@ window.resizePreviewIframe = resizePreviewIframe;
 
 /* 7. Security Awareness Campaigns Management */
 function openAddCampaignModal() {
+  editingCampaignId = null;
+  const form = document.getElementById('addCampaignForm');
+  if (form) form.reset();
+  const titleEl = document.getElementById('campaignModalTitle');
+  if (titleEl) titleEl.innerText = '신규 훈련 캠페인 생성';
+  const submitEl = document.getElementById('campaignModalSubmitBtn');
+  if (submitEl) submitEl.innerText = '캠페인 생성하기';
+
   const modal = document.getElementById('addCampaignModal');
   if (modal) modal.classList.add('open');
   const allRadio = document.querySelector('input[name="campaignTargetType"][value="all"]');
@@ -763,7 +868,47 @@ function openAddCampaignModal() {
   initCampaignComboboxes();
 }
 
+function openEditCampaignModal(campaignId) {
+  const c = _campaignCache.find(x => x.id === campaignId);
+  if (!c) { alert('캠페인 정보를 찾을 수 없습니다. 목록을 새로고침해 주세요.'); return; }
+  editingCampaignId = campaignId;
+
+  document.getElementById('campaignNameInput').value = c.name || '';
+  document.getElementById('campaignDescInput').value = c.description || '';
+  const tmplSel = document.getElementById('campaignTemplateSelect');
+  if (tmplSel && c.template_code) tmplSel.value = c.template_code;
+
+  const targetType = c.target_type || 'all';
+  const radio = document.querySelector(`input[name="campaignTargetType"][value="${targetType}"]`);
+  if (radio) radio.checked = true;
+  onCampaignTargetTypeChange(targetType);
+
+  // 콤보박스를 초기화(선택 해제)한 뒤 기존 대상 참조값을 선택 상태로 복원
+  initCampaignComboboxes();
+  _applyCampaignTargetRefs(targetType, c.target_refs || []);
+
+  document.getElementById('campaignModalTitle').innerText = '캠페인 정보 수정';
+  document.getElementById('campaignModalSubmitBtn').innerText = '수정 저장';
+
+  const modal = document.getElementById('addCampaignModal');
+  if (modal) modal.classList.add('open');
+}
+
+function _applyCampaignTargetRefs(targetType, refs) {
+  const map = { departments: 'campaignDeptMultiSelect', users: 'campaignUserMultiSelect' };
+  const selId = map[targetType];
+  if (!selId) return;
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const refSet = new Set((refs || []).map(r => String(r)));
+  Array.from(sel.options).forEach(o => { o.selected = refSet.has(String(o.value)); });
+  const comboKey = targetType === 'departments' ? 'dept' : 'user';
+  const combo = document.querySelector(`#addCampaignModal .combobox[data-combo="${comboKey}"]`);
+  if (combo && combo._render) combo._render();
+}
+
 function closeAddCampaignModal() {
+  editingCampaignId = null;
   const modal = document.getElementById('addCampaignModal');
   if (modal) modal.classList.remove('open');
 }
@@ -869,9 +1014,13 @@ async function handleAddCampaignSubmit(e) {
     if (target_refs.length === 0) { alert('대상 직원을 1명 이상 선택하세요.'); return; }
   }
 
+  const isEdit = editingCampaignId !== null;
+  const url = isEdit ? `${API_BASE}/campaigns/${editingCampaignId}` : `${API_BASE}/campaigns/`;
+  const method = isEdit ? 'PATCH' : 'POST';
+
   try {
-    const res = await fetch(`${API_BASE}/campaigns/`, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, template_code, description, target_type, target_refs })
     });
@@ -882,11 +1031,11 @@ async function handleAddCampaignSubmit(e) {
       onCampaignTargetTypeChange('all');
       loadCampaigns();
     } else {
-      alert('캠페인 생성에 실패했습니다.');
+      alert(isEdit ? '캠페인 수정에 실패했습니다.' : '캠페인 생성에 실패했습니다.');
     }
   } catch (err) {
-    console.error('Failed to create campaign:', err);
-    alert('캠페인 생성 중 오류가 발생했습니다.');
+    console.error('Failed to save campaign:', err);
+    alert('캠페인 저장 중 오류가 발생했습니다.');
   }
 }
 
@@ -898,6 +1047,7 @@ async function loadCampaigns() {
     const res = await fetch(`${API_BASE}/campaigns/`);
     if (!res.ok) return;
     const campaigns = await res.json();
+    _campaignCache = campaigns;
 
     if (campaigns.length === 0) {
       container.innerHTML = `
@@ -931,9 +1081,14 @@ async function loadCampaigns() {
           <div>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
               <span class="${statusInfo.class}" style="${statusInfo.style}">${statusInfo.label}</span>
-              <button class="btn btn-secondary btn-sm" onclick="deleteCampaign(${c.id})" title="캠페인 삭제">
-                <i class="fa-solid fa-trash" style="color: var(--danger);"></i>
-              </button>
+              <div style="display: flex; gap: 0.4rem;">
+                <button class="btn btn-secondary btn-sm" onclick="openEditCampaignModal(${c.id})" title="캠페인 정보 수정">
+                  <i class="fa-solid fa-pen" style="color: var(--secondary);"></i>
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="deleteCampaign(${c.id})" title="캠페인 삭제">
+                  <i class="fa-solid fa-trash" style="color: var(--danger);"></i>
+                </button>
+              </div>
             </div>
             <h4 style="font-size: 1.1rem; color: #fff; margin-bottom: 0.5rem; font-weight: 600;">${c.name}</h4>
             <p style="font-size: 0.85rem; color: var(--text-sub); margin-bottom: 1rem; line-height: 1.4;">${c.description || '설명 없음'}</p>
@@ -1050,6 +1205,10 @@ window.handleAddCampaignSubmit = handleAddCampaignSubmit;
 window.updateCampaignStatus = updateCampaignStatus;
 window.deleteCampaign = deleteCampaign;
 window.launchCampaign = launchCampaign;
+window.openEditUserModal = openEditUserModal;
+window.openEditDeviceModal = openEditDeviceModal;
+window.openEditEquipmentModal = openEditEquipmentModal;
+window.openEditCampaignModal = openEditCampaignModal;
 
 /* Sidebar Navigation Accordion Submenu Toggle */
 function toggleNavSubmenu(btn) {

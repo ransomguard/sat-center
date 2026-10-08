@@ -11,6 +11,14 @@ class UserCreate(BaseModel):
     department_name: Optional[str] = None
 
 
+class UserUpdate(BaseModel):
+    """사용자 정보 수정 (부분 업데이트 - 전달된 필드만 반영)"""
+    email: Optional[EmailStr] = None
+    name: Optional[str] = None
+    position: Optional[str] = None
+    department_name: Optional[str] = None
+
+
 class UserResponse(BaseModel):
     id: int
     email: str

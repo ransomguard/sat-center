@@ -21,6 +21,15 @@ class CampaignCreate(BaseModel):
     template_code: Optional[str] = Field(None, description="캠페인 메일 전송 시 사용할 훈련용 이메일 템플릿 ID")
 
 
+class CampaignUpdate(BaseModel):
+    """캠페인 정보 수정 (부분 업데이트 - 전달된 필드만 반영)"""
+    name: Optional[str] = None
+    description: Optional[str] = None
+    target_type: Optional[CampaignTargetType] = Field(None, description="전체/부서/직원 중 대상 지정 방식")
+    target_refs: Optional[List[Union[str, int]]] = Field(None, description="부서명 목록 또는 User.id 목록")
+    template_code: Optional[str] = Field(None, description="캠페인 메일 전송 시 사용할 훈련용 이메일 템플릿 ID")
+
+
 class CampaignStatusUpdate(BaseModel):
     status: CampaignStatus
 

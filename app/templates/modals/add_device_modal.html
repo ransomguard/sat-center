@@ -2,7 +2,7 @@
 <div class="modal-overlay" id="addDeviceModal">
     <div class="modal-card">
         <div class="modal-header">
-            <h3 style="font-size: 1.2rem;"><span id="targetUserNameSpan"></span> 님에게 개인 기기 연결</h3>
+            <h3 id="deviceModalTitle" style="font-size: 1.2rem;"><span id="targetUserNameSpan"></span> 님에게 개인 기기 연결</h3>
             <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddDeviceModal()"></i>
         </div>
         <form autocomplete="off" id="addDeviceForm" onsubmit="handleAddDeviceSubmit(event)">
@@ -42,7 +42,7 @@
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddDeviceModal()">취소</button>
-                <button type="submit" class="btn btn-primary">기기 연결 등록</button>
+                <button type="submit" class="btn btn-primary" id="deviceModalSubmitBtn">기기 연결 등록</button>
             </div>
         </form>
     </div>

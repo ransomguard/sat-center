@@ -2,7 +2,7 @@
 <div class="modal-overlay" id="addEquipmentModal">
     <div class="modal-card">
         <div class="modal-header">
-            <h3 style="font-size: 1.2rem;">최상위 훈련 전용 장비 등록</h3>
+            <h3 id="equipmentModalTitle" style="font-size: 1.2rem;">최상위 훈련 전용 장비 등록</h3>
             <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddEquipmentModal()"></i>
         </div>
         <form autocomplete="off" id="addEquipmentForm" onsubmit="handleAddEquipmentSubmit(event)">
@@ -38,7 +38,7 @@
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddEquipmentModal()">취소</button>
-                <button type="submit" class="btn btn-primary">훈련 장비 등록</button>
+                <button type="submit" class="btn btn-primary" id="equipmentModalSubmitBtn">훈련 장비 등록</button>
             </div>
         </form>
     </div>

@@ -2,7 +2,7 @@
 <div class="modal-overlay" id="addCampaignModal">
     <div class="modal-card">
         <div class="modal-header">
-            <h3 style="font-size: 1.2rem;">신규 훈련 캠페인 생성</h3>
+            <h3 id="campaignModalTitle" style="font-size: 1.2rem;">신규 훈련 캠페인 생성</h3>
             <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeAddCampaignModal()"></i>
         </div>
         <form autocomplete="off" id="addCampaignForm" onsubmit="handleAddCampaignSubmit(event)">
@@ -73,7 +73,7 @@
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddCampaignModal()">취소</button>
-                <button type="submit" class="btn btn-primary">캠페인 생성하기</button>
+                <button type="submit" class="btn btn-primary" id="campaignModalSubmitBtn">캠페인 생성하기</button>
             </div>
         </form>
     </div>
