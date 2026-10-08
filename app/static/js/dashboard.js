@@ -60,7 +60,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initQuickfireStream();
   } else if (path === '/phishing/preview') {
     updateEmailTemplatePreview();
-    updatePreviewSubject();
   } else if (path === '/simulator') {
     loadRecentEvents(true);
   }
@@ -704,127 +703,16 @@ function initQuickfireStream() {
   }
 }
 
-/* 6. Web Email Dispatching (Mailtrap SDK) & Realtime Preview */
+/* 6. 피싱 이메일 템플릿 미리보기 (선택한 템플릿만 반영) */
 function updateEmailTemplatePreview() {
   const templateSelect = document.getElementById('sendEmailTemplateSelect');
-  const targetNameInput = document.getElementById('sendEmailTargetName');
   const iframe = document.getElementById('emailTemplatePreviewIframe');
   if (!templateSelect || !iframe) return;
 
   const templateId = templateSelect.value || 'security_notice';
-  const targetName = (targetNameInput && targetNameInput.value.trim()) ? targetNameInput.value.trim() : '홍길동';
-
-  iframe.src = `${API_BASE}/emails/template/preview?template_id=${templateId}&target_name=${encodeURIComponent(targetName)}`;
+  iframe.src = `${API_BASE}/emails/template/preview?template_id=${templateId}`;
 }
-
-function updatePreviewSubject() {
-  const subjectInput = document.getElementById('sendEmailSubject');
-  const bar = document.getElementById('previewSubjectBar');
-  if (!subjectInput || !bar) return;
-  bar.textContent = subjectInput.value.trim() || '(제목 없음)';
-}
-window.updatePreviewSubject = updatePreviewSubject;
-
-function handleEmailTemplateSelectChange(selectElem) {
-  const selectedOpt = selectElem.options[selectElem.selectedIndex];
-  if (!selectedOpt || !selectedOpt.value) return;
-
-  const defaultSubject = selectedOpt.getAttribute('data-subject');
-  if (defaultSubject) {
-    const subjectInput = document.getElementById('sendEmailSubject');
-    if (subjectInput) subjectInput.value = defaultSubject;
-  }
-
-  updateEmailTemplatePreview();
-  updatePreviewSubject();
-}
-
-function handleTargetUserSelectChange(selectElem) {
-  const selectedOpt = selectElem.options[selectElem.selectedIndex];
-  const emailInput = document.getElementById('sendEmailTargetEmail');
-  const nameInput = document.getElementById('sendEmailTargetName');
-
-  if (!selectedOpt || !selectedOpt.value) {
-    if (emailInput) {
-      emailInput.readOnly = false;
-      emailInput.classList.remove('input-readonly');
-    }
-    if (nameInput) {
-      nameInput.readOnly = false;
-      nameInput.classList.remove('input-readonly');
-    }
-    updateEmailTemplatePreview();
-    return;
-  }
-
-  const email = selectedOpt.getAttribute('data-email');
-  const name = selectedOpt.getAttribute('data-name');
-  if (emailInput && email) {
-    emailInput.value = email;
-    emailInput.readOnly = true;
-    emailInput.classList.add('input-readonly');
-  }
-  if (nameInput && name) {
-    nameInput.value = name;
-    nameInput.readOnly = true;
-    nameInput.classList.add('input-readonly');
-  }
-
-  updateEmailTemplatePreview();
-}
-
 window.updateEmailTemplatePreview = updateEmailTemplatePreview;
-
-async function handleSendEmailSubmit(e) {
-  e.preventDefault();
-  const templateId = document.getElementById('sendEmailTemplateSelect').value;
-  const userIdVal = document.getElementById('sendEmailUserSelect').value;
-  const targetEmail = document.getElementById('sendEmailTargetEmail').value;
-  const targetName = document.getElementById('sendEmailTargetName').value;
-  const subject = document.getElementById('sendEmailSubject').value;
-  const isSimulation = document.getElementById('sendEmailIsSimulation').checked;
-
-  // Mailtrap 키 검증: 미설정 시 로그로 표시
-  if (window.MAILTRAP_CONFIGURED === false && typeof appendQuickfireLine === 'function') {
-    appendQuickfireLine('[WARN] MAILTRAP_API_TOKEN이 설정되지 않아 테스트 메일을 전송할 수 없습니다. .env에 유효한 Mailtrap API 토큰을 설정한 뒤 다시 시도하세요.', '#fbbf24');
-  }
-
-  try {
-    const payload = {
-      user_id: userIdVal ? parseInt(userIdVal, 10) : null,
-      target_email: targetEmail,
-      target_name: targetName,
-      template_id: templateId || 'security_notice',
-      subject: subject,
-      is_simulation: isSimulation
-    };
-
-    const res = await fetch(`${API_BASE}/emails/phishing/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-
-    const data = await res.json();
-    if (res.ok && data.sent) {
-      if (typeof appendQuickfireLine === 'function') {
-        appendQuickfireLine(`FIRE    → ${data.to} 발송 (token=${data.email_token}, method=${data.method})`, '#a5b4fc');
-      }
-      loadRecentEvents(isSimulation);
-    } else {
-      if (typeof appendQuickfireLine === 'function') {
-        appendQuickfireLine(`ERROR   → 발송 실패: ${data.message || '알 수 없는 오류'}`, '#f87171');
-      } else {
-        alert(`[이메일 발송 실패]\n${data.message || '이메일 발송에 실패했습니다.'}`);
-      }
-    }
-  } catch (err) {
-    console.error('Failed to dispatch phishing email:', err);
-    if (typeof appendQuickfireLine === 'function') {
-      appendQuickfireLine('ERROR   → 네트워크 오류가 발생했습니다.', '#f87171');
-    }
-  }
-}
 
 /* 7. Security Awareness Campaigns Management */
 function openAddCampaignModal() {
