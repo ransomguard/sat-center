@@ -7,7 +7,7 @@
 ## 1. 프로젝트 개요 (Overview)
 
 RansomGuard SAT Center는 사내 임직원의 보안 인식 훈련을 종합 관리하고 수집하는 플랫폼입니다.
-피싱 이메일 개봉(`email_open`), 피싱 링크 클릭(`link_click`), 폼 비밀번호 제출 시도(`form_submit`), 최상위 USB 러버더키 비콘(`ducky_beacon`) 등 다각도의 위험 행위 수집 백엔드(FastAPI) 및 글래스모피즘 모던 대시보드 UI를 제공합니다.
+이메일 개봉(`email_open`), 메일 내 링크 클릭(`link_click`), 로그인 폼 제출 시도(`form_submit`), 최상위 USB 러버더키 비콘(`ducky_beacon`) 등 다각도의 위험 행위 수집 백엔드(FastAPI) 및 글래스모피즘 모던 대시보드 UI를 제공합니다.
 
 ---
 
@@ -32,7 +32,7 @@ center/
 │   │       ├── users.py        # 사용자(직원) CRUD & 1:N 개인기기 연결 API
 │   │       ├── devices.py      # 사용자 개인기기 관리 API
 │   │       ├── equipments.py   # 최상위 공유 훈련 전용 장비 API
-│   │       ├── tracking.py     # 피싱 트래킹 & 비콘 수집 API (is_simulation 지원)
+│   │       ├── tracking.py     # 각종 위험 행위 트래킹 API (is_simulation 지원)
 │   │       ├── stats.py        # KPI 통계 및 이벤트 피드 조회 (is_simulation 필터 지원)
 │   │       ├── campaigns.py    # 훈련 캠페인 관리 API
 │   │       └── router.py       # API v1 통합 라우터
@@ -62,10 +62,9 @@ center/
 │   │   ├── dashboard.html      # 대시보드 메인 HTML 템플릿
 │   │   ├── campaigns.html      # 캠페인 관리(생성/실행/통계) 뷰
 │   │   ├── campaign_dispatches.html # 캠페인 발송 메일 목록 뷰 (campaign_id 있는 건만)
-│   │   ├── phishing_preview.html # 미끼 템플릿 미리보기 뷰 (실제 발송 없음, 성명·제목 실시간 반영)
-│   │   ├── landing.html        # 피싱 링크 클릭 시 노출되는 모의 로그인 랜딩 페이지
-│   │   └── emails/
-│   │       └── phishing/       # 피싱 메일 훈련용 HTML 템플릿 (security_notice.html 등, 캠페인 미끼로 공용 사용)
+│   │   ├── email_preview.html  # 이메일 템플릿 미리보기 뷰 (실제 발송 없음)
+│   │   ├── landing.html        # 메일 내 링크 클릭 시 노출되는 모의 로그인 랜딩 페이지
+│   │   └── emails/             # 훈련용 이메일 HTML 템플릿 (naver_new_env_login.html 등)
 │   └── main.py             # FastAPI App 엔트리포인트 및 마운트
 ├── tests/
 │   └── test_tracking.py    # 트래킹 및 시뮬레이션 분리 pytest
@@ -119,16 +118,16 @@ center/
     2. Body Payload의 `mac_or_serial` 필드 기반 타깃 개인 기기(`Device`) 검색 및 소유 `User` 매핑
     3. Request Header (`X-User-Email`, `X-Target-User-Id` 등) 기반 DB `User` 검색 (모바일/웹 접속 탐지)
 
-### 5) 캠페인(`Campaign`) = 피싱 작전 컨테이너 (훈련 메일 자체가 아님)
+### 5) 캠페인(`Campaign`) = 훈련 작전 컨테이너 (훈련 메일 자체가 아님)
 
-- **캠페인은 개별 피싱 메일이 아니라, 피싱 메일들을 지휘·통제하는 컨테이너(작전)**입니다. 미끼 피싱 템플릿 + 대상 부서를 묶어 생성하고, 실행(Launch) 시 대상 임직원 전원에게 토큰 포함 피싱 메일을 일괄 발송합니다.
-- **미끼 템플릿**: 캠페인의 `template_code`는 피싱 이메일 템플릿 ID(`security_notice` 등)입니다. 별도의 "campaign 전용 템플릿"은 **무통보 방식으로 폐지**되어 템플릿 파일·landing 경로·관련 Enum이 모두 제거되었고, 피싱 템플릿 3종만 존재합니다.
+- **캠페인은 개별 메일이 아니라, 메일들을 지휘·통제하는 컨테이너(작전)**입니다. 이메일 템플릿 + 대상 부서를 묶어 생성하고, 실행(Launch) 시 대상 임직원 전원에게 토큰 포함 훈련용 이메일을 일괄 발송합니다.
+- **이메일 템플릿**: 캠페인의 `template_code`는 이메일 템플릿 ID(`naver_new_env_login` 등)입니다. 별도의 "campaign 전용 템플릿"은 **무통보 방식으로 폐지**되어 템플릿 파일·landing 경로·관련 Enum이 모두 제거되었고, 현재는 `naver_new_env_login` 템플릿만 존재합니다.
 - **대상 지정(target_type)**: 캠페인 생성 시 `target_type`으로 대상을 지정합니다 — `all`(전 직원) / `departments`(부서명 다중, `target_refs`) / `users`(User.id 다중, `target_refs`). 실행 시 해당 대상에게만 발송됩니다. `target_department`는 사람이 읽는 요약 문자열입니다.
 - **실제 발송은 캠페인에서만**: 임직원 대상 실제 발송은 캠페인 실행으로만 수행합니다. `MAILTRAP_API_TOKEN` 미설정 시 캠페인 실행은 400으로 **차단**됩니다(`is_mailtrap_configured`).
-- **미끼 템플릿 미리보기**: `/phishing/preview`는 **실제 발송 없는 미리보기 전용**입니다. 수신 대상/이메일 입력·관리자 개념이 없으며(관련 `User.is_admin` 필드도 제거됨), 성명·제목 입력 시 미리보기에 즉시 반영됩니다.
+- **이메일 템플릿 미리보기**: `/emails/preview`는 **실제 발송 없는 미리보기 전용**입니다. 작성된 템플릿을 실제 메일로 전송했을 때 어떤 화면으로 보이는지 미리 확인하기 위해 사용됩니다.
 - **발송 메일 목록 & 실시간 터미널**: 캠페인으로 발송된 메일은 `/campaigns/sent`(캠페인 발송 메일) 탭에서 조회합니다 — `GET /api/v1/emails/dispatches?campaign_only=true`. 이 페이지 하단의 **실시간 수집 이벤트 터미널**(SSE)이 개봉/클릭/제출 이벤트를 실시간 표시합니다.
-- **UI 구성**: 사이드바 "피싱 훈련 (Simulations)" 그룹 하위에 `캠페인 관리(/campaigns)`, `캠페인 발송 메일(/campaigns/sent)`, `미끼 템플릿 미리보기(/phishing/preview)` 탭을 둡니다. 캠페인 생성 시 부서/직원 대상은 검색형 콤보박스(칩 표시)로 선택합니다.
-- **타깃 1건 = 발송 피싱 메일 1통**: 별도 `Campaign_Target` 테이블 없이 **`EmailDispatch`에 `campaign_id`(FK, nullable)**를 두어 타깃을 표현합니다. 캠페인 외 발송(API 직접 호출 등)은 `campaign_id=NULL`.
+- **UI 구성**: 사이드바 "피싱 훈련" 그룹 하위에 `캠페인 관리(/campaigns)`, `캠페인 발송 메일(/campaigns/sent)`, `템플릿 미리보기(/emails/preview)` 탭을 둡니다. 캠페인 생성 시 부서/직원 대상은 검색형 콤보박스(칩 표시)로 선택합니다.
+- **타깃 1건 = 발송 메일 1통**: 별도 `Campaign_Target` 테이블 없이 **`EmailDispatch`에 `campaign_id`(FK, nullable)**를 두어 타깃을 표현합니다. 캠페인 외 발송(API 직접 호출 등)은 `campaign_id=NULL`.
 - **이벤트 연동**: `email_token` 기반 이벤트(개봉/클릭/폼제출/신고)는 소속 `EmailDispatch`→`campaign_id`를 찾아 `EventLog.campaign_id`에 연결되어 캠페인별 통계(열람률/클릭률/제출률)의 기준점이 됩니다.
 - **라이프사이클(지각 이벤트)**: 캠페인이 `completed`이거나 `ended_at`을 지난 뒤 수신된 이벤트는 `payload_details.late_event=True`로 기록되며 **캠페인 통계와 사용자 점수 집계에서 모두 제외**됩니다.
 - **주요 API**: `POST /api/v1/campaigns/{id}/launch`(일괄 발송·RUNNING 전환), `GET /api/v1/campaigns/{id}/stats`(지표 조회). 목록 조회(`GET /api/v1/campaigns/`) 응답에는 캠페인별 `metrics`가 포함됩니다.
