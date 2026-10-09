@@ -337,8 +337,15 @@ function renderUserCard(user, devices) {
     `;
   }).join('');
 
-  const score = (user.security_score ?? 100);
-  const scoreColor = score >= 80 ? '#10b981' : (score >= 50 ? '#fbbf24' : '#f87171');
+  const score = (user.security_score ?? 0);
+  // 0 = 중립(이벤트 없음). 부호가 위험/우수 성향. 4단계: 초록(안전/우수) > 노랑(경미) > 주황(주의) > 빨강(심각)
+  //  초록 ≥0 · 노랑 -20~-1(개봉) · 주황 -45~-21(클릭/스캔/wifi/USB) · 빨강 ≤-46(자격증명 제출·복합)
+  const scoreColor = (
+    score >= 0 ? '#10b981' :
+    score >= -20 ? '#fbbf24' :
+    score >= -45 ? '#f97316' :
+    '#f87171'
+  );
   const scoreBadge = `
     <div title="보안 인식 점수" style="display:flex; flex-direction:column; align-items:center; min-width:52px; padding:4px 8px; border-radius:10px; background:rgba(148,163,184,0.12); border:1px solid ${scoreColor};">
       <span style="font-size:1.1rem; font-weight:800; color:${scoreColor}; line-height:1;">${score}</span>

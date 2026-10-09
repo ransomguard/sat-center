@@ -371,7 +371,7 @@ async def test_wifi_connect_scores_user():
             "token": "WP-2026-X",
             "mac_or_serial": "AA:BB:CC:DD:EE:01",  # 김보안 소유 기기
         })
-        assert (await ac.get("/api/v1/users/1")).json()["security_score"] == max(0, before - 30)
+        assert (await ac.get("/api/v1/users/1")).json()["security_score"] == before - 30
 
         # overview 집계에 wifi_connect_count 반영
         ov = (await ac.get("/api/v1/stats/overview?include_simulation=true")).json()

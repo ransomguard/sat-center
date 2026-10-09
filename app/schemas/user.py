@@ -25,7 +25,7 @@ class UserResponse(BaseModel):
     name: str
     position: Optional[str]
     department_id: Optional[int]
-    security_score: int = 100
+    security_score: int = 0
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

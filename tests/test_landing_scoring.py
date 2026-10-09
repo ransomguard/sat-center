@@ -27,11 +27,11 @@ async def test_seed_scores_reflect_events():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
         # 관리자(이벤트 없음)는 기본 점수 유지
-        assert await _score(ac, 1) == 100
-        # 홍길동: 개봉(-10) + 클릭(-25) = 65
-        assert await _score(ac, 2) == 65
-        # 이영희: 개봉(-10) + 클릭(-25) + 폼제출(-50) = 15
-        assert await _score(ac, 3) == 15
+        assert await _score(ac, 1) == 0  # 관리자(이벤트 없음) = 중립 0
+        # 홍길동: 개봉(-10) + 클릭(-25) = -35
+        assert await _score(ac, 2) == -35
+        # 이영희: 개봉(-10) + 클릭(-25) + 폼제출(-50) = -85
+        assert await _score(ac, 3) == -85
 
 
 @pytest.mark.asyncio

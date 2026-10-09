@@ -86,12 +86,12 @@ async def test_mailtrap_webhook_open_deduction():
         assert res.status_code == 200
         data = res.json()
         assert data["results"][0]["score_delta"] == -10
-        assert data["results"][0]["new_score"] == 90
+        assert data["results"][0]["new_score"] == -10
 
         # User 1 조회 시 security_score 확인
         u_res = await ac.get("/api/v1/users/1")
         assert u_res.status_code == 200
-        assert u_res.json()["security_score"] == 90
+        assert u_res.json()["security_score"] == -10
 
 
 @pytest.mark.asyncio
@@ -204,13 +204,13 @@ async def test_mailtrap_webhook_open_keeps_earliest_time():
               json=_mailtrap_event("open", "evt_o1", "emt_open_time", timestamp=1733497400))).json()["results"][0]
         assert r1["status"] == "recorded"
         assert r1["score_delta"] == -10
-        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == max(0, before - 10)
+        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == before - 10
 
         # 2) 더 이른 시각 -> 시각만 갱신, 추가 감점 없음
         r2 = (await ac.post("/api/v1/webhooks/mailtrap",
               json=_mailtrap_event("open", "evt_o2", "emt_open_time", timestamp=1733497000))).json()["results"][0]
         assert r2["status"] == "open_time_updated"
-        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == max(0, before - 10)
+        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == before - 10
 
         # 3) 더 늦은 시각 -> 무시
         r3 = (await ac.post("/api/v1/webhooks/mailtrap",
