@@ -14,6 +14,7 @@ BASE_SCORE = 100
 SCORE_RULES = {
     "email_open": -10,       # 이메일 오픈
     "link_click": -25,       # 메일 내 링크 클릭
+    "qr_scan": -25,          # 피싱 QR 코드 스캔 (링크 클릭과 동급의 위험 유입)
     "form_submit": -50,      # 로그인 폼 제출 (계정 유출 위험)
     "ducky_beacon": -40,     # USB 러버더키 비콘 실행
     "wifi_connect": -30,     # 악성 Wi-Fi 접속

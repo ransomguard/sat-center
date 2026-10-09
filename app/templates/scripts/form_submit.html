@@ -5,7 +5,12 @@
 		if (isLandingFormSubmitPending) return;
 		isLandingFormSubmitPending = true;
 
-		const RESULT_VIEW_URL = "/landing/result-view";
+		const searchParams = new URLSearchParams(location.search);
+		const currValue = searchParams.get("tracks") ?? "";
+		const newValue = [...currValue.split(","), "form_submit"].map(x => x.trim()).filter(Boolean).join(",");
+		searchParams.set("tracks", newValue);
+
+		const RESULT_VIEW_URL = `/result-view?${searchParams.toString()}`;
 		const TRACK_URL = "{{ api_base }}/track/submit";
 		const TOKEN = "{{ token }}";
 		const form = event.target;

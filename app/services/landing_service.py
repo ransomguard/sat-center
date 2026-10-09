@@ -17,7 +17,7 @@ async def record_landing_click(
     token: Optional[str],
     client_ip: Optional[str],
     user_agent: Optional[str],
-    template_id: str,
+    template_id: str = "",
 ) -> Dict[str, Any]:
     """
     훈련용 메일에서 랜딩 페이지 진입(링크 클릭)을 기록하고 email_token으로 대상 사용자를 탐지합니다.
@@ -47,12 +47,12 @@ async def record_landing_click(
             qr_details = {
                 "is_simulation": False,
                 "user_id": None,
-                "detection_method": "qr_landing_click",
+                "detection_method": "qr_landing_scan",
                 "template_id": template_id,
                 **qr_payload_tag(qr),
             }
             db.add(EventLog(
-                event_type=EventType.LINK_CLICK,
+                event_type=EventType.QR_SCAN,
                 token=token,
                 user_id=None,
                 campaign_id=None,
@@ -62,7 +62,7 @@ async def record_landing_click(
                 payload_details=qr_details,
             ))
             await db.commit()
-            await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
+            await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "qr_scan"})
             info["recorded"] = True
             info["via_qr"] = True
             return info
@@ -128,4 +128,128 @@ async def record_landing_click(
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
     info["recorded"] = True
+    return info
+
+
+# result-view tracks 키 -> 기록할 EventType (email_token 기반)
+_RESULT_VIEW_TRACK_EVENTS = {
+    "mail_open": EventType.EMAIL_OPEN,
+    "mail_click": EventType.LINK_CLICK,
+    "form_submit": EventType.FORM_SUBMIT,
+}
+
+
+async def record_result_view_events(
+    db: AsyncSession,
+    email_token: Optional[str],
+    track_list: list,
+    client_ip: Optional[str],
+    user_agent: Optional[str],
+) -> Dict[str, Any]:
+    """
+    메일 링크가 landing을 거치지 않고 result-view로 바로 접근하는 경우를 처리한다.
+
+    - email_token으로 발송 이력(EmailDispatch)을 조회해 대상 사용자를 탐지한다.
+    - tracks에 명시된 이전 과정(mail_open/mail_click/form_submit) 중 **아직 기록되지 않은**
+      이벤트만 멱등하게 기록한다. (이미 있으면 중복 생성하지 않음)
+    - LINK_CLICK을 새로 기록하면 '클릭은 개봉을 전제'하므로 EMAIL_OPEN도 보강(upsert)한다.
+    - 등록되지 않은 토큰은 기록 대상에서 제외한다.
+    반환값: {"recorded_types": [...]}
+    """
+    info: Dict[str, Any] = {"recorded_types": []}
+    if not email_token or not track_list:
+        return info
+
+    dispatch = (await db.execute(
+        select(EmailDispatch).where(EmailDispatch.email_token == email_token)
+    )).scalar_one_or_none()
+    if not dispatch:
+        return info
+
+    campaign_id, is_late = await resolve_campaign_for_token(db, email_token)
+    target_name = dispatch.target_name or "임직원"
+    template_id = dispatch.template_id or ""
+
+    def _details(method: str) -> Dict[str, Any]:
+        d = {
+            "equipment_name": f"Email Campaign ({template_id})",
+            "is_simulation": dispatch.is_simulation,
+            "user_id": dispatch.user_id,
+            "user_name": target_name,
+            "user_email": dispatch.target_email,
+            "detection_method": method,
+            "email_token": email_token,
+            "template_id": template_id,
+        }
+        if campaign_id:
+            d["campaign_id"] = campaign_id
+        if is_late:
+            d["late_event"] = True
+        return d
+
+    async def _upsert_open(method: str) -> bool:
+        created, _ = await upsert_email_open(
+            db,
+            token=email_token,
+            occurred_at=datetime.now(),
+            user_id=dispatch.user_id,
+            campaign_id=campaign_id,
+            is_simulation=dispatch.is_simulation,
+            is_late=is_late,
+            detection_method=method,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            extra={
+                "user_name": target_name,
+                "user_email": dispatch.target_email,
+                "template_id": template_id,
+            },
+            overwrite_if_earlier=False,
+        )
+        return created
+
+    recorded_any = False
+    for track in track_list:
+        evt = _RESULT_VIEW_TRACK_EVENTS.get(track)
+        if not evt:
+            continue
+
+        if evt == EventType.EMAIL_OPEN:
+            if await _upsert_open("result_view_open"):
+                info["recorded_types"].append(evt.value)
+                recorded_any = True
+            continue
+
+        # LINK_CLICK / FORM_SUBMIT: (token, event_type) 미존재 시에만 기록 (멱등)
+        exists = (await db.execute(
+            select(EventLog.id).where(
+                EventLog.token == email_token,
+                EventLog.event_type == evt,
+            ).limit(1)
+        )).scalar_one_or_none()
+        if exists:
+            continue
+
+        db.add(EventLog(
+            event_type=evt,
+            token=email_token,
+            user_id=dispatch.user_id,
+            campaign_id=campaign_id,
+            is_simulation=dispatch.is_simulation,
+            ip_address=(client_ip or "0.0.0.0")[:45],
+            user_agent=(user_agent or "Unknown")[:500],
+            payload_details=_details(f"result_view_{track}"),
+        ))
+        await db.commit()
+        await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": evt.value})
+        info["recorded_types"].append(evt.value)
+        recorded_any = True
+
+        # 클릭은 개봉을 전제 -> 개봉 보강(멱등)
+        if evt == EventType.LINK_CLICK:
+            await _upsert_open("result_view_implied_open")
+
+    if recorded_any and not dispatch.is_simulation and not is_late:
+        await recompute_user_score(db, dispatch.user_id)
+
     return info

@@ -123,6 +123,7 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
   const typeConfig = {
     'email_open': { name: '이메일 오픈', icon: 'fa-envelope-open-text', badgeClass: 'badge-email_open', color: '#22d3ee' },
     'link_click': { name: '메일 내 링크 클릭', icon: 'fa-arrow-pointer', badgeClass: 'badge-link_click', color: '#fbbf24' },
+    'qr_scan': { name: 'QR 코드 스캔', icon: 'fa-qrcode', badgeClass: 'badge-qr_scan', color: '#a78bfa' },
     'form_submit': { name: '로그인 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
     'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' },
@@ -803,6 +804,7 @@ function initQuickfireStream() {
         const labelMap = {
           email_open: ['OPEN', '#22d3ee'],
           link_click: ['CLICK', '#fbbf24'],
+          qr_scan: ['QRSCAN', '#a78bfa'],
           form_submit: ['SUBMIT', '#f87171'],
           ducky_beacon: ['BEACON', '#c084fc'],
           wifi_connect: ['WIFI', '#38bdf8'],

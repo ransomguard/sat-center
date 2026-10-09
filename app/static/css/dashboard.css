@@ -433,6 +433,7 @@ body {
 
 .badge-email_open { background: rgba(6, 182, 212, 0.15); color: #22d3ee; }
 .badge-link_click { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+.badge-qr_scan { background: rgba(167, 139, 250, 0.15); color: #a78bfa; }
 .badge-form_submit { background: rgba(239, 68, 68, 0.15); color: #f87171; }
 .badge-ducky_beacon { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
 

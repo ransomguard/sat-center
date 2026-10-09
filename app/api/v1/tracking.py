@@ -21,7 +21,7 @@ from app.schemas.tracking import (
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score
 from app.services.campaign_service import resolve_campaign_for_token
-from app.services.qr_service import resolve_qr_for_token, qr_payload_tag
+from app.services.qr_service import resolve_qr_for_token, qr_payload_tag, attribute_qr_scan_to_user
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
@@ -227,6 +227,12 @@ async def track_form_submit(
     )
     db.add(event)
     await db.commit()
+
+    # QR 유입 폼 전송이면: 랜딩 접속(scan) 당시 user_id=None으로 기록된 QR_SCAN을
+    # 이번에 식별된 사용자가 스캔한 것으로 소급 귀속한다. (recompute 이전에 수행하여 점수 집계에 포함)
+    if qr and user_id and not payload.is_simulation:
+        await attribute_qr_scan_to_user(db, token, user_id, client_ip, user_name, user_email)
+
     if not payload.is_simulation and not is_late:
         await recompute_user_score(db, user_id)
     await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})

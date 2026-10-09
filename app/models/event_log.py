@@ -9,6 +9,7 @@ from app.core.database import Base
 class EventType(str, enum.Enum):
     EMAIL_OPEN = "email_open"
     LINK_CLICK = "link_click"
+    QR_SCAN = "qr_scan"
     FORM_SUBMIT = "form_submit"
     DUCKY_BEACON = "ducky_beacon"
     WIFI_CONNECT = "wifi_connect"

@@ -239,6 +239,99 @@ async def test_user_detection_via_request_headers():
 
 
 @pytest.mark.asyncio
+async def test_qr_scan_logged_separately_and_attributed_by_ip():
+    """QR 스캔은 link_click과 별개의 QR_SCAN으로 랜딩 접속 시 기록되고(사용자 미상),
+    이후 같은 QR 토큰으로 폼 전송 시 '같은 IP'의 스캔 로그를 본인 것으로 정확히 소급 귀속한다.
+    (가장 최근이 아니라 IP가 일치하는 스캔에 귀속되어야 한다.)"""
+    ip_victim = "203.0.113.10"   # 폼까지 제출할 실제 피해자 IP
+    ip_other = "198.51.100.20"   # 스캔만 하고 제출 안 한 다른 접속 IP (더 최근)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. QR 발급
+        gen = await ac.post("/api/v1/qr/generate", json={"poster": "naver-sso", "page": "naver-login"})
+        assert gen.status_code == 201
+        qr_token = gen.json()["token"]
+        assert qr_token.startswith("qr_")
+
+        # 2. 피해자 IP로 스캔(랜딩 접속) -> QR_SCAN(user_id=None)
+        land_v = await ac.get(f"/landing/naver-login?tracks=qr_scan&token={qr_token}",
+                              headers={"X-Forwarded-For": ip_victim})
+        assert land_v.status_code == 200
+
+        # 3. 다른 IP로 더 최근에 스캔 -> QR_SCAN(user_id=None) (이게 '가장 최근')
+        land_o = await ac.get(f"/landing/naver-login?tracks=qr_scan&token={qr_token}",
+                              headers={"X-Forwarded-For": ip_other})
+        assert land_o.status_code == 200
+
+        events = (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+        scans = [e for e in events if e["event_type"] == "qr_scan" and e.get("token") == qr_token]
+        assert len(scans) == 2
+        assert all(s.get("user_id") is None for s in scans)
+
+        # 4. 피해자 IP로 폼 전송(사용자 식별) -> IP가 같은 스캔에만 귀속
+        submit = await ac.post("/api/v1/track/submit", json={
+            "token": qr_token,
+            "submitted_email_or_id": "admin.kim@company.com",
+            "submitted_password": "Sup3rSecret!"
+        }, headers={"X-Forwarded-For": ip_victim})
+        assert submit.status_code == 200
+        assert submit.json()["user_email"] == "admin.kim@company.com"
+
+        events2 = (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+        scans2 = {s["ip_address"]: s for s in events2
+                  if s["event_type"] == "qr_scan" and s.get("token") == qr_token}
+        assert len(scans2) == 2  # 중복 생성 없음
+        # 같은 IP(피해자) 스캔만 귀속, 더 최근이지만 다른 IP 스캔은 미귀속 유지
+        assert scans2[ip_victim]["user_id"] is not None
+        assert scans2[ip_other]["user_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_result_view_records_unrecorded_email_events_from_tracks():
+    """메일 링크가 landing을 거치지 않고 result-view로 바로 접근하는 경우,
+    email_token + tracks로 대상 사용자의 미기록 이벤트(개봉/클릭)를 멱등 기록한다."""
+    from app.models.email_dispatch import EmailDispatch
+
+    token = "emt_result_view_direct_1"
+    async with AsyncSessionLocal() as session:
+        session.add(EmailDispatch(
+            email_token=token,
+            user_id=1,
+            target_email="admin.kim@company.com",
+            target_name="김보안 (관리자)",
+            template_id="naver_new_env_login",
+            subject="[보안] 새 환경 로그인 알림",
+            is_simulation=False,
+            status="sent",
+        ))
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. 메일 클릭 -> result-view 직접 접근 (개봉 + 클릭)
+        res = await ac.get(f"/result-view?email_token={token}&tracks=mail_open,mail_click")
+        assert res.status_code == 200
+
+        events = (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+        mine = [e for e in events if e.get("token") == token]
+        types = sorted({e["event_type"] for e in mine})
+        assert "email_open" in types
+        assert "link_click" in types
+
+        def _count(evt):
+            return sum(1 for e in mine if e["event_type"] == evt)
+        assert _count("link_click") == 1
+        assert _count("email_open") == 1
+
+        # 2. 동일 접근 재요청 -> 멱등 (중복 생성 없음)
+        res2 = await ac.get(f"/result-view?email_token={token}&tracks=mail_open,mail_click")
+        assert res2.status_code == 200
+        events2 = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+                   if e.get("token") == token]
+        assert sum(1 for e in events2 if e["event_type"] == "link_click") == 1
+        assert sum(1 for e in events2 if e["event_type"] == "email_open") == 1
+
+
+@pytest.mark.asyncio
 async def test_wifi_connect_tracking():
     """악성/훈련용 Wi-Fi 접속 탐지 수집 검증 (토큰 선택적: 미등록/누락도 수집)"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:

@@ -18,7 +18,7 @@ from app.core.security import get_client_ip
 from app.core.landing import LANDING_PAGES, landing_page_options
 from app.core.posters import POSTERS, poster_options
 from app.models.user import User, Department
-from app.services.landing_service import record_landing_click
+from app.services.landing_service import record_landing_click, record_result_view_events
 
 
 @asynccontextmanager
@@ -239,7 +239,7 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
         qr_img = f"/qr-files/{qr}"
     elif page and token:
         base_url = settings.BASE_URL.rstrip("/")
-        url = f"{base_url}/landing/{page}?token={token}"
+        url = f"{base_url}/landing/{page}?tracks=qr_scan&token={token}"
 
     return templates.TemplateResponse(
         request=request,
@@ -275,13 +275,35 @@ async def _render_email_landing(request: Request, token: str = "", db: AsyncSess
 for _landing_path in LANDING_PAGES:
     app.add_api_route(f"/landing/{_landing_path}", _render_email_landing, methods=["GET"], include_in_schema=False)
 
-@app.get("/landing/result-view", response_class=HTMLResponse, include_in_schema=False)
-async def get_scalar_api_docs(request: Request):
-    """로그인 폼 제출 시 결과 확인 뷰 (API 문서에서 숨김)"""
+track_actions = {
+    "mail_open": "이메일 오픈",
+    "mail_click": "메일 내 링크 클릭",
+    "qr_scan": "QR 코드 스캔",
+    "form_submit": "계정 정보 입력",
+}
+
+@app.get("/result-view", response_class=HTMLResponse, include_in_schema=False)
+async def get_scalar_api_docs(request: Request, email_token: str = "", tracks: str = "", db: AsyncSession = Depends(get_db)):
+    """최종 결과 페이지 (API 문서에서 숨김)"""
+
+    track_list = [action.strip() for action in (tracks.split(",") if tracks else []) if action.strip()]
+    actions = [track_actions[action] for action in track_list if action in track_actions]
+
+    context = {
+        "actions": actions,
+    }
+
+    if email_token:
+        # 메일 링크가 landing을 거치지 않고 바로 /result-view로 접근하는 경우 처리.
+        # tracks에 명시된 이전 과정(개봉/클릭/제출) 중 아직 기록되지 않은 이벤트를 해당 사용자로 멱등 기록한다.
+        client_ip = get_client_ip(request)
+        user_agent = request.headers.get("user-agent")
+        await record_result_view_events(db, email_token, track_list, client_ip, user_agent)
 
     return templates.TemplateResponse(
         request=request,
-        name="landing/result_view.html",
+        name="result_view.html",
+        context=context
     )
 
 

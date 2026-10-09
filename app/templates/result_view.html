@@ -27,7 +27,7 @@
         }
         .card {
             width: 100%;
-            max-width: 420px;
+            max-width: 550px;
             background: var(--card);
             border-radius: 14px;
             box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
@@ -52,8 +52,9 @@
             font-size: 2rem;
         }
         .result h2 { margin: 0 0 10px; color: #16a34a; font-size: 1.3rem; }
-        .result p { margin: 6px 0; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+        .result p, .result ul { margin: 6px 0; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
         .result .warn { color: #b91c1c; font-weight: 600; }
+        .result ul { margin: auto; padding: 0; width: fit-content; text-align: left; }
     </style>
 </head>
 <body>
@@ -62,8 +63,17 @@
             <div class="icon">&#9888;</div>
             <h2>보안 훈련 알림</h2>
             <p class="warn">귀하의 계정 정보가 유출되었을 수 있습니다.</p>
-            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 피싱 페이지입니다.</p>
-            <p>출처가 불분명한 메일의 링크와 로그인 요청은 항상 의심하시기 바랍니다.</p>
+            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 최종 결과 페이지입니다.</p>
+            <p>불분명한 출처는 항상 의심하시기 바랍니다.</p>
+            {% if actions %}
+            <hr/>
+            <p>탐지된 행위:</p>
+            <ul>
+                {% for curr in actions %}
+                <li>{{ curr }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
         </div>
     </div>
 </body>
