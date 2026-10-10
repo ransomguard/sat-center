@@ -150,16 +150,16 @@ body {
   color: var(--text-muted);
   font-weight: 500;
   font-size: 0.92rem;
-  cursor: pointer;
   transition: var(--transition);
 }
 
-.nav-item:hover {
+.nav-item:not(.nav-dropdown-btn):hover {
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-main);
+  cursor: pointer;
 }
 
-.nav-item.active {
+.nav-item:not(.nav-dropdown-btn).active {
   background: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0.05) 100%);
   color: #fff;
   border-left: 3px solid var(--primary);
@@ -178,15 +178,6 @@ body {
   flex-direction: column;
 }
 
-.nav-dropdown-btn {
-  width: 100%;
-  border: none;
-  background: transparent;
-  font-family: inherit;
-  justify-content: space-between;
-  text-align: left;
-}
-
 .nav-chevron {
   font-size: 0.75rem !important;
   width: auto !important;
@@ -194,18 +185,27 @@ body {
   color: var(--text-sub);
 }
 
-.nav-dropdown-btn.opened .nav-chevron {
-  transform: rotate(180deg);
-  color: var(--primary);
-}
-
 .nav-sub-menu {
+  position: relative;
   list-style: none;
   display: none;
   flex-direction: column;
   gap: 0.25rem;
   padding-left: 1.25rem;
   margin-top: 0.25rem;
+}
+
+.nav-group:hover .nav-sub-menu:after,
+.nav-dropdown-btn.active + .nav-sub-menu:after,
+.nav-sub-menu:hover:after,
+.nav-sub-menu:focus-within:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: .65rem;
+  height: 100%;
+  width: 1px;
+  background-color: var(--primary-glow);
 }
 
 .nav-sub-menu.open {

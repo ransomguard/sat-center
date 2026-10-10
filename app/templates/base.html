@@ -47,14 +47,11 @@
                     </a>
                 </li>
                 <li class="nav-group">
-                    <button type="button" class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' %}active opened{% endif %}" onclick="toggleNavSubmenu(this)">
-                        <div style="display: flex; align-items: center; gap: 0.75rem;">
-                            <i class="fa-solid fa-flag"></i>
-                            <span>피싱 훈련</span>
-                        </div>
-                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
-                    </button>
-                    <ul class="nav-sub-menu {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' %}open{% endif %}">
+                    <div class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' %}active{% endif %}">
+                        <i class="fa-solid fa-flag"></i>
+                        <span>피싱 훈련</span>
+                    </div>
+                    <ul class="nav-sub-menu open">
                         <li>
                             <a href="/campaigns" class="nav-sub-item {% if active_tab == 'campaigns_list' %}active{% endif %}">
                                 <i class="fa-solid fa-list-check"></i>
