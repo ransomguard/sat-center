@@ -15,7 +15,7 @@ from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
 from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
 from app.core.security import get_client_ip
-from app.core.landing import LANDING_PAGES, landing_page_options
+from app.core.landing import landing_page_slugs, landing_page_labels
 from app.core.posters import POSTERS, poster_options
 from app.models.user import User, Department
 from app.services.landing_service import record_landing_click, record_result_view_events
@@ -90,7 +90,7 @@ async def _render_page(
             "mailtrap_configured": is_mailtrap_configured(),
             "email_templates": get_available_templates(),
             "default_template_id": DEFAULT_TEMPLATE_ID,
-            "landing_pages": landing_page_options(),
+            "landing_pages": landing_page_labels(),
             "posters": poster_options(),
         }
     )
@@ -253,7 +253,7 @@ async def _render_email_landing(request: Request, token: str = "", db: AsyncSess
     if not token:
         raise HTTPException(status_code=404)
 
-    template_id = request.url.path.split("/")[-1].replace("-", "_")  # URL 경로에서 템플릿 ID 추출 (예: naver-login -> naver_login)
+    template_id = request.url.path.split("/")[2].replace("-", "_")  # URL 경로에서 템플릿 ID 추출 (예: naver-login -> naver_login)
     client_ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent")
     user_info = await record_landing_click(db, token, client_ip, user_agent, template_id)
@@ -266,14 +266,16 @@ async def _render_email_landing(request: Request, token: str = "", db: AsyncSess
         context={
             **user_info,
             "token": token,
+            "base_url": settings.BASE_URL.rstrip("/"),
             "api_base": settings.API_V1_STR,
             "target_masked_email": masked_email,
         },
     )
 
 
-for _landing_path in LANDING_PAGES:
-    app.add_api_route(f"/landing/{_landing_path}", _render_email_landing, methods=["GET"], include_in_schema=False)
+for _landing_slug in landing_page_slugs():
+    app.add_api_route(f"/landing/{_landing_slug}", _render_email_landing, methods=["GET"], include_in_schema=False)
+    app.add_api_route(f"/landing/{_landing_slug}/", _render_email_landing, methods=["GET"], include_in_schema=False)
 
 track_actions = {
     "mail_open": "이메일 오픈",

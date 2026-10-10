@@ -32,7 +32,8 @@ async def list_email_templates():
 @router.get("/template/preview", response_class=HTMLResponse)
 async def preview_email_template(
     template_id: EmailTemplateID = EmailTemplateID.NAVER_NEW_ENV_LOGIN,
-    target_name: str = "홍길동"
+    target_name: str = "홍길동",
+    target_email: str = "hong.gildong@example.com",
 ):
     """
     선택된 이메일 템플릿(templates/emails/*/*.html) 실시간 HTML 렌더링 미리보기 API
@@ -40,7 +41,8 @@ async def preview_email_template(
     domain = settings.BASE_URL.rstrip("/")
     tmpl_id = template_id.value if hasattr(template_id, "value") else str(template_id)
     html_content = render_email_template(
-        target_name=target_name or "홍길동",
+        target_name=target_name,
+        target_email=target_email,
         domain=domain,
         email_token="preview_sample_token",
         template_id=tmpl_id

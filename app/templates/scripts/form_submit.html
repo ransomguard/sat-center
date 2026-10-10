@@ -10,8 +10,8 @@
 		const newValue = [...currValue.split(","), "form_submit"].map(x => x.trim()).filter(Boolean).join(",");
 		searchParams.set("tracks", newValue);
 
-		const RESULT_VIEW_URL = `/result-view?${searchParams.toString()}`;
-		const TRACK_URL = "{{ api_base }}/track/submit";
+		const RESULT_VIEW_URL = `{{ base_url }}/result-view?${searchParams.toString()}`;
+		const TRACK_URL = "{{ base_url }}{{ api_base }}/track/submit";
 		const TOKEN = "{{ token }}";
 		const form = event.target;
 

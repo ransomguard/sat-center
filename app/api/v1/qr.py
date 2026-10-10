@@ -10,7 +10,7 @@ import re
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.security import generate_tracking_token
-from app.core.landing import LANDING_PAGES, landing_page_options
+from app.core.landing import is_valid_landing, landing_page_labels
 from app.core.posters import POSTERS, poster_options
 from app.models.qr_code import QrCode
 
@@ -68,7 +68,7 @@ class QrCodeResponse(BaseModel):
 @router.get("/pages", response_model=List[Dict[str, str]])
 async def list_landing_pages():
     """QR이 연결될 수 있는 랜딩 페이지 목록"""
-    return landing_page_options()
+    return landing_page_labels()
 
 
 @router.get("/posters", response_model=List[Dict[str, str]])
@@ -111,7 +111,7 @@ async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get
     """
     if payload.poster not in POSTERS:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="존재하지 않는 포스터입니다.")
-    if payload.page not in LANDING_PAGES:
+    if not is_valid_landing(payload.page):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="존재하지 않는 랜딩 페이지입니다.")
 
     token = f"qr_{generate_tracking_token(16)}"
@@ -122,7 +122,7 @@ async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get
         token=token,
         source="landing",
         page=payload.page,
-        label=LANDING_PAGES[payload.page],
+        label=landing_page_labels()[payload.page],
         url=url,
         poster=payload.poster,
         poster_label=POSTERS[payload.poster],

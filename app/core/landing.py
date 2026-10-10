@@ -8,15 +8,19 @@
 """
 from typing import List, Dict
 
-LANDING_PAGES: Dict[str, str] = {
+_LANDING_PAGES: Dict[str, str] = {
     "naver-login": "네이버 로그인",
 }
 
 
+def landing_page_slugs() -> List[str]:
+    return list(_LANDING_PAGES.keys())
+
+
 def is_valid_landing(slug: str) -> bool:
-    return slug in LANDING_PAGES
+    return slug in _LANDING_PAGES
 
 
-def landing_page_options() -> List[Dict[str, str]]:
+def landing_page_labels() -> List[Dict[str, str]]:
     """select box 등에서 쓰기 좋은 [{slug, label}] 형태 목록 반환."""
-    return [{"slug": slug, "label": label} for slug, label in LANDING_PAGES.items()]
+    return [{"slug": slug, "label": label} for slug, label in _LANDING_PAGES.items()]

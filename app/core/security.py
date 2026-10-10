@@ -62,6 +62,6 @@ def mask_email(value: str) -> str:
     if not email_id:
         return ""
 
-    email_id_length = len(email_id)
-    masked_email = f"{email_id[:email_id_length//2]}{"*" * email_id_length}" if email_id else None
+    length = len(email_id) // 2
+    masked_email = f"{email_id[:length]}{"*" * length}" if email_id else None
     return masked_email

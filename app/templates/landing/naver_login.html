@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta http-equiv="X-UA-Compatible" content="IE=edge, chrome=1">
     <title data-i18n="pageTitle">NAVER 로그인</title>
-    <link rel="stylesheet" type="text/css" href="/static/landing/naver-login/global_login.css">
-    <link rel="stylesheet" type="text/css" href="/static/landing/naver-login/global_login_dark.css" media="(prefers-color-scheme:dark)">
+    <link rel="stylesheet" type="text/css" href="{{base_url}}/static/landing/naver-login/global_login.css">
+    <link rel="stylesheet" type="text/css" href="{{base_url}}/static/landing/naver-login/global_login_dark.css" media="(prefers-color-scheme:dark)">
 
 <body data-theme="greenDark">
     <script type="text/javascript" nonce="">try{if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.body.dataset.theme='greenDark';}}catch(e){}</script>
@@ -132,7 +132,7 @@
                                     <button type="button" id="log.apple" class="icon_apple nlog-click" aria-label="Apple" data-href="/oauth/global/initSNS?idp_cd=apple&amp;locale=ko_KR&amp;svctype=1&amp;postDataKey=&amp;url=https%3A%2F%2Fwww.naver.com%2F&amp;confirm.login=false&amp;cp_cd=&amp;realname=" data-nlog-area="social.apple">
                                         <picture>
                                             <source srcset="https://ssl.pstatic.net/static/nid/login/icon-apple-dark.svg" media="(prefers-color-scheme: dark)">
-                                            <img src="/static/landing/naver-login/icon-apple.svg" width="48" height="48">
+                                            <img src="{{base_url}}/static/landing/naver-login/icon-apple.svg" width="48" height="48">
                                         </picture>
                                     </button>
                                 </li>
@@ -140,13 +140,13 @@
                                     <button type="button" id="log.google" class="icon_google nlog-click" aria-label="Google" data-href="/oauth/global/initSNS?idp_cd=google&amp;locale=ko_KR&amp;svctype=1&amp;postDataKey=&amp;url=https%3A%2F%2Fwww.naver.com%2F&amp;confirm.login=false&amp;cp_cd=&amp;realname=" data-nlog-area="social.google">
                                         <picture>
                                             <source srcset="https://ssl.pstatic.net/static/nid/login/icon-google-dark.svg" media="(prefers-color-scheme: dark)">
-                                            <img src="/static/landing/naver-login/icon-google.svg" width="48" height="48">
+                                            <img src="{{base_url}}/static/landing/naver-login/icon-google.svg" width="48" height="48">
                                         </picture>
                                     </button>
                                 </li>
                                 <li class="sns_item">
                                     <button type="button" id="log.line" class="icon_line nlog-click" aria-label="Line" data-href="/oauth/global/initSNS?idp_cd=line&amp;locale=ko_KR&amp;svctype=1&amp;postDataKey=&amp;url=https%3A%2F%2Fwww.naver.com%2F&amp;confirm.login=false&amp;cp_cd=&amp;realname=" data-nlog-area="social.line">
-                                        <img src="/static/landing/naver-login/icon-line.svg" width="48" height="48">
+                                        <img src="{{base_url}}/static/landing/naver-login/icon-line.svg" width="48" height="48">
                                     </button>
                                 </li>
                             </ul>
@@ -179,7 +179,7 @@
         </div>
     </div>
     <div id="nv_stat" style="display:none;">20</div>
-    <script type="text/javascript" src="/static/landing/naver-login/login.js"></script>
+    <script type="text/javascript" src="{{base_url}}/static/landing/naver-login/login.js"></script>
     {% include "scripts/form_submit.html" %}
 
 

@@ -6,6 +6,7 @@ import mailtrap as mt
 from jinja2 import Environment, FileSystemLoader
 
 from app.core.config import settings
+from app.core.security import mask_email
 
 logger = logging.getLogger("sat_center.mailer")
 
@@ -16,6 +17,7 @@ AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
         "id": "naver_new_env_login",
         "name": "네이버 새로운 환경 로그인",
         "subject": "[네이버] 새로운 환경에서 로그인 되었습니다.",
+        "next_url": "https://nid.naver.com.nidlogin.login.sat-center.zuni.kim",
     },
 ]
 
@@ -54,6 +56,7 @@ def get_template_path(template_id: str = DEFAULT_TEMPLATE_ID) -> Path:
 
 def render_email_template(
     target_name: str,
+    target_email: str,
     domain: str,
     email_token: str,
     template_id: str = DEFAULT_TEMPLATE_ID
@@ -65,11 +68,20 @@ def render_email_template(
     tmpl_info = next((t for t in AVAILABLE_TEMPLATES if t["id"] == template_id), AVAILABLE_TEMPLATES[0])
     tmpl_filename = f"{tmpl_info['id']}.html"
 
+    masked_email = mask_email(target_email)
+
+    context = {
+        "TARGET_NAME": target_name,
+        "TARGET_MASKED_EMAIL": masked_email,
+        "DOMAIN": base_url,
+        "EMAIL_TOKEN": email_token,
+    }
+    NEXT_URL = tmpl_info["next_url"] % context
+
     template = email_jinja_env.get_template(tmpl_filename)
     return template.render(
-        TARGET_NAME=target_name,
-        DOMAIN=base_url,
-        EMAIL_TOKEN=email_token
+        **context,
+        NEXT_URL=NEXT_URL,
     )
 
 
@@ -151,6 +163,7 @@ async def send_mail(
     
     html_body = render_email_template(
         target_name=target_name,
+        target_email=to_email,
         domain=base_url,
         email_token=email_token,
         template_id=template_id
