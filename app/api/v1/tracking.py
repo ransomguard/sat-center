@@ -215,18 +215,32 @@ async def track_form_submit(
     if qr:
         payload_details.update(qr_payload_tag(qr))
 
-    event = EventLog(
-        event_type=EventType.FORM_SUBMIT,
-        token=token,
-        user_id=user_id,
-        campaign_id=campaign_id,
-        is_simulation=payload.is_simulation,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
-    )
-    db.add(event)
-    await db.commit()
+    # 폼 전송은 (token, form_submit, user_id)별 최초 1회만 기록한다. (재전송 시 중복 행 생성 방지)
+    # user_id까지 키에 포함하여, 공유 토큰인 QR(여러 직원이 같은 포스터)에서도 서로 다른 사용자는
+    # 각각 기록되고 동일 사용자의 재전송만 건너뛴다. (토큰이 없으면 식별 불가하므로 매번 기록)
+    submit_exists = None
+    if token:
+        submit_exists = (await db.execute(
+            select(EventLog.id).where(
+                EventLog.token == token,
+                EventLog.event_type == EventType.FORM_SUBMIT,
+                EventLog.user_id == user_id if user_id is not None else EventLog.user_id.is_(None),
+            ).limit(1)
+        )).scalar_one_or_none()
+
+    if not submit_exists:
+        db.add(EventLog(
+            event_type=EventType.FORM_SUBMIT,
+            token=token,
+            user_id=user_id,
+            campaign_id=campaign_id,
+            is_simulation=payload.is_simulation,
+            ip_address=client_ip,
+            user_agent=user_agent,
+            payload_details=payload_details
+        ))
+        await db.commit()
+        await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
 
     # QR 유입 폼 전송이면: 랜딩 접속(scan) 당시 user_id=None으로 기록된 QR_SCAN을
     # 이번에 식별된 사용자가 스캔한 것으로 소급 귀속한다. (recompute 이전에 수행하여 점수 집계에 포함)
@@ -235,7 +249,6 @@ async def track_form_submit(
 
     if not payload.is_simulation and not is_late:
         await recompute_user_score(db, user_id)
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
 
     return {
         "status": "recorded",

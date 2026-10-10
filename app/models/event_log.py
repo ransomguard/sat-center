@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, Text, Enum, ForeignKey, func, JSON, Boolean
+from sqlalchemy import String, Integer, DateTime, Text, Enum, ForeignKey, JSON, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import Optional
@@ -35,7 +35,9 @@ class EventLog(Base):
     user_agent: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     payload_details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
-    timestamp: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+    # 서버 로컬 시간(TZ=Asia/Seoul) 기준으로 기록. func.now()(SQLite=UTC) 대신 datetime.now 사용하여
+    # 명시 timestamp(datetime.now())와 기본값의 기준(TZ)을 일치시킨다.
+    timestamp: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
 
     user: Mapped[Optional["User"]] = relationship("User", back_populates="event_logs")
     campaign: Mapped[Optional["Campaign"]] = relationship("Campaign", back_populates="event_logs")

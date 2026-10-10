@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, Dict, Any, List
-from datetime import datetime, timezone
+from datetime import datetime
 
 from app.core.database import get_db
 from app.models.email_dispatch import EmailDispatch
@@ -86,7 +86,8 @@ def _to_bool(value: Any) -> bool:
 
 def _parse_timestamp(value: Any) -> Optional[datetime]:
     try:
-        return datetime.fromtimestamp(int(value), tz=timezone.utc).replace(tzinfo=None)
+        # 서버 로컬 시간(TZ=Asia/Seoul) 기준 naive datetime으로 변환 (다른 이벤트 타임스탬프와 기준 통일)
+        return datetime.fromtimestamp(int(value))
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 

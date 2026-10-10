@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, Enum, ForeignKey, func, Text
+from sqlalchemy import String, Integer, DateTime, Enum, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import Optional
@@ -24,6 +24,6 @@ class TrainingEquipment(Base):
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     creator: Mapped[Optional["User"]] = relationship("User")

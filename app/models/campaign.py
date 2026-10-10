@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, Text, Enum, ForeignKey, func, JSON
+from sqlalchemy import String, Integer, DateTime, Text, Enum, ForeignKey, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import List, Optional
@@ -22,7 +22,7 @@ class MailTemplate(Base):
     sender_name: Mapped[str] = mapped_column(String(100))
     sender_email: Mapped[str] = mapped_column(String(255))
     body_html: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     campaigns: Mapped[List["Campaign"]] = relationship("Campaign", back_populates="template")
 
@@ -42,7 +42,7 @@ class Campaign(Base):
     template_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     status: Mapped[CampaignStatus] = mapped_column(Enum(CampaignStatus), default=CampaignStatus.DRAFT)
     template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("mail_templates.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 

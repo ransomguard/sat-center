@@ -332,6 +332,38 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
 
 
 @pytest.mark.asyncio
+async def test_email_open_click_submit_recorded_once_per_token():
+    """같은 email_token에 대해 개봉/클릭/폼제출이 각각 최초 1건만 기록된다(재접속·재전송해도 중복 없음)."""
+    from app.models.email_dispatch import EmailDispatch
+
+    token = "emt_dedup_all_1"
+    async with AsyncSessionLocal() as session:
+        session.add(EmailDispatch(
+            email_token=token, user_id=5, target_email="yujin.choi@company.com",
+            target_name="최유진", template_id="naver_new_env_login",
+            subject="[보안] 알림", is_simulation=False, status="sent",
+        ))
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 랜딩 3회 접속 (클릭+암묵 개봉)
+        for _ in range(3):
+            await ac.get(f"/landing/naver-login?token={token}")
+        # 폼 전송 3회
+        for _ in range(3):
+            await ac.post("/api/v1/track/submit", json={
+                "token": token, "is_simulation": False,
+                "submitted_email_or_id": "yujin.choi@company.com", "submitted_password": "pw123456",
+            })
+
+        events = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+                  if e.get("token") == token]
+        counts = {t: sum(1 for e in events if e["event_type"] == t)
+                  for t in ("email_open", "link_click", "form_submit")}
+        assert counts == {"email_open": 1, "link_click": 1, "form_submit": 1}
+
+
+@pytest.mark.asyncio
 async def test_result_view_mail_open_only_detects_logs_and_scores():
     """메일 오픈만으로 landing 없이 result-view로 바로 접근해도
     email_token으로 사용자 탐지 + EMAIL_OPEN 로깅 + 점수(-10)까지 반영된다."""

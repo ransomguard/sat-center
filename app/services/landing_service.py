@@ -89,18 +89,26 @@ async def record_landing_click(
     if is_late:
         payload_details["late_event"] = True
 
-    event = EventLog(
-        event_type=EventType.LINK_CLICK,
-        token=token,
-        user_id=dispatch.user_id,
-        campaign_id=campaign_id,
-        is_simulation=dispatch.is_simulation,
-        ip_address=(client_ip or "0.0.0.0")[:45],
-        user_agent=(user_agent or "Unknown")[:500],
-        payload_details=payload_details,
-    )
-    db.add(event)
-    await db.commit()
+    # 링크 클릭은 (token, link_click)별 최초 1회만 기록한다. (재방문 시 중복 행 생성 방지)
+    click_exists = (await db.execute(
+        select(EventLog.id).where(
+            EventLog.token == token,
+            EventLog.event_type == EventType.LINK_CLICK,
+        ).limit(1)
+    )).scalar_one_or_none()
+    if not click_exists:
+        db.add(EventLog(
+            event_type=EventType.LINK_CLICK,
+            token=token,
+            user_id=dispatch.user_id,
+            campaign_id=campaign_id,
+            is_simulation=dispatch.is_simulation,
+            ip_address=(client_ip or "0.0.0.0")[:45],
+            user_agent=(user_agent or "Unknown")[:500],
+            payload_details=payload_details,
+        ))
+        await db.commit()
+        await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
     # 링크 클릭은 개봉을 전제하므로, 접속 시각을 개봉 시각으로 기록합니다.
     # (개봉은 웹훅을 쓰지 않고 landing/result-view 실제 접속으로만 집계. 이미 기록돼 있으면 무시)
@@ -124,7 +132,6 @@ async def record_landing_click(
 
     if not dispatch.is_simulation and not is_late:
         await recompute_user_score(db, dispatch.user_id)
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
 
     info["recorded"] = True
     return info

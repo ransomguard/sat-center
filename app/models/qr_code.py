@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, func
+from sqlalchemy import String, Integer, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime
 from typing import Optional
@@ -25,4 +25,4 @@ class QrCode(Base):
     qr_file: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # 업로드 QR 파일명 (upload 모드)
     poster: Mapped[str] = mapped_column(String(100))        # 홍보 포스터 slug
     poster_label: Mapped[str] = mapped_column(String(150))  # 포스터 표시명
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)

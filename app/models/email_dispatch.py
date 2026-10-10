@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, ForeignKey, func, Boolean
+from sqlalchemy import String, Integer, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import Optional
@@ -24,7 +24,7 @@ class EmailDispatch(Base):
 
     is_simulation: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     status: Mapped[str] = mapped_column(String(50), default="sent")
-    sent_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
 
     user: Mapped[Optional["User"]] = relationship("User")
     campaign: Mapped[Optional["Campaign"]] = relationship("Campaign", back_populates="dispatches")

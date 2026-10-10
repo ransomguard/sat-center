@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, DateTime, Enum, ForeignKey, func
+from sqlalchemy import String, Integer, DateTime, Enum, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import Optional
@@ -29,6 +29,6 @@ class Device(Base):
     ipv6_address: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     device_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
 
-    registered_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    registered_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     user: Mapped["User"] = relationship("User", back_populates="devices")
