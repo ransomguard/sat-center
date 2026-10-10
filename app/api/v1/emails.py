@@ -16,7 +16,8 @@ from app.schemas.email import (
 )
 from app.core.mailer import (
     render_email_template,
-    get_available_templates
+    get_available_templates,
+    PREVIEW_EMAIL_TOKEN
 )
 from app.services.mail_service import execute_email_send
 
@@ -44,7 +45,7 @@ async def preview_email_template(
         target_name=target_name,
         target_email=target_email,
         domain=domain,
-        email_token="preview_sample_token",
+        email_token=PREVIEW_EMAIL_TOKEN,
         template_id=tmpl_id
     )
     return HTMLResponse(content=html_content, status_code=200)

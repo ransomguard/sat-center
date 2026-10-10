@@ -19,6 +19,7 @@ from app.schemas.tracking import (
     WifiConnectPayload
 )
 from app.core.events import stats_broadcaster
+from app.core.mailer import PREVIEW_EMAIL_TOKEN
 from app.services.score_service import recompute_user_score
 from app.services.campaign_service import resolve_campaign_for_token
 from app.services.qr_service import resolve_qr_for_token, qr_payload_tag, attribute_qr_scan_to_user
@@ -186,6 +187,8 @@ async def track_form_submit(
     user_agent = request.headers.get("user-agent", "Unknown")
 
     token = payload.token
+    # 템플릿 미리보기 토큰은 실제 사용자 훈련이 아니므로 강제로 시뮬레이션 데이터로 처리한다.
+    is_simulation = payload.is_simulation or token == PREVIEW_EMAIL_TOKEN
     # 토큰은 선택값입니다. 없거나 미등록(TrainingEquipment 불일치)이어도 수집합니다.
     is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
 
@@ -196,7 +199,7 @@ async def track_form_submit(
     submitted_account = payload.submitted_email_or_id or user_email
     payload_details = {
         "equipment_name": eq_name or "Test Simulation Equipment",
-        "is_simulation": payload.is_simulation,
+        "is_simulation": is_simulation,
         "status": "warning_credentials_submitted",
         "user_id": user_id,
         "user_name": user_name,
@@ -234,7 +237,7 @@ async def track_form_submit(
             token=token,
             user_id=user_id,
             campaign_id=campaign_id,
-            is_simulation=payload.is_simulation,
+            is_simulation=is_simulation,
             ip_address=client_ip,
             user_agent=user_agent,
             payload_details=payload_details
@@ -244,10 +247,10 @@ async def track_form_submit(
 
     # QR 유입 폼 전송이면: 랜딩 접속(scan) 당시 user_id=None으로 기록된 QR_SCAN을
     # 이번에 식별된 사용자가 스캔한 것으로 소급 귀속한다. (recompute 이전에 수행하여 점수 집계에 포함)
-    if qr and user_id and not payload.is_simulation:
+    if qr and user_id and not is_simulation:
         await attribute_qr_scan_to_user(db, token, user_id, client_ip, user_name, user_email)
 
-    if not payload.is_simulation and not is_late:
+    if not is_simulation and not is_late:
         await recompute_user_score(db, user_id)
 
     return {
@@ -258,7 +261,7 @@ async def track_form_submit(
         "equipment_name": eq_name or "Test Simulation Equipment",
         "user_name": user_name,
         "user_email": user_email,
-        "is_simulation": payload.is_simulation,
+        "is_simulation": is_simulation,
         "message": f"로그인 폼 제출 감지 (사용자 탐지: {detection_method})"
     }
 

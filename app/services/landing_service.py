@@ -6,6 +6,7 @@ from sqlalchemy import select
 from app.models.email_dispatch import EmailDispatch
 from app.models.event_log import EventLog, EventType
 from app.core.events import stats_broadcaster
+from app.core.mailer import PREVIEW_EMAIL_TOKEN
 from app.services.score_service import recompute_user_score
 from app.services.campaign_service import resolve_campaign_for_token
 from app.services.email_event_service import upsert_email_open
@@ -65,6 +66,50 @@ async def record_landing_click(
             await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "qr_scan"})
             info["recorded"] = True
             info["via_qr"] = True
+            return info
+
+        if token == PREVIEW_EMAIL_TOKEN:
+            # 템플릿 미리보기 토큰: 실제 사용자 없이 '시뮬레이션 데이터'로 클릭+개봉을 기록한다.
+            click_exists = (await db.execute(
+                select(EventLog.id).where(
+                    EventLog.token == token,
+                    EventLog.event_type == EventType.LINK_CLICK,
+                ).limit(1)
+            )).scalar_one_or_none()
+            if not click_exists:
+                db.add(EventLog(
+                    event_type=EventType.LINK_CLICK,
+                    token=token,
+                    user_id=None,
+                    campaign_id=None,
+                    is_simulation=True,
+                    ip_address=(client_ip or "0.0.0.0")[:45],
+                    user_agent=(user_agent or "Unknown")[:500],
+                    payload_details={
+                        "is_simulation": True,
+                        "user_id": None,
+                        "detection_method": "email_preview_click",
+                        "template_id": template_id,
+                    },
+                ))
+                await db.commit()
+                await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
+            # 클릭은 개봉을 전제 -> 개봉도 시뮬레이션으로 보강(멱등)
+            await upsert_email_open(
+                db,
+                token=token,
+                occurred_at=datetime.now(),
+                user_id=None,
+                campaign_id=None,
+                is_simulation=True,
+                is_late=False,
+                detection_method="email_preview_open",
+                ip_address=client_ip,
+                user_agent=user_agent,
+                extra={"template_id": template_id},
+            )
+            info["recorded"] = True
+            info["is_preview"] = True
             return info
         return info
 

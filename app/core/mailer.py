@@ -12,6 +12,10 @@ logger = logging.getLogger("sat_center.mailer")
 
 
 DEFAULT_TEMPLATE_ID = "naver_new_env_login"
+
+# 템플릿 미리보기(/emails/preview)에서 사용하는 이메일 토큰.
+# 이 토큰으로 들어온 landing/폼제출 이벤트는 '시뮬레이션 데이터'로 분리 기록된다.
+PREVIEW_EMAIL_TOKEN = "preview_sample_token"
 AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
     {
         "id": "naver_new_env_login",

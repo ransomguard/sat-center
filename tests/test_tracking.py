@@ -332,6 +332,36 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
 
 
 @pytest.mark.asyncio
+async def test_preview_token_logged_as_simulation():
+    """템플릿 미리보기 토큰은 landing/폼제출 시 기록하되 '시뮬레이션 데이터'로 분리된다."""
+    from app.core.mailer import PREVIEW_EMAIL_TOKEN
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 미리보기 메일 링크 클릭(landing) -> 클릭+개봉 기록(시뮬레이션)
+        res = await ac.get(f"/landing/naver-login?token={PREVIEW_EMAIL_TOKEN}")
+        assert res.status_code == 200
+
+        # 폼 제출 (payload는 is_simulation=false여도 preview 토큰이면 강제 시뮬레이션)
+        r = await ac.post("/api/v1/track/submit", json={
+            "token": PREVIEW_EMAIL_TOKEN, "is_simulation": False,
+            "submitted_email_or_id": "preview@example.com", "submitted_password": "pw1234",
+        })
+        assert r.status_code == 200
+        assert r.json()["is_simulation"] is True
+
+        # 실제 피드(기본)에는 미리보기 이벤트가 안 나온다
+        real = [e for e in (await ac.get("/api/v1/stats/events")).json() if e.get("token") == PREVIEW_EMAIL_TOKEN]
+        assert real == []
+
+        # 시뮬레이션 포함 피드에는 개봉/클릭/제출이 모두 시뮬레이션으로 기록
+        sim = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+               if e.get("token") == PREVIEW_EMAIL_TOKEN]
+        types = {e["event_type"] for e in sim}
+        assert {"email_open", "link_click", "form_submit"} <= types
+        assert all(e["is_simulation"] for e in sim)
+
+
+@pytest.mark.asyncio
 async def test_events_filter_by_user_campaign_token():
     """상세 모달용: /stats/events가 user_id/campaign_id/token으로 관련 이벤트만 필터링한다."""
     from app.models.email_dispatch import EmailDispatch
