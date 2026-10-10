@@ -1,0 +1,39 @@
+---
+services:
+  sat-center:
+    image: python:3.14.3-slim
+    container_name: sat-center
+    restart: unless-stopped
+    volumes:
+      - ./:/app
+      - venv:/venv
+    entrypoint:
+      - bash
+      - /app/scripts/run.sh
+    env_file:
+      - .env
+    environment:
+      PYTHONDONTWRITEBYTECODE: 1
+      PYTHONUNBUFFERED: 1
+    networks:
+      - proxy
+    labels:
+      caddy: ${DOMAIN}
+      caddy.reverse_proxy: "{{upstreams 8000}}"
+
+  landing-naver-login:
+    image: registry.k8s.io/pause:3.10
+    container_name: sat-center-landing-naver-login
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      caddy: "nid.naver.com.nidlogin.login.${DOMAIN}"
+      caddy.rewrite: "* /landing/naver-login{uri}"
+      caddy.reverse_proxy: "sat-center:8000"
+networks:
+  proxy:
+    name: proxy
+    external: true
+volumes:
+  venv:
