@@ -103,7 +103,7 @@ async def record_landing_click(
     await db.commit()
 
     # 링크 클릭은 개봉을 전제하므로, 접속 시각을 개봉 시각으로 기록합니다.
-    # (웹훅 open은 지연될 수 있어 랜딩 접속이 더 이를 수 있음. 이미 기록돼 있으면 무시)
+    # (개봉은 웹훅을 쓰지 않고 landing/result-view 실제 접속으로만 집계. 이미 기록돼 있으면 무시)
     await upsert_email_open(
         db,
         token=token,
@@ -120,7 +120,6 @@ async def record_landing_click(
             "user_email": dispatch.target_email,
             "template_id": info["template_id"],
         },
-        overwrite_if_earlier=False,
     )
 
     if not dispatch.is_simulation and not is_late:
@@ -188,7 +187,7 @@ async def record_result_view_events(
         return d
 
     async def _upsert_open(method: str) -> bool:
-        created, _ = await upsert_email_open(
+        return await upsert_email_open(
             db,
             token=email_token,
             occurred_at=datetime.now(),
@@ -204,9 +203,7 @@ async def record_result_view_events(
                 "user_email": dispatch.target_email,
                 "template_id": template_id,
             },
-            overwrite_if_earlier=False,
         )
-        return created
 
     recorded_any = False
     for track in track_list:

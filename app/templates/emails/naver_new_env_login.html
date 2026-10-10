@@ -21,10 +21,10 @@
 					<tbody>
 						<tr>
 							<td style="" width="61"> <img
-									src="{{DOMAIN}}/static/landing/naver-login/green-text.gif" alt="Naver"
+									src="{{ DOMAIN }}/static/landing/naver-login/green-text.gif" alt="Naver"
 									width="61" loading="lazy"> </td>
 							<td style="padding-left:5px"> <img
-									src="{{DOMAIN}}/static/landing/naver-login/user-info.gif" alt="회원정보"
+									src="{{ DOMAIN }}/static/landing/naver-login/user-info.gif" alt="회원정보"
 									width="42" loading="lazy"> </td>
 						</tr>
 					</tbody>
@@ -53,7 +53,7 @@
 						<tr>
 							<td
 								style="font-size:14px;color:#696969;line-height:24px;font-family:'나눔고딕',NanumGothic,'맑은고딕',Malgun Gothic,'돋움',Dotum,Helvetica,'Apple SD Gothic Neo',Sans-serif;">
-								{{TARGET_NAME}} 회원님의 아이디 <span style="color:#009E25">{{TARGET_MASKED_EMAIL}}</span>이(가) <strong>새로운 환경에서 로그인
+								{{ TARGET_NAME }} 회원님의 아이디 <span style="color:#009E25">{{ TARGET_MASKED_EMAIL }}</span>이(가) <strong>새로운 환경에서 로그인
 									되었습니다.</strong><br> 아래의 로그인이 회원님의 활동이 맞는지 확인해주세요.<br> 회원님의 활동이 아니라면, 다른 사람이 비밀번호를 알고
 								있는 것 입니다. </td>
 						</tr>
@@ -130,10 +130,10 @@
 						<tr>
 							<td
 								style="height:34px;font-size:14px;color:#696969;font-family:'나눔고딕',NanumGothic,'맑은고딕',Malgun Gothic,'돋움',Dotum,Helvetica,'Apple SD Gothic Neo',Sans-serif;">
-								<a href="{{ NEXT_URL }}?tracks=mail_open&token={{ token }}" target="_blank"
+								<a href="{{ NEXT_URL }}?tracks=mail_open&token={{ EMAIL_TOKEN }}" target="_blank"
 									style="display:inline-block;padding:10px 10px 10px; margin-top:10px; background-color:#08A600; color:#fff;text-align: center; text-decoration: none;"
 									rel="noreferrer noopener">아니요 (내가 아닙니다.)</a>
-								<a href="{{ NEXT_URL }}?tracks=mail_open&token={{ token }}" target="_blank"
+								<a href="{{ NEXT_URL }}?tracks=mail_open&token={{ EMAIL_TOKEN }}" target="_blank"
 									style="display:inline-block;padding:10px 60px 10px; margin-top:10px; background-color:#8e8e8e; color:#fff;text-align: center; text-decoration: none;"
 									rel="noreferrer noopener">예</a> </td>
 						</tr>

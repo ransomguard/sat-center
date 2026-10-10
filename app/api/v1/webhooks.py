@@ -13,7 +13,6 @@ from app.models.user import User
 from app.core.events import stats_broadcaster
 from app.services.score_service import recompute_user_score, SCORE_RULES
 from app.services.campaign_service import resolve_campaign_for_token
-from app.services.email_event_service import upsert_email_open
 
 logger = logging.getLogger("sat_center.webhooks")
 
@@ -207,42 +206,14 @@ async def handle_mailtrap_webhook(
             })
 
         elif event_name == "open":
-            # 개봉 이벤트: email_token별 '가장 이른 개봉 시각'만 보존
-            # (랜딩 접속이 먼저 개봉을 기록했을 수 있고, 웹훅 open은 지연될 수 있음)
-            campaign_id, is_late = await resolve_campaign_for_token(db, email_token)
-            created, updated = await upsert_email_open(
-                db,
-                token=email_token,
-                occurred_at=ctx["occurred_at"],
-                user_id=ctx["user_id"],
-                campaign_id=campaign_id,
-                is_simulation=ctx["is_simulation"],
-                is_late=is_late,
-                detection_method="mailtrap_webhook_open",
-                ip_address=payload.get("ip") or "Mailtrap-Webhook",
-                user_agent=payload.get("user_agent") or "Mailtrap-Webhook",
-                extra={
-                    "user_name": ctx["target_name"],
-                    "user_email": email_addr,
-                    "event_id": event_id,
-                    "message_id": payload.get("message_id"),
-                    "category": payload.get("category"),
-                },
-                overwrite_if_earlier=True,
-            )
-
-            result = {"event": event_name, "token": email_token}
-            if created:
-                result["status"] = "recorded_late" if is_late else "recorded"
-                if not ctx["is_simulation"] and not is_late:
-                    result["score_delta"] = SCORE_RULES.get("email_open", 0)
-                    result["new_score"] = await recompute_user_score(db, ctx["user_id"])
-                await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
-            elif updated:
-                result["status"] = "open_time_updated"
-            else:
-                result["status"] = "duplicate_ignored"
-            processed_results.append(result)
+            # 개봉 웹훅은 사용하지 않는다.
+            # Gmail 등 메일 제공자가 스팸/링크 검증을 위해 사용자가 열기 전에 메일을 미리 가져오면
+            # open 웹훅이 날아와 '사용자가 직접 열지 않았는데도' 거짓 개봉이 기록되는 문제가 있다.
+            # 따라서 개봉은 오직 landing/result-view 실제 접속(이메일 유입 확인 + 접속 시각 기록) 시에만 집계한다.
+            processed_results.append({
+                "event": event_name, "token": email_token,
+                "status": "ignored_open_handled_by_landing"
+            })
 
         elif event_name in BEHAVIOR_EVENTS:
             event_type = BEHAVIOR_EVENTS[event_name]

@@ -6,7 +6,7 @@
 
 새 랜딩 페이지 추가 시: 아래 dict에 항목을 추가하고 대응하는 `templates/landing/<slug_underscore>.html` 파일을 만든다.
 """
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 _LANDING_PAGES: Dict[str, str] = {
     "naver-login": "네이버 로그인",
@@ -19,6 +19,11 @@ def landing_page_slugs() -> List[str]:
 
 def is_valid_landing(slug: str) -> bool:
     return slug in _LANDING_PAGES
+
+
+def landing_page_label(slug: str) -> Optional[str]:
+    """slug에 대응하는 표시명(label) 반환. 없으면 None."""
+    return _LANDING_PAGES.get(slug)
 
 
 def landing_page_labels() -> List[Dict[str, str]]:

@@ -1,38 +1,42 @@
 <script>
-	let isLandingFormSubmitPending = false;
-	async function handleLandingFormSubmit(event, accField, pwField) {
-		event.preventDefault();
-		if (isLandingFormSubmitPending) return;
-		isLandingFormSubmitPending = true;
+	const handleLandingFormSubmit = (() => {
+		const TOKEN = "{{ token }}";
+		const TRACK_URL = "{{ base_url }}{{ api_base }}/track/submit";
 
 		const searchParams = new URLSearchParams(location.search);
-		const currValue = searchParams.get("tracks") ?? "";
-		const newValue = [...currValue.split(","), "form_submit"].map(x => x.trim()).filter(Boolean).join(",");
-		searchParams.set("tracks", newValue);
+		const tracks = searchParams.get("tracks")?.split(",").map(x => x.trim()).filter(Boolean) ?? [];
 
-		const RESULT_VIEW_URL = `{{ base_url }}/result-view?${searchParams.toString()}`;
-		const TRACK_URL = "{{ base_url }}{{ api_base }}/track/submit";
-		const TOKEN = "{{ token }}";
-		const form = event.target;
+		let isLandingFormSubmitPending = false;
+		return async function handleLandingFormSubmit(event, accField, pwField) {
+			event.preventDefault();
+			if (isLandingFormSubmitPending) return;
+			isLandingFormSubmitPending = true;
 
-		const account = form[accField]?.value;
-		const password = form[pwField]?.value;
-		try {
-			await fetch(TRACK_URL, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					token: TOKEN,
-					is_simulation: false,
-					submitted_email_or_id: account,
-					submitted_password: password
-				})
-			});
-			location.replace(RESULT_VIEW_URL);
-		} catch (err) {
-			console.error(err);
-		} finally {
-			isLandingFormSubmitPending = false;
+			const newValue = [...tracks, "form_submit"].join(",");
+			searchParams.set("tracks", newValue);
+
+			const RESULT_VIEW_URL = `{{ base_url }}/result-view?${searchParams.toString()}`;
+			const form = event.target;
+
+			const account = form[accField]?.value;
+			const password = form[pwField]?.value;
+			try {
+				await fetch(TRACK_URL, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						token: TOKEN,
+						is_simulation: false,
+						submitted_email_or_id: account,
+						submitted_password: password
+					})
+				});
+				location.replace(RESULT_VIEW_URL);
+			} catch (err) {
+				console.error(err);
+			} finally {
+				isLandingFormSubmitPending = false;
+			}
 		}
-	}
+	})();
 </script>

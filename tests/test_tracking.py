@@ -332,6 +332,52 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
 
 
 @pytest.mark.asyncio
+async def test_result_view_mail_open_only_detects_logs_and_scores():
+    """메일 오픈만으로 landing 없이 result-view로 바로 접근해도
+    email_token으로 사용자 탐지 + EMAIL_OPEN 로깅 + 점수(-10)까지 반영된다."""
+    from app.models.email_dispatch import EmailDispatch
+
+    token = "emt_result_view_open_only_1"
+    async with AsyncSessionLocal() as session:
+        session.add(EmailDispatch(
+            email_token=token,
+            user_id=4,
+            target_email="minsu.park@company.com",
+            target_name="박민수",
+            template_id="naver_new_env_login",
+            subject="[보안] 새 환경 로그인 알림",
+            is_simulation=False,
+            status="sent",
+        ))
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        before = (await ac.get("/api/v1/users/4")).json()["security_score"]
+
+        # 메일 오픈만 -> result-view 직접 접근 (tracks=mail_open)
+        res = await ac.get(f"/result-view?email_token={token}&tracks=mail_open")
+        assert res.status_code == 200
+
+        # 1) 로깅 + 사용자 탐지: EMAIL_OPEN이 user_id=4로 기록
+        events = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+                  if e.get("token") == token]
+        opens = [e for e in events if e["event_type"] == "email_open"]
+        assert len(opens) == 1
+        assert opens[0]["user_id"] == 4
+
+        # 2) 점수화: 개봉 -10 반영
+        after = (await ac.get("/api/v1/users/4")).json()["security_score"]
+        assert after == before - 10
+
+        # 3) 멱등: 재접근해도 중복 기록·추가 감점 없음
+        await ac.get(f"/result-view?email_token={token}&tracks=mail_open")
+        events2 = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+                   if e.get("token") == token and e["event_type"] == "email_open"]
+        assert len(events2) == 1
+        assert (await ac.get("/api/v1/users/4")).json()["security_score"] == before - 10
+
+
+@pytest.mark.asyncio
 async def test_wifi_connect_tracking():
     """악성/훈련용 Wi-Fi 접속 탐지 수집 검증 (토큰 선택적: 미등록/누락도 수집)"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:

@@ -1,10 +1,11 @@
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.models.event_log import EventLog, EventType
+from app.core.events import stats_broadcaster
 
 
 async def upsert_email_open(
@@ -20,38 +21,24 @@ async def upsert_email_open(
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
-    overwrite_if_earlier: bool = False,
-) -> Tuple[bool, bool]:
+) -> bool:
     """
-    email_token별 EMAIL_OPEN 이벤트를 1건만 유지하며 '최초(가장 이른) 개봉 시각'을 보존합니다.
+    email_token별 EMAIL_OPEN 이벤트를 1건만 유지합니다. (개봉은 landing/result-view 실제 접속으로만 집계)
 
-    - 기존 EMAIL_OPEN이 없으면 occurred_at(없으면 현재시각)으로 새로 생성합니다.
-    - 기존이 있으면:
-        - overwrite_if_earlier=True 이고 occurred_at이 저장값보다 이르면 timestamp를 갱신합니다.
-        - 그 외에는 무시합니다.
-    반환값: (created, updated)
+    - 기존 EMAIL_OPEN이 없으면 occurred_at(없으면 현재시각=접속 시각)으로 새로 생성합니다.
+    - 이미 있으면 그대로 두고(시각 비교/갱신 없음) 중복 생성하지 않습니다.
+    반환값: created (신규 생성 여부)
     """
     ts = occurred_at or datetime.now()
 
-    existing = None
     if token:
         existing = (await db.execute(
-            select(EventLog)
+            select(EventLog.id)
             .where(EventLog.event_type == EventType.EMAIL_OPEN, EventLog.token == token)
-            .order_by(EventLog.timestamp.asc())
             .limit(1)
         )).scalar_one_or_none()
-
-    if existing:
-        updated = False
-        if overwrite_if_earlier and occurred_at is not None and occurred_at < existing.timestamp:
-            existing.timestamp = occurred_at
-            details = dict(existing.payload_details or {})
-            details["open_time_updated_by"] = detection_method
-            existing.payload_details = details
-            updated = True
-            await db.commit()
-        return False, updated
+        if existing:
+            return False
 
     payload_details: Dict[str, Any] = {
         "is_simulation": is_simulation,
@@ -79,4 +66,6 @@ async def upsert_email_open(
     )
     db.add(event)
     await db.commit()
-    return True, False
+    # 신규 개봉 생성 시에만 실시간 피드로 push (landing/result-view 공통 1회).
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "email_open"})
+    return True

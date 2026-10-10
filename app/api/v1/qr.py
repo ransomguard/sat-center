@@ -10,7 +10,7 @@ import re
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.security import generate_tracking_token
-from app.core.landing import is_valid_landing, landing_page_labels
+from app.core.landing import is_valid_landing, landing_page_labels, landing_page_label
 from app.core.posters import POSTERS, poster_options
 from app.models.qr_code import QrCode
 
@@ -122,7 +122,7 @@ async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get
         token=token,
         source="landing",
         page=payload.page,
-        label=landing_page_labels()[payload.page],
+        label=landing_page_label(payload.page),
         url=url,
         poster=payload.poster,
         poster_label=POSTERS[payload.poster],
