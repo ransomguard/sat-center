@@ -39,14 +39,15 @@ async def preview_email_template(
     """
     선택된 이메일 템플릿(templates/emails/*/*.html) 실시간 HTML 렌더링 미리보기 API
     """
-    domain = settings.BASE_URL.rstrip("/")
+    base_url = settings.BASE_URL.rstrip("/")
     tmpl_id = template_id.value if hasattr(template_id, "value") else str(template_id)
     html_content = render_email_template(
         target_name=target_name,
         target_email=target_email,
-        domain=domain,
+        base_url=base_url,
         email_token=PREVIEW_EMAIL_TOKEN,
-        template_id=tmpl_id
+        template_id=tmpl_id,
+        is_preview=True,
     )
     return HTMLResponse(content=html_content, status_code=200)
 

@@ -1,28 +1,49 @@
 import asyncio
 import logging
+import random
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 import mailtrap as mt
 from jinja2 import Environment, FileSystemLoader
+from datetime import datetime
 
 from app.core.config import settings
 from app.core.security import mask_email
+from app.schemas import EmailTemplateID
 
 logger = logging.getLogger("sat_center.mailer")
 
 
-DEFAULT_TEMPLATE_ID = "naver_new_env_login"
+DEFAULT_TEMPLATE_ID = EmailTemplateID.NAVER_NEW_ENV_LOGIN.value
 
 # 템플릿 미리보기(/emails/preview)에서 사용하는 이메일 토큰.
 # 이 토큰으로 들어온 landing/폼제출 이벤트는 '시뮬레이션 데이터'로 분리 기록된다.
 PREVIEW_EMAIL_TOKEN = "preview_sample_token"
 AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
     {
-        "id": "naver_new_env_login",
+        "id": EmailTemplateID.NAVER_NEW_ENV_LOGIN.value,
         "name": "네이버 새로운 환경 로그인",
         "subject": "[네이버] 새로운 환경에서 로그인 되었습니다.",
-        "next_url": "https://nid.naver.com.nidlogin.login.sat-center.zuni.kim",
+        "next_url": "https://nid.naver.com.nidlogin.login.%(DOMAIN)s",
+        "preview_path": "/landing/naver-login",
     },
+]
+
+# 피싱 미끼용 '의심스러운 해외 로그인 위치' 후보. 템플릿 렌더링마다 랜덤으로 1개 주입된다.
+# (고정값이 아니며, 같은 캠페인이라도 메일/렌더마다 달라진다.)
+SUSPICIOUS_LOGIN_LOCATIONS: List[str] = [
+    "해외 (러시아 / 모스크바 추정)",
+    "해외 (중국 / 베이징 추정)",
+    "해외 (미국 / 로스앤젤레스 추정)",
+    "해외 (브라질 / 상파울루 추정)",
+    "해외 (네덜란드 / 암스테르담 추정)",
+    "해외 (베트남 / 하노이 추정)",
+    "해외 (인도 / 뭄바이 추정)",
+    "해외 (독일 / 프랑크푸르트 추정)",
+    "해외 (나이지리아 / 라고스 추정)",
+    "해외 (우크라이나 / 키이우 추정)",
+    "해외 (튀르키예 / 이스탄불 추정)",
+    "해외 (인도네시아 / 자카르타 추정)",
 ]
 
 # Jinja2 Environment 초기화 (templates/emails 하위)
@@ -61,31 +82,41 @@ def get_template_path(template_id: str = DEFAULT_TEMPLATE_ID) -> Path:
 def render_email_template(
     target_name: str,
     target_email: str,
-    domain: str,
+    base_url: str,
     email_token: str,
-    template_id: str = DEFAULT_TEMPLATE_ID
+    template_id: str = DEFAULT_TEMPLATE_ID,
+    is_preview: bool = False,
 ) -> str:
     """
     선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링 (트래킹 픽셀 <img> 삭제)
     """
-    base_url = domain.rstrip("/")
+    base_url = base_url.rstrip("/")
+    domain = base_url.split("//")[1].split("/")[0]
     tmpl_info = next((t for t in AVAILABLE_TEMPLATES if t["id"] == template_id), AVAILABLE_TEMPLATES[0])
     tmpl_filename = f"{tmpl_info['id']}.html"
 
     masked_email = mask_email(target_email)
+    current_time = datetime.now()
+
+    landing_url = tmpl_info["preview_path"]
 
     context = {
         "TARGET_NAME": target_name,
+        "TARGET_EMAIL": target_email,
         "TARGET_MASKED_EMAIL": masked_email,
-        "DOMAIN": base_url,
+        "TIME": current_time.strftime("%Y-%m-%d %H:%M:%S"),
+        "LOCATION": random.choice(SUSPICIOUS_LOGIN_LOCATIONS),
+        "DOMAIN": domain,
+        "BASE_URL": base_url,
         "EMAIL_TOKEN": email_token,
     }
-    NEXT_URL = tmpl_info["next_url"] % context
+
+    next_url = landing_url if is_preview else (tmpl_info["next_url"] % context)
 
     template = email_jinja_env.get_template(tmpl_filename)
     return template.render(
         **context,
-        NEXT_URL=NEXT_URL,
+        NEXT_URL=next_url,
     )
 
 
@@ -168,7 +199,7 @@ async def send_mail(
     html_body = render_email_template(
         target_name=target_name,
         target_email=to_email,
-        domain=base_url,
+        base_url=base_url,
         email_token=email_token,
         template_id=template_id
     )

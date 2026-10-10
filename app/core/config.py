@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./sat_center.db"
 
     # Tracking & Beacon
+    DOMAIN: str = "localhost:8000"
     BASE_URL: str = "http://localhost:8000"
     BEACON_SECRET_TOKEN: str = "rg_ducky_secret_beacon_2026"
 

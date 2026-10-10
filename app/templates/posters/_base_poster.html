@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}홍보 포스터{% endblock %}</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif;
+            background: #eef2f7;
+            display: flex;
+            justify-content: center;
+            padding: 24px;
+        }
+        .poster {
+            width: 100%;
+            max-width: 520px;
+            background: {% block poster_bg %}linear-gradient(160deg, #00a000 0%, #005000 100%){% endblock %};
+            color: #fff;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+        }
+        .poster__head { padding: 40px 36px 20px; text-align: center; }
+        .poster__badge {
+            display: inline-block; font-size: 0.85rem; font-weight: 700;
+            background: rgba(255, 255, 255, 0.2); padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+        }
+        .poster__title { font-size: 2.1rem; font-weight: 800; line-height: 1.25; }
+        .poster__sub { margin-top: 14px; font-size: 1rem; opacity: 0.92; line-height: 1.5; }
+        .poster__qr {
+            margin: 24px 36px; background: #fff; border-radius: 16px; padding: 24px;
+            display: flex; flex-direction: column; align-items: center; gap: 12px;
+        }
+        .poster__qr img { width: 240px; height: 240px; display: block; }
+        .poster__qr p { color: #0f172a; font-weight: 700; font-size: 1.05rem; }
+        .poster__foot {
+            padding: 16px 36px 30px; text-align: center; font-size: 0.82rem; opacity: 0.85;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <div class="poster">
+        <div class="poster__head">
+            <div class="poster__badge">{% block badge %}{% endblock %}</div>
+            <div class="poster__title">{% block poster_title %}{% endblock %}</div>
+            <p class="poster__sub">{% block sub %}{% endblock %}</p>
+        </div>
+        <div class="poster__qr">
+            <img id="posterQr" alt="{% block qr_alt %}QR 코드{% endblock %}">
+            <p>{% block qr_caption %}QR 스캔 후 로그인{% endblock %}</p>
+        </div>
+        <div class="poster__foot">{% block foot %}{% endblock %}</div>
+    </div>
+
+    <div id="qrTmp" style="display:none;"></div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        (function () {
+            var qrImg = {{ (qr_img or '') | tojson }};
+            var url = {{ (url or '') | tojson }};
+            var target = document.getElementById('posterQr');
+            if (qrImg) { target.src = qrImg; return; }   // 저장된 QR 이미지 직접 삽입
+            if (!url) return;
+            var tmp = document.getElementById('qrTmp');
+            new QRCode(tmp, { text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+            setTimeout(function () {
+                var canvas = tmp.querySelector('canvas');
+                var img = tmp.querySelector('img');
+                var src = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+                if (src) target.src = src;
+            }, 150);
+        })();
+    </script>
+</body>
+</html>
