@@ -10,6 +10,7 @@ from typing import List, Dict, Optional
 
 _LANDING_PAGES: Dict[str, str] = {
     "naver-login": "네이버 로그인",
+    "kakao-login": "카카오 로그인",
 }
 
 

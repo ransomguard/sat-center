@@ -5,6 +5,7 @@ from typing import Optional
 
 class EmailTemplateID(str, Enum):
     NAVER_NEW_ENV_LOGIN = "naver_new_env_login"
+    KAKAO_NEW_ENV_LOGIN = "kakao_password_changed"
 
 
 class SendEmailRequest(BaseModel):

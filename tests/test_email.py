@@ -78,15 +78,16 @@ async def test_email_send_registered_user():
 
 @pytest.mark.asyncio
 async def test_list_email_templates():
-    """템플릿 목록 조회 API 테스트 (현재 미끼 템플릿: 네이버 새로운 환경 로그인 1종)"""
+    """템플릿 목록 조회 API 테스트 (현재 미끼 템플릿: 네이버 새환경 로그인, 카카오 비밀번호 변경 2종)"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         res = await ac.get("/api/v1/emails/templates")
         assert res.status_code == 200
         templates = res.json()
-        # 현재는 naver_new_env_login 단일 템플릿만 존재 (추후 확장 가능)
-        assert len(templates) == 1
         tmpl_ids = [t["id"] for t in templates]
+        # 현재 제공 템플릿: naver_new_env_login, kakao_password_changed (추후 확장 가능)
+        assert len(templates) == 2
         assert "naver_new_env_login" in tmpl_ids
+        assert "kakao_password_changed" in tmpl_ids
         assert all("name" in t for t in templates)
 
 

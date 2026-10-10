@@ -27,6 +27,13 @@ AVAILABLE_TEMPLATES: List[Dict[str, str]] = [
         "next_url": "https://nid.naver.com.nidlogin.login.%(DOMAIN)s",
         "preview_path": "/landing/naver-login",
     },
+    {
+        "id": EmailTemplateID.KAKAO_NEW_ENV_LOGIN.value,
+        "name": "카카오계정 비밀번호 변경",
+        "subject": "[Kakao] 카카오계정 비밀번호가 변경되었습니다.",
+        "next_url": "https://accounts.kakao.com.login.%(DOMAIN)s",
+        "preview_path": "/landing/kakao-login",
+    },
 ]
 
 # 피싱 미끼용 '의심스러운 해외 로그인 위치' 후보. 템플릿 렌더링마다 랜덤으로 1개 주입된다.

@@ -31,6 +31,17 @@ services:
       caddy: "nid.naver.com.nidlogin.login.${DOMAIN}"
       caddy.rewrite: "* /landing/naver-login{uri}"
       caddy.reverse_proxy: "sat-center:8000"
+
+  landing-kakao-login:
+    image: registry.k8s.io/pause:3.10
+    container_name: sat-center-landing-kakao-login
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      caddy: "accounts.kakao.com.login.${DOMAIN}"
+      caddy.rewrite: "* /landing/kakao-login{uri}"
+      caddy.reverse_proxy: "sat-center:8000"
 networks:
   proxy:
     name: proxy
