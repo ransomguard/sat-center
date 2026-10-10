@@ -332,6 +332,41 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
 
 
 @pytest.mark.asyncio
+async def test_events_filter_by_user_campaign_token():
+    """상세 모달용: /stats/events가 user_id/campaign_id/token으로 관련 이벤트만 필터링한다."""
+    from app.models.email_dispatch import EmailDispatch
+
+    token = "emt_filter_1"
+    async with AsyncSessionLocal() as session:
+        session.add(EmailDispatch(
+            email_token=token, user_id=6, target_email="jimin.kang@company.com",
+            target_name="강지민", template_id="naver_new_env_login",
+            subject="[보안] 알림", is_simulation=False, status="sent",
+        ))
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 랜딩 접속(클릭+개봉) + 폼 제출로 user 6 / token 이벤트 생성
+        await ac.get(f"/landing/naver-login?token={token}")
+        await ac.post("/api/v1/track/submit", json={
+            "token": token, "is_simulation": False,
+            "submitted_email_or_id": "jimin.kang@company.com", "submitted_password": "pw",
+        })
+
+        # token 필터: 해당 토큰 이벤트만
+        by_token = (await ac.get(f"/api/v1/stats/events?include_simulation=true&token={token}")).json()
+        assert by_token and all(e["token"] == token for e in by_token)
+
+        # user_id 필터: 해당 사용자 이벤트만
+        by_user = (await ac.get("/api/v1/stats/events?include_simulation=true&user_id=6")).json()
+        assert by_user and all(e["user_id"] == 6 for e in by_user)
+
+        # 무관한 사용자: 빈 결과
+        empty = (await ac.get("/api/v1/stats/events?include_simulation=true&user_id=9999")).json()
+        assert empty == []
+
+
+@pytest.mark.asyncio
 async def test_email_open_click_submit_recorded_once_per_token():
     """같은 email_token에 대해 개봉/클릭/폼제출이 각각 최초 1건만 기록된다(재접속·재전송해도 중복 없음)."""
     from app.models.email_dispatch import EmailDispatch

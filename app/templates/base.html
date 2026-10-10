@@ -141,6 +141,18 @@
     <!-- Page Specific Modals Block -->
     {% block modals %}{% endblock %}
 
+    <!-- 공통: 관련 이벤트 로그 모달 (사용자 점수 / 캠페인 / 발송 메일 / QR 공용) -->
+    <div class="modal-overlay" id="eventLogModal">
+        <div class="modal-card" style="max-width: 820px;">
+            <div class="modal-header">
+                <h3 id="eventLogModalTitle" style="font-size: 1.15rem;">관련 이벤트 로그</h3>
+                <i class="fa-solid fa-xmark" style="cursor: pointer; color: var(--text-sub);" onclick="closeEventLogModal()"></i>
+            </div>
+            <p id="eventLogModalSub" style="font-size: 0.8rem; color: var(--text-sub); margin: -0.25rem 0 0.75rem;"></p>
+            <div id="eventLogModalBody" style="max-height: 62vh; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem;"></div>
+        </div>
+    </div>
+
     <!-- Dashboard App JS -->
     <script src="/static/js/dashboard.js"></script>
     {% block scripts %}{% endblock %}

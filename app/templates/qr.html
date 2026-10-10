@@ -397,7 +397,7 @@
             <td style="padding:0.5rem 0.6rem; white-space:nowrap; color:var(--text-sub);">${_fmtTime(r.created_at)}</td>
             <td style="padding:0.5rem 0.6rem;">${_esc(r.poster_label)} <span style="color:var(--text-sub); font-size:0.75rem;">(${_esc(r.poster)})</span></td>
             <td style="padding:0.5rem 0.6rem;">${landingCell}</td>
-            <td style="padding:0.5rem 0.6rem; font-family:monospace; font-size:0.78rem; color:#fff;">${_esc(r.token)}</td>
+            <td style="padding:0.5rem 0.6rem; font-family:monospace; font-size:0.78rem; color:#fff; cursor:pointer; text-decoration:underline dotted;" title="클릭: 이 QR의 관련 이벤트 보기" onclick="openEventLogModal('QR 코드 이벤트', {token: '${_esc(r.token)}'}, '${_esc(r.poster_label)} · ${_esc(r.token)}')">${_esc(r.token)}</td>
             <td style="padding:0.5rem 0.6rem; font-family:monospace; font-size:0.76rem; color:var(--secondary); max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${urlCell}</td>
             <td style="padding:0.5rem 0.6rem; white-space:nowrap;">
               ${qrBtn}<a class="btn btn-secondary btn-sm" href="${_esc(posterUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-image"></i> 포스터</a>

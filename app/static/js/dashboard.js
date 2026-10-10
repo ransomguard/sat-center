@@ -346,8 +346,9 @@ function renderUserCard(user, devices) {
     score >= -45 ? '#f97316' :
     '#f87171'
   );
+  const _uname = (user.name || '').replace(/'/g, "\\'");
   const scoreBadge = `
-    <div title="보안 인식 점수" style="display:flex; flex-direction:column; align-items:center; min-width:52px; padding:4px 8px; border-radius:10px; background:rgba(148,163,184,0.12); border:1px solid ${scoreColor};">
+    <div title="클릭: 점수에 반영된 이벤트 보기" onclick="openEventLogModal('점수 관련 이벤트', {user_id: ${user.id}}, '${_uname} · 보안점수 ${score}')" style="cursor:pointer; display:flex; flex-direction:column; align-items:center; min-width:52px; padding:4px 8px; border-radius:10px; background:rgba(148,163,184,0.12); border:1px solid ${scoreColor};">
       <span style="font-size:1.1rem; font-weight:800; color:${scoreColor}; line-height:1;">${score}</span>
       <span style="font-size:0.6rem; color:var(--text-sub);">보안점수</span>
     </div>`;
@@ -1096,6 +1097,9 @@ async function loadCampaigns() {
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
               <span class="${statusInfo.class}" style="${statusInfo.style}">${statusInfo.label}</span>
               <div style="display: flex; gap: 0.4rem;">
+                <button class="btn btn-secondary btn-sm" onclick="openEventLogModal('캠페인 이벤트', {campaign_id: ${c.id}}, '${(c.name || '').replace(/'/g, "\\'")}')" title="이 캠페인의 관련 이벤트 로그 보기">
+                  <i class="fa-solid fa-list-ul" style="color: var(--primary);"></i>
+                </button>
                 <button class="btn btn-secondary btn-sm" onclick="openEditCampaignModal(${c.id})" title="캠페인 정보 수정">
                   <i class="fa-solid fa-pen" style="color: var(--secondary);"></i>
                 </button>
@@ -1269,7 +1273,7 @@ async function loadEmailDispatches() {
 
       return `
         <tr>
-          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem;">${d.email_token}</td>
+          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted;" title="클릭: 이 메일 토큰의 관련 이벤트 보기" onclick="openEventLogModal('발송 메일 이벤트', {token: '${d.email_token}'}, '${(d.target_name || '').replace(/'/g, "\\'")} · ${d.email_token}')">${d.email_token}</td>
           <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
           <td style="font-weight: 500;">${d.subject}</td>
           <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
@@ -1311,7 +1315,7 @@ async function loadCampaignDispatches() {
     container.innerHTML = dispatches.map(d => `
         <tr>
           <td style="font-weight: 500; color: #fff;">${d.campaign_name || '-'}</td>
-          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem;">${d.email_token}</td>
+          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted;" title="클릭: 이 메일 토큰의 관련 이벤트 보기" onclick="openEventLogModal('발송 메일 이벤트', {token: '${d.email_token}'}, '${(d.target_name || '').replace(/'/g, "\\'")} · ${d.email_token}')">${d.email_token}</td>
           <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
           <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
           <td>${_dispatchStatusBadge(d.status)}</td>
@@ -1326,3 +1330,87 @@ window.loadCampaignDispatches = loadCampaignDispatches;
 
 
 
+
+
+/* =========================================================================
+ * 공통: 관련 이벤트 로그 모달 (사용자 점수 / 캠페인 / 발송 메일 / QR 공용)
+ * ========================================================================= */
+const EVENT_LOG_META = {
+  email_open:     { name: '이메일 오픈',        icon: 'fa-envelope-open-text', color: '#22d3ee' },
+  link_click:     { name: '메일 내 링크 클릭',  icon: 'fa-arrow-pointer',      color: '#fbbf24' },
+  qr_scan:        { name: 'QR 코드 스캔',        icon: 'fa-qrcode',             color: '#a78bfa' },
+  form_submit:    { name: '로그인 폼 제출',      icon: 'fa-key',                color: '#f87171' },
+  ducky_beacon:   { name: 'USB 러버더키 비콘',   icon: 'fa-usb',                color: '#c084fc' },
+  wifi_connect:   { name: '악성 Wi-Fi 접속',     icon: 'fa-wifi',               color: '#38bdf8' },
+  spam_complaint: { name: '스팸 메일 신고 (우수)', icon: 'fa-shield-heart',     color: '#10b981' },
+  unsubscribe:    { name: '수신 거부',           icon: 'fa-ban',                color: '#94a3b8' },
+};
+
+function _evtEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function renderEventLogRow(evt) {
+  const meta = EVENT_LOG_META[evt.event_type] || { name: evt.event_type, icon: 'fa-circle-info', color: '#94a3b8' };
+  const d = evt.payload_details || {};
+  const who = d.user_name || d.user_email || (evt.user_id ? `user #${evt.user_id}` : '미식별');
+  const tags = [];
+  if (evt.is_simulation) tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(148,163,184,0.2); color:#cbd5e1;">SIM</span>');
+  if (d.late_event) tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(239,68,68,0.15); color:#f87171;">지각</span>');
+  const sub = [];
+  if (d.detection_method) sub.push(`탐지: ${_evtEsc(d.detection_method)}`);
+  if (evt.ip_address) sub.push(`IP: ${_evtEsc(evt.ip_address)}`);
+  if (d.submitted_email_or_id) sub.push(`입력계정: ${_evtEsc(d.submitted_email_or_id)}`);
+  if (d.masked_password) sub.push(`PW: ${_evtEsc(d.masked_password)}`);
+  if (d.ssid) sub.push(`SSID: ${_evtEsc(d.ssid)}`);
+
+  return `
+    <div style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03);">
+      <i class="fa-solid ${meta.icon}" style="color:${meta.color}; margin-top:0.15rem;"></i>
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center;">
+          <span style="font-weight:600; color:#fff; font-size:0.9rem;">${meta.name} ${tags.join(' ')}</span>
+          <span style="font-size:0.74rem; color:var(--text-sub); white-space:nowrap;">${_evtEsc(evt.timestamp || '')}</span>
+        </div>
+        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.15rem;">👤 ${_evtEsc(who)}</div>
+        ${sub.length ? `<div style="font-size:0.74rem; color:var(--text-sub); margin-top:0.2rem; word-break:break-all;">${sub.map(_evtEsc).join(' · ')}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+async function openEventLogModal(title, params, subtitle) {
+  const modal = document.getElementById('eventLogModal');
+  if (!modal) return;
+  document.getElementById('eventLogModalTitle').textContent = title || '관련 이벤트 로그';
+  document.getElementById('eventLogModalSub').textContent = subtitle || '';
+  const body = document.getElementById('eventLogModalBody');
+  body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--text-sub);">불러오는 중...</div>`;
+  modal.classList.add('open');
+
+  const qs = new URLSearchParams({ include_simulation: 'true', limit: '200' });
+  Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') qs.set(k, v); });
+
+  try {
+    const res = await fetch(`${API_BASE}/stats/events?${qs.toString()}`);
+    if (!res.ok) throw new Error('fetch failed');
+    const events = await res.json();
+    if (!events.length) {
+      body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--text-sub);">관련 이벤트가 아직 없습니다.</div>`;
+      return;
+    }
+    body.innerHTML = events.map(renderEventLogRow).join('');
+  } catch (err) {
+    console.error('Failed to load event log:', err);
+    body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--danger);">이벤트를 불러오지 못했습니다.</div>`;
+  }
+}
+
+function closeEventLogModal() {
+  const modal = document.getElementById('eventLogModal');
+  if (modal) modal.classList.remove('open');
+}
+
+window.openEventLogModal = openEventLogModal;
+window.closeEventLogModal = closeEventLogModal;
