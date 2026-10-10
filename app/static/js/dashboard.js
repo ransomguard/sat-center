@@ -44,16 +44,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // SSE (Server-Sent Events) 기반 실시간 수집 이벤트 동기화
     try {
       const evtSource = new EventSource(`${API_BASE}/stats/stream`);
-      evtSource.addEventListener('stats_update', (e) => {
-        let data = {};
-        try { data = JSON.parse(e.data); } catch (_) {}
-        
+      evtSource.addEventListener('stats_update', () => {
         const currentPath = window.location.pathname;
         if (currentPath === '/' || currentPath === '/dashboard') {
           loadOverviewStats();
-          loadRecentEvents(false);
+          // 전체 리로드 대신 새 이벤트만 맨 위에 추가 (로드된 과거 이력/스크롤 위치 보존)
+          refreshNewerEvents(false);
         } else if (currentPath === '/simulator') {
-          loadRecentEvents(true);
+          refreshNewerEvents(true);
         }
       });
     } catch (e) {
@@ -67,7 +65,6 @@ document.addEventListener('DOMContentLoaded', () => {
     loadCampaigns();
   } else if (path === '/campaigns/sent') {
     loadCampaignDispatches();
-    initQuickfireStream();
   } else if (path === '/emails/preview') {
     updateEmailTemplatePreview();
   } else if (path === '/simulator') {
@@ -204,66 +201,132 @@ function renderThreatChart(stats) {
 }
 
 /* 2. Recent Events Timeline (Separated for Simulation) */
-async function loadRecentEvents(isSim = false) {
-  try {
-    let url = `${API_BASE}/stats/events?limit=20`;
-    if (isSim) {
-      url += `&is_simulation=true`;
-    } else {
-      const includeSim = getIncludeSimulationState();
-      url += `&include_simulation=${includeSim}`;
+/* 최근 감지 이벤트 피드: 최신순 표시 + 아래로 스크롤 시 과거 이력을 커서(before_id)로 더 로드 */
+const EVENT_FEED_PAGE = 20;
+const _eventFeedState = {
+  eventFeedList: { isSim: false, minId: null, maxId: null, loading: false, done: false, bound: false },
+  simEventFeedList: { isSim: true, minId: null, maxId: null, loading: false, done: false, bound: false },
+};
+
+function _eventsFeedUrl(isSim, extra = '') {
+  let url = `${API_BASE}/stats/events?limit=${EVENT_FEED_PAGE}`;
+  if (isSim) url += `&is_simulation=true`;
+  else url += `&include_simulation=${getIncludeSimulationState()}`;
+  return url + extra;
+}
+
+function _eventItemHTML(evt) {
+  const _d = new Date(evt.timestamp);
+  const _p = (n) => String(n).padStart(2, '0');
+  const timeStr = `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
+  const details = evt.payload_details || {};
+  const isUnregistered = details.user_status === 'unregistered' || (!evt.user_id && (details.raw_email || details.user_email || details.mac_or_serial));
+
+  let userTagStr = '';
+  if (details.user_name) userTagStr = `[${details.user_name}]`;
+  else if (details.user_email) userTagStr = `[${details.user_email}]`;
+  else if (details.mac_or_serial) userTagStr = `[MAC: ${details.mac_or_serial}]`;
+  if (details.hostname) userTagStr += ` (PC: ${details.hostname})`;
+
+  const simTag = evt.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
+  const unregTag = isUnregistered ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록 시도</span>` : '';
+
+  return `
+    <div class="event-item">
+      <div>
+        ${simTag}
+        ${unregTag}
+        <span class="badge badge-${evt.event_type}">${evt.event_type}</span>
+        <span style="margin-left: 0.5rem; color: var(--text-main); font-weight: 500;">${evt.ip_address}</span>
+        <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${userTagStr}</span>
+      </div>
+      <div style="color: var(--text-sub); font-size: 0.78rem; white-space: nowrap;">${timeStr}</div>
+    </div>
+  `;
+}
+
+function _bindEventFeedScroll(feedId) {
+  const st = _eventFeedState[feedId];
+  if (st.bound) return;
+  const feedEl = document.getElementById(feedId);
+  if (!feedEl) return;
+  feedEl.addEventListener('scroll', () => {
+    // 아래로 스크롤해 끝 근처에 도달하면 과거 이력 추가 로드
+    if (feedEl.scrollTop + feedEl.clientHeight >= feedEl.scrollHeight - 60) {
+      loadOlderEvents(feedId);
     }
-    const res = await fetch(url);
-    if (!res.ok) return;
+  });
+  st.bound = true;
+}
+
+// 초기/리셋 로드 (최신 EVENT_FEED_PAGE건). 필터 변경 시에도 호출.
+async function loadRecentEvents(isSim = false) {
+  const feedId = isSim ? 'simEventFeedList' : 'eventFeedList';
+  const feedEl = document.getElementById(feedId);
+  if (!feedEl) return;
+  const st = _eventFeedState[feedId];
+  st.isSim = isSim; st.loading = true; st.done = false; st.minId = null; st.maxId = null;
+  try {
+    const res = await fetch(_eventsFeedUrl(isSim));
+    if (!res.ok) { st.loading = false; return; }
     const events = await res.json();
-
-    const targetFeedId = isSim ? 'simEventFeedList' : 'eventFeedList';
-    const feedEl = document.getElementById(targetFeedId);
-    if (!feedEl) return;
-
     if (events.length === 0) {
       feedEl.innerHTML = `<div style="color: var(--text-sub); text-align: center; padding: 2rem;">수집된 ${isSim ? '시뮬레이션 모의' : '실제 훈련'} 위협 이벤트가 없습니다.</div>`;
-      return;
+      st.done = true; st.loading = false; return;
     }
-
-    feedEl.innerHTML = events.map(evt => {
-      const _d = new Date(evt.timestamp);
-      const _p = (n) => String(n).padStart(2, '0');
-      const timeStr = `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
-      const details = evt.payload_details || {};
-      const isUnregistered = details.user_status === 'unregistered' || (!evt.user_id && (details.raw_email || details.user_email || details.mac_or_serial));
-
-      let userTagStr = '';
-      if (details.user_name) {
-        userTagStr = `[${details.user_name}]`;
-      } else if (details.user_email) {
-        userTagStr = `[${details.user_email}]`;
-      } else if (details.mac_or_serial) {
-        userTagStr = `[MAC: ${details.mac_or_serial}]`;
-      }
-
-      if (details.hostname) {
-        userTagStr += ` (PC: ${details.hostname})`;
-      }
-
-      const simTag = evt.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
-      const unregTag = isUnregistered ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록 시도</span>` : '';
-
-      return `
-        <div class="event-item">
-          <div>
-            ${simTag}
-            ${unregTag}
-            <span class="badge badge-${evt.event_type}">${evt.event_type}</span>
-            <span style="margin-left: 0.5rem; color: var(--text-main); font-weight: 500;">${evt.ip_address}</span>
-            <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${userTagStr}</span>
-          </div>
-          <div style="color: var(--text-sub); font-size: 0.78rem; white-space: nowrap;">${timeStr}</div>
-        </div>
-      `;
-    }).join('');
+    feedEl.innerHTML = events.map(_eventItemHTML).join('');
+    st.maxId = events[0].id;
+    st.minId = events[events.length - 1].id;
+    st.done = events.length < EVENT_FEED_PAGE;
+    _bindEventFeedScroll(feedId);
   } catch (err) {
     console.error('Failed to load events:', err);
+  }
+  st.loading = false;
+}
+
+// 과거 이력 추가 로드 (before_id 커서, 맨 아래에 append)
+async function loadOlderEvents(feedId) {
+  const st = _eventFeedState[feedId];
+  const feedEl = document.getElementById(feedId);
+  if (!feedEl || st.loading || st.done || st.minId == null) return;
+  st.loading = true;
+  try {
+    const res = await fetch(_eventsFeedUrl(st.isSim, `&before_id=${st.minId}`));
+    if (res.ok) {
+      const events = await res.json();
+      if (events.length) {
+        feedEl.insertAdjacentHTML('beforeend', events.map(_eventItemHTML).join(''));
+        st.minId = events[events.length - 1].id;
+      }
+      if (events.length < EVENT_FEED_PAGE) st.done = true;
+    }
+  } catch (err) {
+    console.error('Failed to load older events:', err);
+  }
+  st.loading = false;
+}
+
+// SSE 수신 시: 이미 보여준 최신 id보다 새로운 이벤트만 맨 위에 prepend (로드된 과거 이력 보존)
+async function refreshNewerEvents(isSim = false) {
+  const feedId = isSim ? 'simEventFeedList' : 'eventFeedList';
+  const feedEl = document.getElementById(feedId);
+  if (!feedEl) return;
+  const st = _eventFeedState[feedId];
+  if (st.maxId == null) { await loadRecentEvents(isSim); return; }
+  try {
+    const res = await fetch(_eventsFeedUrl(isSim));
+    if (!res.ok) return;
+    const events = await res.json();
+    const fresh = events.filter(e => e.id > st.maxId);  // 최신순(desc)
+    if (fresh.length) {
+      const atTop = feedEl.scrollTop < 40;
+      feedEl.insertAdjacentHTML('afterbegin', fresh.map(_eventItemHTML).join(''));
+      st.maxId = fresh[0].id;
+      if (atTop) feedEl.scrollTop = 0;  // 맨 위를 보고 있었다면 새 이벤트가 보이도록 유지
+    }
+  } catch (err) {
+    console.error('Failed to refresh events:', err);
   }
 }
 
@@ -778,64 +841,6 @@ async function simulateWifiConnect() {
   loadOverviewStats();
 }
 
-/* 6-0. Quick Fire 실시간 이벤트 터미널 (단건 테스트 전용 SSE) */
-let quickfireSource = null;
-
-function appendQuickfireLine(text, color) {
-  const term = document.getElementById('quickfireTerminal');
-  if (!term) return;
-  const ts = new Date().toLocaleTimeString();
-  const line = document.createElement('div');
-  line.style.color = color || '#9ef06f';
-  line.textContent = `[${ts}] ${text}`;
-  term.appendChild(line);
-  term.scrollTop = term.scrollHeight;
-}
-
-function clearQuickfireTerminal() {
-  const term = document.getElementById('quickfireTerminal');
-  if (term) term.innerHTML = '<div style="color:#64748b;">[system] 터미널을 비웠습니다. 새 이벤트 대기 중...</div>';
-}
-window.clearQuickfireTerminal = clearQuickfireTerminal;
-
-function initQuickfireStream() {
-  if (quickfireSource) return;  // 중복 연결 방지
-  try {
-    quickfireSource = new EventSource(`${API_BASE}/stats/stream`);
-    quickfireSource.addEventListener('stats_update', (e) => {
-      let data = {};
-      try { data = JSON.parse(e.data); } catch (_) { return; }
-
-      if (data.type === 'email_dispatched') {
-        appendQuickfireLine(`DISPATCH  → 메일 발송 레코드 생성 (status=${data.status || 'sent'})`, '#38bdf8');
-      } else if (data.type === 'event_log_created') {
-        const labelMap = {
-          email_open: ['OPEN', '#22d3ee'],
-          link_click: ['CLICK', '#fbbf24'],
-          qr_scan: ['QRSCAN', '#a78bfa'],
-          form_submit: ['SUBMIT', '#f87171'],
-          ducky_beacon: ['BEACON', '#c084fc'],
-          wifi_connect: ['WIFI', '#38bdf8'],
-          spam_complaint: ['REPORT', '#10b981'],
-          unsubscribe: ['UNSUB', '#94a3b8'],
-        };
-        const [label, color] = labelMap[data.event_type] || [data.event_type?.toUpperCase() || 'EVENT', '#9ef06f'];
-        appendQuickfireLine(`${label.padEnd(8)}→ 수집 이벤트 발생 (${data.event_type})`, color);
-      } else if (data.type === 'connected') {
-        appendQuickfireLine('수집 스트림 연결됨 (SSE connected)', '#64748b');
-      }
-    });
-    quickfireSource.onerror = () => appendQuickfireLine('스트림 연결 오류 - 재연결 시도 중...', '#f87171');
-  } catch (err) {
-    console.warn('Quickfire SSE setup failed:', err);
-  }
-
-  // Mailtrap 키 검증: 미설정 시 로그로 경고 표시
-  if (window.MAILTRAP_CONFIGURED === false) {
-    appendQuickfireLine('[WARN] MAILTRAP_API_TOKEN 미설정 - .env에 유효한 Mailtrap API 토큰을 설정해 주세요.', '#fbbf24');
-  }
-}
-
 /* 6. 이메일 템플릿 미리보기 (선택한 템플릿만 반영) */
 function updateEmailTemplatePreview() {
   const templateSelect = document.getElementById('sendEmailTemplateSelect');
@@ -1243,48 +1248,103 @@ function toggleNavSubmenu(btn) {
 }
 window.toggleNavSubmenu = toggleNavSubmenu;
 
-/* Email Dispatch History Loader */
-async function loadEmailDispatches() {
-  const container = document.getElementById('emailDispatchTableBody');
-  if (!container) return;
+/* =========================================================================
+ * 공통: tbody 기반 무한 스크롤 (IntersectionObserver 센티넬)
+ *  - fetchPage(beforeId) -> Promise<item[]> (item은 반드시 숫자 id 포함)
+ *  - renderRow(item) -> <tr> 문자열
+ * ========================================================================= */
+function createInfiniteList({ tbodyId, colspan, emptyText, fetchPage, renderRow, pageSize = 30 }) {
+  const tbody = document.getElementById(tbodyId);
+  if (!tbody) return null;
+  const state = { minId: null, done: false, loading: false, count: 0, observer: null, sentinel: null };
 
-  try {
-    const includeSim = getIncludeSimulationState();
-    let url = `${API_BASE}/emails/dispatches`;
-    if (!includeSim) {
-      url += `?is_simulation=false`;
-    }
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const dispatches = await res.json();
-
-    if (dispatches.length === 0) {
-      container.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-sub); padding: 2rem;">발송된 훈련 이메일 내역이 없습니다.</td></tr>`;
-      return;
-    }
-
-    container.innerHTML = dispatches.map(d => {
-      const simTag = d.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
-      const statusBadge = (d.status === 'sent' || d.status === 'delivered')
-        ? `<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">${d.status === 'delivered' ? '수신 완료' : '발송 완료'}</span>`
-        : d.status === 'failed'
-          ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444;">전송 실패</span>`
-          : `<span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;">${d.status}</span>`;
-
-      return `
-        <tr>
-          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted;" title="클릭: 이 메일 토큰의 관련 이벤트 보기" onclick="openEventLogModal('발송 메일 이벤트', {token: '${d.email_token}'}, '${(d.target_name || '').replace(/'/g, "\\'")} · ${d.email_token}')">${d.email_token}</td>
-          <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
-          <td style="font-weight: 500;">${d.subject}</td>
-          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
-          <td>${simTag}${statusBadge}</td>
-          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.sent_at || '-'}</td>
-        </tr>
-      `;
-    }).join('');
-  } catch (err) {
-    console.error('Failed to load email dispatches:', err);
+  function _removeSentinel() {
+    if (state.sentinel) { state.sentinel.remove(); state.sentinel = null; }
   }
+  function _ensureSentinel() {
+    if (state.done) { _removeSentinel(); return; }
+    if (!state.sentinel) {
+      state.sentinel = document.createElement('tr');
+      state.sentinel.innerHTML = `<td colspan="${colspan}" style="height:1px;padding:0;border:0;"></td>`;
+    }
+    tbody.appendChild(state.sentinel);  // 항상 맨 끝 유지
+    if (!state.observer) {
+      state.observer = new IntersectionObserver((entries) => {
+        if (entries.some(en => en.isIntersecting)) loadMore();
+      }, { rootMargin: '150px' });
+    }
+    state.observer.observe(state.sentinel);
+  }
+
+  async function loadMore() {
+    if (state.loading || state.done) return;
+    state.loading = true;
+    try {
+      const items = await fetchPage(state.minId);
+      if (items && items.length) {
+        if (state.sentinel) state.sentinel.remove();  // 새 행을 센티넬 앞에 넣기 위해 잠시 분리
+        tbody.insertAdjacentHTML('beforeend', items.map(renderRow).join(''));
+        state.minId = items[items.length - 1].id;
+        state.count += items.length;
+      }
+      if (!items || items.length < pageSize) state.done = true;
+    } catch (e) {
+      console.error('infinite load failed:', e);
+      state.done = true;  // 반복 실패 방지
+    }
+    state.loading = false;
+    _ensureSentinel();
+    if (state.count === 0 && state.done) {
+      tbody.innerHTML = `<tr><td colspan="${colspan}" style="text-align:center;color:var(--text-sub);padding:2rem;">${emptyText}</td></tr>`;
+    }
+  }
+
+  async function reset() {
+    state.minId = null; state.done = false; state.loading = false; state.count = 0;
+    if (state.observer) state.observer.disconnect();
+    _removeSentinel();
+    tbody.innerHTML = '';
+    await loadMore();
+  }
+  return { reset, loadMore };
+}
+window.createInfiniteList = createInfiniteList;
+
+function _dispatchRowHTML(d, withCampaign) {
+  const simTag = d.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
+  const tokenCell = `<td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted;" title="클릭: 이 메일 토큰의 관련 이벤트 보기" onclick="openEventLogModal('발송 메일 이벤트', {token: '${d.email_token}'}, '${(d.target_name || '').replace(/'/g, "\\'")} · ${d.email_token}')">${d.email_token}</td>`;
+  const campaignCell = withCampaign ? `<td style="font-weight: 500; color: #fff;">${d.campaign_name || '-'}</td>` : '';
+  return `
+    <tr>
+      ${campaignCell}
+      ${tokenCell}
+      <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
+      ${withCampaign ? '' : `<td style="font-weight: 500;">${d.subject}</td>`}
+      <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
+      <td>${simTag}${_dispatchStatusBadge(d.status)}</td>
+      <td style="font-size: 0.8rem; color: var(--text-sub);">${d.sent_at || '-'}</td>
+    </tr>
+  `;
+}
+
+/* Email Dispatch History Loader (무한 스크롤) */
+let _emailDispatchList = null;
+async function loadEmailDispatches() {
+  if (!document.getElementById('emailDispatchTableBody')) return;
+  _emailDispatchList = createInfiniteList({
+    tbodyId: 'emailDispatchTableBody',
+    colspan: 6,
+    emptyText: '발송된 훈련 이메일 내역이 없습니다.',
+    fetchPage: async (beforeId) => {
+      let url = `${API_BASE}/emails/dispatches?limit=30`;
+      if (!getIncludeSimulationState()) url += `&is_simulation=false`;
+      if (beforeId != null) url += `&before_id=${beforeId}`;
+      const res = await fetch(url);
+      return res.ok ? res.json() : [];
+    },
+    renderRow: (d) => _dispatchRowHTML(d, false),
+  });
+  if (_emailDispatchList) await _emailDispatchList.reset();
 }
 window.loadEmailDispatches = loadEmailDispatches;
 
@@ -1298,33 +1358,22 @@ function _dispatchStatusBadge(status) {
   return `<span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6;">${status}</span>`;
 }
 
+let _campaignDispatchList = null;
 async function loadCampaignDispatches() {
-  const container = document.getElementById('campaignDispatchTableBody');
-  if (!container) return;
-
-  try {
-    const res = await fetch(`${API_BASE}/emails/dispatches?campaign_only=true`);
-    if (!res.ok) return;
-    const dispatches = await res.json();
-
-    if (dispatches.length === 0) {
-      container.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-sub); padding: 2rem;">캠페인으로 발송된 메일이 아직 없습니다. 캠페인 관리에서 캠페인을 실행해 보세요.</td></tr>`;
-      return;
-    }
-
-    container.innerHTML = dispatches.map(d => `
-        <tr>
-          <td style="font-weight: 500; color: #fff;">${d.campaign_name || '-'}</td>
-          <td style="font-family: monospace; color: var(--secondary); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted;" title="클릭: 이 메일 토큰의 관련 이벤트 보기" onclick="openEventLogModal('발송 메일 이벤트', {token: '${d.email_token}'}, '${(d.target_name || '').replace(/'/g, "\\'")} · ${d.email_token}')">${d.email_token}</td>
-          <td>${d.target_name} <span style="font-size: 0.8rem; color: var(--text-sub);">(${d.target_email})</span></td>
-          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.template_id}</td>
-          <td>${_dispatchStatusBadge(d.status)}</td>
-          <td style="font-size: 0.8rem; color: var(--text-sub);">${d.sent_at || '-'}</td>
-        </tr>
-    `).join('');
-  } catch (err) {
-    console.error('Failed to load campaign dispatches:', err);
-  }
+  if (!document.getElementById('campaignDispatchTableBody')) return;
+  _campaignDispatchList = createInfiniteList({
+    tbodyId: 'campaignDispatchTableBody',
+    colspan: 6,
+    emptyText: '캠페인으로 발송된 메일이 아직 없습니다. 캠페인 관리에서 캠페인을 실행해 보세요.',
+    fetchPage: async (beforeId) => {
+      let url = `${API_BASE}/emails/dispatches?campaign_only=true&limit=30`;
+      if (beforeId != null) url += `&before_id=${beforeId}`;
+      const res = await fetch(url);
+      return res.ok ? res.json() : [];
+    },
+    renderRow: (d) => _dispatchRowHTML(d, true),
+  });
+  if (_campaignDispatchList) await _campaignDispatchList.reset();
 }
 window.loadCampaignDispatches = loadCampaignDispatches;
 

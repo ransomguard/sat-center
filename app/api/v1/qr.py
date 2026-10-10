@@ -94,11 +94,17 @@ async def list_saved_qr_codes():
 
 
 @router.get("/", response_model=List[QrCodeResponse])
-async def list_qr_codes(db: AsyncSession = Depends(get_db)):
-    """과거에 생성된 QR 코드 발급 로그 (최신순)"""
-    rows = (await db.execute(
-        select(QrCode).order_by(QrCode.created_at.desc())
-    )).scalars().all()
+async def list_qr_codes(
+    limit: int = 30,
+    before_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """과거에 생성된 QR 코드 발급 로그 (최신순, before_id 커서 페이지네이션 지원)"""
+    stmt = select(QrCode).order_by(QrCode.id.desc())
+    if before_id is not None:
+        stmt = stmt.where(QrCode.id < before_id)
+    stmt = stmt.limit(limit)
+    rows = (await db.execute(stmt)).scalars().all()
     return rows
 
 

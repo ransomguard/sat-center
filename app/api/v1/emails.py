@@ -56,21 +56,27 @@ async def preview_email_template(
 async def list_all_email_dispatches(
     is_simulation: Optional[bool] = None,
     campaign_only: bool = False,
+    limit: int = 30,
+    before_id: Optional[int] = None,
     db: AsyncSession = Depends(get_db)
 ):
     """
     전체 이메일 전송 내역 목록 조회 API
     - campaign_only=true: 캠페인으로 발송된 메일(campaign_id 존재)만 조회
+    - before_id: 이 id보다 과거(작은 id) 건만 (무한 스크롤 커서), limit: 페이지 크기
     """
     stmt = (
         select(EmailDispatch, Campaign.name)
         .join(Campaign, EmailDispatch.campaign_id == Campaign.id, isouter=True)
-        .order_by(EmailDispatch.sent_at.desc())
+        .order_by(EmailDispatch.id.desc())
     )
     if is_simulation is not None:
         stmt = stmt.where(EmailDispatch.is_simulation == is_simulation)
     if campaign_only:
         stmt = stmt.where(EmailDispatch.campaign_id.isnot(None))
+    if before_id is not None:
+        stmt = stmt.where(EmailDispatch.id < before_id)
+    stmt = stmt.limit(limit)
     res = await db.execute(stmt)
 
     return [

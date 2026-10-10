@@ -85,9 +85,10 @@ async def list_recent_events(
     user_id: Optional[int] = Query(None, description="특정 사용자의 이벤트만 (점수 상세 모달용)"),
     campaign_id: Optional[int] = Query(None, description="특정 캠페인의 이벤트만 (캠페인 상세 모달용)"),
     token: Optional[str] = Query(None, description="특정 토큰(이메일/QR)의 이벤트만 (발송 메일·QR 상세 모달용)"),
+    before_id: Optional[int] = Query(None, description="이 id보다 작은(더 과거) 이벤트만 (무한 스크롤 커서)"),
     db: AsyncSession = Depends(get_db)
 ):
-    """최근 감지된 위험 행위 이벤트 로그 목록 (user_id/campaign_id/token으로 관련 이벤트만 필터링 가능)"""
+    """최근 감지된 위험 행위 이벤트 로그 목록 (user_id/campaign_id/token 필터, before_id 커서 페이지네이션 지원)"""
     stmt = select(EventLog)
     if include_simulation:
         pass  # 실제 + 시뮬레이션 전체 목록
@@ -103,6 +104,9 @@ async def list_recent_events(
         stmt = stmt.where(EventLog.campaign_id == campaign_id)
     if token:
         stmt = stmt.where(EventLog.token == token)
+    # 무한 스크롤 커서: before_id보다 과거(작은 id) 이벤트만
+    if before_id is not None:
+        stmt = stmt.where(EventLog.id < before_id)
 
     stmt = stmt.order_by(EventLog.timestamp.desc()).limit(limit)
 
