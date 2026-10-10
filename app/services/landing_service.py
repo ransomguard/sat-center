@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -69,7 +69,22 @@ async def record_landing_click(
             return info
 
         if token == PREVIEW_EMAIL_TOKEN:
-            # 템플릿 미리보기 토큰: 실제 사용자 없이 '시뮬레이션 데이터'로 클릭+개봉을 기록한다.
+            # 템플릿 미리보기 토큰: 실제 사용자 없이 '시뮬레이션 데이터'로 개봉→클릭 순서로 기록한다.
+            now = datetime.now()
+            # 개봉 먼저(이른 시각)
+            await upsert_email_open(
+                db,
+                token=token,
+                occurred_at=now,
+                user_id=None,
+                campaign_id=None,
+                is_simulation=True,
+                is_late=False,
+                detection_method="email_preview_open",
+                ip_address=client_ip,
+                user_agent=user_agent,
+                extra={"template_id": template_id},
+            )
             click_exists = (await db.execute(
                 select(EventLog.id).where(
                     EventLog.token == token,
@@ -91,23 +106,10 @@ async def record_landing_click(
                         "detection_method": "email_preview_click",
                         "template_id": template_id,
                     },
+                    timestamp=now + timedelta(milliseconds=1),
                 ))
                 await db.commit()
                 await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
-            # 클릭은 개봉을 전제 -> 개봉도 시뮬레이션으로 보강(멱등)
-            await upsert_email_open(
-                db,
-                token=token,
-                occurred_at=datetime.now(),
-                user_id=None,
-                campaign_id=None,
-                is_simulation=True,
-                is_late=False,
-                detection_method="email_preview_open",
-                ip_address=client_ip,
-                user_agent=user_agent,
-                extra={"template_id": template_id},
-            )
             info["recorded"] = True
             info["is_preview"] = True
             return info
@@ -134,6 +136,30 @@ async def record_landing_click(
     if is_late:
         payload_details["late_event"] = True
 
+    # 이벤트 순서 보장: 개봉(→클릭→폼제출). 같은 접속 순간이라도 개봉 타임스탬프가 클릭보다 앞서도록
+    # 개봉을 먼저(이른 시각) 기록하고 클릭은 1ms 뒤로 둔다.
+    now = datetime.now()
+
+    # 링크 클릭은 개봉을 전제하므로, 접속 시각을 개봉 시각으로 기록합니다.
+    # (개봉은 웹훅을 쓰지 않고 landing/result-view 실제 접속으로만 집계. 이미 기록돼 있으면 무시)
+    await upsert_email_open(
+        db,
+        token=token,
+        occurred_at=now,
+        user_id=dispatch.user_id,
+        campaign_id=campaign_id,
+        is_simulation=dispatch.is_simulation,
+        is_late=is_late,
+        detection_method="email_landing_implied_open",
+        ip_address=client_ip,
+        user_agent=user_agent,
+        extra={
+            "user_name": info["target_name"],
+            "user_email": dispatch.target_email,
+            "template_id": info["template_id"],
+        },
+    )
+
     # 링크 클릭은 (token, link_click)별 최초 1회만 기록한다. (재방문 시 중복 행 생성 방지)
     click_exists = (await db.execute(
         select(EventLog.id).where(
@@ -151,29 +177,10 @@ async def record_landing_click(
             ip_address=(client_ip or "0.0.0.0")[:45],
             user_agent=(user_agent or "Unknown")[:500],
             payload_details=payload_details,
+            timestamp=now + timedelta(milliseconds=1),
         ))
         await db.commit()
         await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "link_click"})
-
-    # 링크 클릭은 개봉을 전제하므로, 접속 시각을 개봉 시각으로 기록합니다.
-    # (개봉은 웹훅을 쓰지 않고 landing/result-view 실제 접속으로만 집계. 이미 기록돼 있으면 무시)
-    await upsert_email_open(
-        db,
-        token=token,
-        occurred_at=datetime.now(),
-        user_id=dispatch.user_id,
-        campaign_id=campaign_id,
-        is_simulation=dispatch.is_simulation,
-        is_late=is_late,
-        detection_method="email_landing_implied_open",
-        ip_address=client_ip,
-        user_agent=user_agent,
-        extra={
-            "user_name": info["target_name"],
-            "user_email": dispatch.target_email,
-            "template_id": info["template_id"],
-        },
-    )
 
     if not dispatch.is_simulation and not is_late:
         await recompute_user_score(db, dispatch.user_id)
@@ -181,13 +188,6 @@ async def record_landing_click(
     info["recorded"] = True
     return info
 
-
-# result-view tracks 키 -> 기록할 EventType (email_token 기반)
-_RESULT_VIEW_TRACK_EVENTS = {
-    "mail_open": EventType.EMAIL_OPEN,
-    "mail_click": EventType.LINK_CLICK,
-    "form_submit": EventType.FORM_SUBMIT,
-}
 
 
 async def record_result_view_events(
@@ -238,11 +238,11 @@ async def record_result_view_events(
             d["late_event"] = True
         return d
 
-    async def _upsert_open(method: str) -> bool:
+    async def _upsert_open(method: str, occurred_at: datetime) -> bool:
         return await upsert_email_open(
             db,
             token=email_token,
-            occurred_at=datetime.now(),
+            occurred_at=occurred_at,
             user_id=dispatch.user_id,
             campaign_id=campaign_id,
             is_simulation=dispatch.is_simulation,
@@ -257,19 +257,8 @@ async def record_result_view_events(
             },
         )
 
-    recorded_any = False
-    for track in track_list:
-        evt = _RESULT_VIEW_TRACK_EVENTS.get(track)
-        if not evt:
-            continue
-
-        if evt == EventType.EMAIL_OPEN:
-            if await _upsert_open("result_view_open"):
-                info["recorded_types"].append(evt.value)
-                recorded_any = True
-            continue
-
-        # LINK_CLICK / FORM_SUBMIT: (token, event_type) 미존재 시에만 기록 (멱등)
+    async def _record_once(evt: EventType, method: str, occurred_at: datetime) -> bool:
+        """(token, event_type) 미존재 시에만 명시 타임스탬프로 기록 (멱등)."""
         exists = (await db.execute(
             select(EventLog.id).where(
                 EventLog.token == email_token,
@@ -277,8 +266,7 @@ async def record_result_view_events(
             ).limit(1)
         )).scalar_one_or_none()
         if exists:
-            continue
-
+            return False
         db.add(EventLog(
             event_type=evt,
             token=email_token,
@@ -287,16 +275,34 @@ async def record_result_view_events(
             is_simulation=dispatch.is_simulation,
             ip_address=(client_ip or "0.0.0.0")[:45],
             user_agent=(user_agent or "Unknown")[:500],
-            payload_details=_details(f"result_view_{track}"),
+            payload_details=_details(method),
+            timestamp=occurred_at,
         ))
         await db.commit()
         await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": evt.value})
-        info["recorded_types"].append(evt.value)
-        recorded_any = True
+        return True
 
-        # 클릭은 개봉을 전제 -> 개봉 보강(멱등)
-        if evt == EventType.LINK_CLICK:
-            await _upsert_open("result_view_implied_open")
+    # 이벤트 순서 보장: 개봉 < 클릭 < 폼제출 (track_list 순서와 무관하게 명시 타임스탬프로 고정)
+    # 클릭이 있으면 개봉을 전제하므로 개봉도 포함한다.
+    now = datetime.now()
+    want_open = "mail_open" in track_list or "mail_click" in track_list
+    recorded_any = False
+
+    if want_open:
+        method = "result_view_open" if "mail_open" in track_list else "result_view_implied_open"
+        if await _upsert_open(method, now):
+            info["recorded_types"].append(EventType.EMAIL_OPEN.value)
+            recorded_any = True
+
+    if "mail_click" in track_list:
+        if await _record_once(EventType.LINK_CLICK, "result_view_mail_click", now + timedelta(milliseconds=1)):
+            info["recorded_types"].append(EventType.LINK_CLICK.value)
+            recorded_any = True
+
+    if "form_submit" in track_list:
+        if await _record_once(EventType.FORM_SUBMIT, "result_view_form_submit", now + timedelta(milliseconds=2)):
+            info["recorded_types"].append(EventType.FORM_SUBMIT.value)
+            recorded_any = True
 
     if recorded_any and not dispatch.is_simulation and not is_late:
         await recompute_user_score(db, dispatch.user_id)

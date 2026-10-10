@@ -332,6 +332,35 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
 
 
 @pytest.mark.asyncio
+async def test_event_logging_order_open_click_submit():
+    """이벤트 타임스탬프 순서가 개봉 < 클릭 < 폼제출로 기록된다."""
+    from app.models.email_dispatch import EmailDispatch
+
+    token = "emt_order_1"
+    async with AsyncSessionLocal() as session:
+        session.add(EmailDispatch(
+            email_token=token, user_id=7, target_email="woosung.jung@company.com",
+            target_name="정우성", template_id="naver_new_env_login",
+            subject="[보안] 알림", is_simulation=False, status="sent",
+        ))
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        await ac.get(f"/landing/naver-login?token={token}")  # 개봉+클릭
+        await ac.post("/api/v1/track/submit", json={
+            "token": token, "is_simulation": False,
+            "submitted_email_or_id": "woosung.jung@company.com", "submitted_password": "pw",
+        })
+
+        events = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+                  if e.get("token") == token]
+        ts = {e["event_type"]: e["timestamp"] for e in events}
+        assert "email_open" in ts and "link_click" in ts and "form_submit" in ts
+        # 타임스탬프 오름차순: 개봉 < 클릭 < 폼제출
+        assert ts["email_open"] < ts["link_click"] < ts["form_submit"]
+
+
+@pytest.mark.asyncio
 async def test_preview_token_logged_as_simulation():
     """템플릿 미리보기 토큰은 landing/폼제출 시 기록하되 '시뮬레이션 데이터'로 분리된다."""
     from app.core.mailer import PREVIEW_EMAIL_TOKEN
