@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request, Depends, HTTPException, Form
+from fastapi import FastAPI, Request, Response, Depends, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse, HTMLResponse
@@ -135,6 +135,15 @@ app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 async def root():
     """루트 접속 시 대시보드로 자동 리다이렉트 (API 문서에서 숨김)"""
     return RedirectResponse(url="/dashboard")
+
+@app.get("/robots.txt", include_in_schema=False)
+async def robots_txt():
+    """robots.txt 파일을 제공합니다."""
+    lines = [
+        "User-agent: *",
+        "Disallow: /"
+    ]
+    return Response(content="\n".join(lines), media_type="text/plain")
 
 
 def _cookie_domain() -> str | None:
