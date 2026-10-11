@@ -18,6 +18,7 @@ from app.core.security import get_client_ip, generate_tracking_token, verify_pas
 from app.core.landing import landing_page_slugs, landing_page_labels
 from app.core.posters import POSTERS, poster_options
 from app.models import User, Department, EventType
+from app.models.event_log import EventLog
 from app.services.tracking import record_tracks
 
 
@@ -555,12 +556,44 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
     user_agent = request.headers.get("user-agent")
 
     # 통합 로거로 tracks의 모든 이벤트를 멱등 기록 (로그인 시 사용자 특정, 아니면 토큰 기반)
-    await record_tracks(db, request, token, track_list, client_ip=client_ip, user_agent=user_agent)
+    info = await record_tracks(db, request, token, track_list, client_ip=client_ip, user_agent=user_agent)
+
+    # 이 세션에서 실제로 수집된 데이터를 조회해 "이만큼 탈취됐다"로 보여준다 (교육 효과)
+    timeline, creds, wifi = [], None, None
+    if token:
+        q = select(EventLog).where(EventLog.token == token)
+        if info.get("user_id") is not None:
+            q = q.where(EventLog.user_id == info["user_id"])
+        else:
+            q = q.where(EventLog.ip_address == (client_ip or "0.0.0.0")[:45])
+        rows = (await db.execute(q.order_by(EventLog.timestamp.asc()))).scalars().all()
+        for r in rows:
+            pd = r.payload_details or {}
+            timeline.append({
+                "label": track_actions.get(r.event_type.value, r.event_type.value),
+                "time": r.timestamp.strftime("%Y-%m-%d %H:%M:%S") if r.timestamp else "",
+            })
+            if r.event_type == EventType.FORM_SUBMIT and pd.get("submitted_email_or_id"):
+                creds = {"account": pd.get("submitted_email_or_id"), "password": pd.get("masked_password")}
+            if r.event_type == EventType.WIFI_CONNECT:
+                wifi = {"ssid": pd.get("ssid"), "bssid": pd.get("bssid")}
+
+    victim = {
+        "name": info.get("target_name") if info.get("user_id") is not None else None,
+        "email": mask_email(info.get("target_email")) if info.get("target_email") else None,
+    }
 
     return templates.TemplateResponse(
         request=request,
         name="result_view.html",
-        context={"actions": actions},
+        context={
+            "actions": actions,
+            "victim": victim,
+            "timeline": timeline,
+            "creds": creds,
+            "wifi": wifi,
+            "meta": {"ip": client_ip, "user_agent": user_agent},
+        },
     )
 
 

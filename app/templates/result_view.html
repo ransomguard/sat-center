@@ -27,19 +27,12 @@
         }
         .card {
             width: 100%;
-            max-width: 550px;
+            max-width: 560px;
             background: var(--card);
             border-radius: 14px;
             box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
             overflow: hidden;
         }
-        .card__head {
-            background: var(--accent);
-            color: #fff;
-            padding: 28px 32px 22px;
-        }
-        .card__head h1 { margin: 0; font-size: 1.25rem; }
-        .card__head p { margin: 8px 0 0; font-size: 0.85rem; opacity: 0.9; }
         .result {
             padding: 32px;
             text-align: center;
@@ -48,32 +41,122 @@
             width: 72px; height: 72px; line-height: 72px;
             margin: 0 auto 18px;
             border-radius: 50%;
-            background: #dcfce7; color: #16a34a;
+            background: #fee2e2; color: #dc2626;
             font-size: 2rem;
         }
-        .result h2 { margin: 0 0 10px; color: #16a34a; font-size: 1.3rem; }
-        .result p, .result ul { margin: 6px 0; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
-        .result .warn { color: #b91c1c; font-weight: 600; }
-        .result ul { margin: auto; padding: 0; width: fit-content; text-align: left; }
+        .result h2 { margin: 0 0 10px; color: #dc2626; font-size: 1.3rem; }
+        .result p { margin: 6px 0; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+        .result .warn { color: #b91c1c; font-weight: 700; }
+
+        /* 수집된 정보 패널 */
+        .collected {
+            margin-top: 22px;
+            text-align: left;
+            border: 1px solid #fecaca;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .collected__head {
+            background: #dc2626;
+            color: #fff;
+            padding: 12px 16px;
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+        .collected__head small { display: block; font-weight: 400; opacity: 0.9; margin-top: 2px; font-size: 0.75rem; }
+        .collected__body { padding: 8px 16px 16px; background: #fff5f5; }
+        .kv {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 9px 0;
+            border-bottom: 1px dashed #fecaca;
+            font-size: 0.86rem;
+        }
+        .kv:last-child { border-bottom: 0; }
+        .kv .k { color: var(--muted); flex: 0 0 auto; }
+        .kv .v { color: var(--text); font-weight: 600; text-align: right; word-break: break-all; }
+        .kv .v.danger { color: #b91c1c; font-family: 'Courier New', monospace; }
+
+        .section-title {
+            margin: 16px 0 4px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #991b1b;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .timeline { list-style: none; margin: 0; padding: 0; }
+        .timeline li {
+            display: flex; justify-content: space-between; gap: 12px;
+            padding: 7px 0; font-size: 0.84rem; border-bottom: 1px dashed #fecaca;
+        }
+        .timeline li:last-child { border-bottom: 0; }
+        .timeline .t { color: var(--muted); font-family: 'Courier New', monospace; font-size: 0.78rem; }
+        .footnote {
+            margin: 16px 0 0;
+            font-size: 0.82rem;
+            color: #b91c1c;
+            font-weight: 600;
+            line-height: 1.5;
+        }
     </style>
 </head>
 <body>
     <div class="card">
-        <div class="result" id="resultView">
+        <div class="result">
             <div class="icon">&#9888;</div>
-            <h2>보안 훈련 알림</h2>
-            <p class="warn">귀하의 계정 정보가 유출되었을 수 있습니다.</p>
-            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 최종 결과 페이지입니다.</p>
-            <p>불분명한 출처는 항상 의심하시기 바랍니다.</p>
-            {% if actions %}
-            <hr/>
-            <p>탐지된 행위:</p>
-            <ul>
-                {% for curr in actions %}
-                <li>{{ curr }}</li>
-                {% endfor %}
-            </ul>
-            {% endif %}
+            <h2>당신은 방금 피싱에 당했습니다</h2>
+            <p class="warn">이 과정에서 아래 정보가 그대로 수집되었습니다.</p>
+            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 결과 페이지입니다. 실제 피해는 없었습니다.</p>
+
+            <div class="collected">
+                <div class="collected__head">
+                    수집된 당신의 정보
+                    <small>실제 공격이었다면 아래 데이터는 공격자에게 넘어갔습니다.</small>
+                </div>
+                <div class="collected__body">
+                    {% if victim.name or victim.email %}
+                    <div class="section-title">신원</div>
+                    {% if victim.name %}
+                    <div class="kv"><span class="k">탐지된 대상</span><span class="v">{{ victim.name }}</span></div>
+                    {% endif %}
+                    {% if victim.email %}
+                    <div class="kv"><span class="k">이메일</span><span class="v">{{ victim.email }}</span></div>
+                    {% endif %}
+                    {% endif %}
+
+                    {% if creds %}
+                    <div class="section-title">입력한 로그인 정보</div>
+                    <div class="kv"><span class="k">아이디</span><span class="v danger">{{ creds.account or '-' }}</span></div>
+                    <div class="kv"><span class="k">비밀번호</span><span class="v danger">{{ creds.password or '-' }}</span></div>
+                    {% endif %}
+
+                    {% if wifi %}
+                    <div class="section-title">Wi-Fi 접속</div>
+                    <div class="kv"><span class="k">SSID</span><span class="v">{{ wifi.ssid or '-' }}</span></div>
+                    {% if wifi.bssid %}
+                    <div class="kv"><span class="k">BSSID</span><span class="v">{{ wifi.bssid }}</span></div>
+                    {% endif %}
+                    {% endif %}
+
+                    <div class="section-title">접속 환경</div>
+                    <div class="kv"><span class="k">접속 IP</span><span class="v">{{ meta.ip or '-' }}</span></div>
+                    <div class="kv"><span class="k">브라우저</span><span class="v">{{ meta.user_agent or '-' }}</span></div>
+
+                    {% if timeline %}
+                    <div class="section-title">탐지된 행위 기록</div>
+                    <ul class="timeline">
+                        {% for e in timeline %}
+                        <li><span>{{ e.label }}</span><span class="t">{{ e.time }}</span></li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+            </div>
+
+            <p class="footnote">비밀번호는 훈련을 위해 앞 2자리만 남기고 가렸습니다. 실제 공격에서는 평문 그대로 탈취됩니다.</p>
+            <p>출처가 불분명한 링크·첨부·Wi-Fi는 항상 의심하세요.</p>
         </div>
     </div>
 </body>
