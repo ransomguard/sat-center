@@ -10,8 +10,8 @@ import re
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.security import generate_tracking_token
-from app.core.landing import is_valid_landing, landing_page_labels, landing_page_label
-from app.core.mailer import lookalike_base_for_landing
+from app.core.landing import is_valid_landing, landing_page_label
+from app.core.qr import QR_RESULT_VIEW_PAGE, qr_target_url, qr_connection_options
 from app.core.posters import POSTERS, poster_options
 from app.models.qr_code import QrCode
 
@@ -68,8 +68,8 @@ class QrCodeResponse(BaseModel):
 
 @router.get("/pages", response_model=List[Dict[str, str]])
 async def list_landing_pages():
-    """QR이 연결될 수 있는 랜딩 페이지 목록"""
-    return landing_page_labels()
+    """QR이 연결될 수 있는 연결 대상 목록 (랜딩 페이지 + 결과 안내 페이지)"""
+    return qr_connection_options()
 
 
 @router.get("/posters", response_model=List[Dict[str, str]])
@@ -118,18 +118,19 @@ async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get
     """
     if payload.poster not in POSTERS:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="존재하지 않는 포스터입니다.")
-    if not is_valid_landing(payload.page):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="존재하지 않는 랜딩 페이지입니다.")
+    if payload.page != QR_RESULT_VIEW_PAGE and not is_valid_landing(payload.page):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="존재하지 않는 연결 페이지입니다.")
 
     token = f"qr_{generate_tracking_token(16)}"
-    landing_base = lookalike_base_for_landing(payload.page)
-    url = f"{landing_base}?tracks=qr_scan&download_notice_file=true&token={token}"
+    # result-view 선택 시에만 download_notice_file=true가 붙는다 (헬퍼가 분기 처리)
+    url = qr_target_url(payload.page, token)
+    label = "결과 안내 페이지" if payload.page == QR_RESULT_VIEW_PAGE else landing_page_label(payload.page)
 
     record = QrCode(
         token=token,
         source="landing",
         page=payload.page,
-        label=landing_page_label(payload.page),
+        label=label,
         url=url,
         poster=payload.poster,
         poster_label=POSTERS[payload.poster],

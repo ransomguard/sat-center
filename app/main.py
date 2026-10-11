@@ -14,9 +14,10 @@ from app.core.config import settings
 from app.core.database import init_db, get_db, AsyncSessionLocal
 from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
-from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured, lookalike_base_for_landing
+from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
+from app.core.qr import qr_target_url, qr_connection_options
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password
-from app.core.landing import landing_page_slugs, landing_page_labels, landing_brand_name
+from app.core.landing import landing_page_slugs, landing_brand_name
 from app.core.posters import POSTERS, poster_options
 from app.models import User, Department, EventType
 from app.models.event_log import EventLog
@@ -331,7 +332,7 @@ async def _render_page(
             "mailtrap_configured": is_mailtrap_configured(),
             "email_templates": get_available_templates(),
             "default_template_id": DEFAULT_TEMPLATE_ID,
-            "landing_pages": landing_page_labels(),
+            "landing_pages": qr_connection_options(),
             "posters": poster_options(),
             "base_url": settings.BASE_URL,
         }
@@ -493,8 +494,8 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
             raise HTTPException(status_code=404)
         qr_img = f"/qr-files/{qr}"
     elif page and token:
-        landing_base = lookalike_base_for_landing(page)
-        url = f"{landing_base}?tracks=qr_scan&download_notice_file=true&token={token}"
+        # result-view 선택 시에만 download_notice_file=true가 붙는다 (헬퍼가 분기 처리)
+        url = qr_target_url(page, token)
 
     context = {
         "url": url,
