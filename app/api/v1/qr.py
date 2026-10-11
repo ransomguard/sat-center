@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.core.security import generate_tracking_token
 from app.core.landing import is_valid_landing, landing_page_labels, landing_page_label
+from app.core.mailer import lookalike_base_for_landing
 from app.core.posters import POSTERS, poster_options
 from app.models.qr_code import QrCode
 
@@ -121,8 +122,8 @@ async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="존재하지 않는 랜딩 페이지입니다.")
 
     token = f"qr_{generate_tracking_token(16)}"
-    base_url = settings.BASE_URL.rstrip("/")
-    url = f"{base_url}/landing/{payload.page}?tracks=qr_scan&download_notice_file=true&token={token}"
+    landing_base = lookalike_base_for_landing(payload.page)
+    url = f"{landing_base}?tracks=qr_scan&download_notice_file=true&token={token}"
 
     record = QrCode(
         token=token,

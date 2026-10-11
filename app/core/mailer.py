@@ -76,6 +76,20 @@ def get_available_templates() -> List[str]:
     return [x for x in AVAILABLE_TEMPLATES]
 
 
+def lookalike_base_for_landing(page_slug: str) -> str:
+    """
+    랜딩 페이지 slug에 대응하는 '사이트별 룩얼라이크 서브도메인' 베이스 URL을 반환한다.
+    메일 템플릿이 쓰는 next_url(예: https://nid.naver.com.nidlogin.login.<DOMAIN>)과 동일한 구조.
+    (QR 접속 URL도 현재 서버 주소 대신 이 룩얼라이크 호스트를 쓰도록 공용으로 사용한다.)
+    매칭되는 템플릿이 없으면 base_url 기준으로 preview URL을 반환한다.
+    """
+    preview_path = f"/landing/{page_slug}"
+    tmpl = next((t for t in AVAILABLE_TEMPLATES if t.get("preview_path") == preview_path), None)
+    if not tmpl:
+        return f"{settings.BASE_URL}{preview_path}"
+    return (tmpl["next_url"] % {"DOMAIN": settings.DOMAIN}).rstrip("/")
+
+
 def get_template_path(template_id: str = DEFAULT_TEMPLATE_ID) -> Path:
     base_dir = Path(__file__).resolve().parent.parent
     tmpl_id = AVAILABLE_TEMPLATES[0]["id"] + ".html"

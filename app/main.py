@@ -14,9 +14,9 @@ from app.core.config import settings
 from app.core.database import init_db, get_db, AsyncSessionLocal
 from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
-from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
+from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured, lookalike_base_for_landing
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password
-from app.core.landing import landing_page_slugs, landing_page_labels
+from app.core.landing import landing_page_slugs, landing_page_labels, landing_brand_name
 from app.core.posters import POSTERS, poster_options
 from app.models import User, Department, EventType
 from app.models.event_log import EventLog
@@ -493,13 +493,23 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
             raise HTTPException(status_code=404)
         qr_img = f"/qr-files/{qr}"
     elif page and token:
-        base_url = settings.BASE_URL.rstrip("/")
-        url = f"{base_url}/landing/{page}?tracks=qr_scan&download_notice_file=true&token={token}"
+        landing_base = lookalike_base_for_landing(page)
+        url = f"{landing_base}?tracks=qr_scan&download_notice_file=true&token={token}"
+
+    context = {
+        "url": url,
+        "qr_img": qr_img,
+        "page": page,
+        "token": token,
+        "poster": slug,
+        # 포스터 문구용 사칭 브랜드명(네이버/카카오). 연결 랜딩 페이지에서 유도.
+        "company_name": landing_brand_name(page) or "사내 통합",
+    }
 
     return templates.TemplateResponse(
         request=request,
         name=f"posters/{slug}.html",
-        context={"url": url, "qr_img": qr_img, "page": page, "token": token, "poster": slug},
+        context=context,
     )
 
 

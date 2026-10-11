@@ -18,6 +18,12 @@ def landing_page_slugs() -> List[str]:
     return list(_LANDING_PAGES.keys())
 
 
+def landing_brand_name(slug: str) -> Optional[str]:
+    """slug에 대응하는 사칭 브랜드 표시명(예: 네이버/카카오) 반환. 없으면 None."""
+    parts = (_LANDING_PAGES.get(slug) or "").split()  # "네이버 로그인" -> ["네이버", "로그인"]
+    return parts[0] if parts else None
+
+
 def is_valid_landing(slug: str) -> bool:
     return slug in _LANDING_PAGES
 
