@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     BASE_URL: str = "http://localhost:8000"
     BEACON_SECRET_TOKEN: str = "rg_ducky_secret_beacon_2026"
 
+    # 사용자 탐지/로그인 쿠키. 쿠키 Domain은 settings.DOMAIN 앞에 "."을 붙여 유도한다
+    # (메인 도메인 + 모든 서브도메인 공유). localhost/IP는 host-only로 처리됨.
+    USER_COOKIE_NAME: str = "rg_uid"
+    LOGIN_COOKIE_NAME: str = "rg_login"  # 현재 로그인한 사용자(email) 식별용
+
+    # 서버 시작 시 관리자 계정이 없으면 자동 생성 (임시 비밀번호는 로그 출력)
+    ADMIN_EMAIL: str = "admin@ransomguard.local"
+    ADMIN_NAME: str = "센터 관리자"
+
     # 관리자가 직접 올린 QR 코드 이미지 저장 경로 (app 외부, 볼륨 마운트 권장)
     QR_STORAGE_DIR: str = str(BASE_DIR / "data" / "qrcodes")
 

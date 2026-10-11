@@ -46,3 +46,36 @@ async def test_user_creation_and_device_registration_with_network_info():
         assert dev_list_res.status_code == 200
         dev_list = dev_list_res.json()
         assert len(dev_list) == 1
+
+
+@pytest.mark.asyncio
+async def test_user_update_all_fields():
+    """사용자 정보 수정: 이름/이메일/직급/부서명/관리자 권한이 모두 PATCH로 반영된다."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        created = (await ac.post("/api/v1/users/", json={
+            "name": "수정전", "email": "before.update@company.com",
+            "position": "사원", "department_name": "영업팀", "is_admin": False,
+        })).json()
+        uid = created["id"]
+        assert created["is_admin"] is False
+
+        # 모든 필드 변경 (관리자 권한 부여 포함)
+        patched = await ac.patch(f"/api/v1/users/{uid}", json={
+            "name": "수정후", "email": "after.update@company.com",
+            "position": "팀장", "department_name": "보안관제팀", "is_admin": True,
+        })
+        assert patched.status_code == 200
+        body = patched.json()
+        assert body["name"] == "수정후"
+        assert body["email"] == "after.update@company.com"
+        assert body["position"] == "팀장"
+        assert body["is_admin"] is True
+        # 부서명 → department_id 반영 확인 (새 부서가 생성/연결되어 null이 아니어야 함)
+        detail = (await ac.get(f"/api/v1/users/{uid}")).json()
+        assert detail["department_id"] is not None
+        assert detail["department_id"] == body["department_id"]
+
+        # 관리자 권한 해제도 가능해야 한다 (False 명시 전송)
+        unset = await ac.patch(f"/api/v1/users/{uid}", json={"is_admin": False})
+        assert unset.status_code == 200
+        assert unset.json()["is_admin"] is False

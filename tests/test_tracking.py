@@ -23,28 +23,47 @@ async def test_root_endpoint():
     assert response.status_code == 307 or response.status_code == 200
 
 
+async def _make_admin(email="admin@test.local"):
+    """테스트용 관리자 계정 생성(이미 변경 완료 상태: temp_password=None)."""
+    from app.models.user import User
+    from app.core.security import hash_password
+    async with AsyncSessionLocal() as s:
+        s.add(User(email=email, name="테스트 관리자", is_admin=True,
+                   password_hash=hash_password("adminpw123"), temp_password=None))
+        await s.commit()
+    return email
+
+
 @pytest.mark.asyncio
-async def test_dashboard_and_static_files():
-    """대시보드 HTML 및 static CSS 파일 서빙 검증"""
+async def test_dashboard_requires_admin_login():
+    """대시보드는 관리자 로그인 시에만 접근 가능(미인증 시 /login 리다이렉트), static은 공개."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 미인증 → 리다이렉트
         res = await ac.get("/dashboard")
-        assert res.status_code == 200
-        assert "RansomGuard" in res.text
+        assert res.status_code == 302
+        assert res.headers["location"] == "/login"
 
-        css_res = await ac.get("/static/css/dashboard.css")
-        assert css_res.status_code == 200
+        # static 파일은 게이트 대상 아님(공개)
+        assert (await ac.get("/static/css/dashboard.css")).status_code == 200
+
+        # 관리자 쿠키 → 정상 접근
+        email = await _make_admin()
+        res2 = await ac.get("/dashboard", cookies={"rg_login": email})
+        assert res2.status_code == 200
+        assert "RansomGuard" in res2.text
 
 
 @pytest.mark.asyncio
-async def test_scalar_and_swagger_docs():
-    """Scalar API Reference 및 Swagger UI 엔드포인트 검증"""
+async def test_scalar_and_swagger_require_admin():
+    """Scalar/Swagger 문서도 관리자 로그인 시에만 접근 가능."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        scalar_res = await ac.get("/scalar")
+        assert (await ac.get("/scalar")).status_code == 302
+        assert (await ac.get("/swagger")).status_code == 302
+
+        email = await _make_admin()
+        scalar_res = await ac.get("/scalar", cookies={"rg_login": email})
         assert scalar_res.status_code == 200
         assert "scalar" in scalar_res.text.lower()
-
-        swagger_res = await ac.get("/swagger")
-        assert swagger_res.status_code == 200
 
 
 @pytest.mark.asyncio

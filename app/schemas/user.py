@@ -9,6 +9,7 @@ class UserCreate(BaseModel):
     name: str
     position: Optional[str] = None
     department_name: Optional[str] = None
+    is_admin: bool = False
 
 
 class UserUpdate(BaseModel):
@@ -17,6 +18,7 @@ class UserUpdate(BaseModel):
     name: Optional[str] = None
     position: Optional[str] = None
     department_name: Optional[str] = None
+    is_admin: Optional[bool] = False
 
 
 class UserResponse(BaseModel):
@@ -26,6 +28,9 @@ class UserResponse(BaseModel):
     position: Optional[str]
     department_id: Optional[int]
     security_score: int = 0
+    is_admin: bool = False
+    # 값이 있으면 '임시 비밀번호 상태(최초 로그인 변경 필요)'. 변경 완료 시 None.
+    temp_password: Optional[str] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

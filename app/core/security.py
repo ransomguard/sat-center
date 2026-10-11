@@ -36,6 +36,36 @@ def generate_tracking_token(length: int = 16) -> str:
     return secrets.token_urlsafe(length)
 
 
+# ---- 비밀번호 해시/검증 (표준 라이브러리 PBKDF2, 외부 의존성 없음) ----
+_PBKDF2_ITERATIONS = 200_000
+
+
+def generate_temp_password(length: int = 12) -> str:
+    """사용자 생성 시 발급할 임시 비밀번호(사람이 전달 가능한 URL-safe 랜덤)."""
+    return secrets.token_urlsafe(length)[:length]
+
+
+def hash_password(password: str) -> str:
+    """PBKDF2-HMAC-SHA256 해시. 저장 포맷: pbkdf2_sha256$<iter>$<salt_hex>$<hash_hex>"""
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
+
+
+def verify_password(password: str, stored: Optional[str]) -> bool:
+    """저장된 해시와 입력 비밀번호 일치 여부 (Timing attack 방지 비교)."""
+    if not stored or not password:
+        return False
+    try:
+        algo, iters, salt_hex, hash_hex = stored.split("$")
+        if algo != "pbkdf2_sha256":
+            return False
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iters))
+        return hmac.compare_digest(dk.hex(), hash_hex)
+    except (ValueError, TypeError):
+        return False
+
+
 def verify_beacon_secret(token: str) -> bool:
     """러버더키/USB 비콘 시크릿 토큰 일치 여부 검증 (Timing attack 방지)"""
     return hmac.compare_digest(token, settings.BEACON_SECRET_TOKEN)

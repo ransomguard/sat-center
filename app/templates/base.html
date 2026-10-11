@@ -114,8 +114,8 @@
                     <p id="pageMainDesc">{{ page_desc }}</p>
                 </div>
                 <div style="display: flex; align-items: center; gap: 1rem;">
-                    <!-- Seed Data Creation Button in Top Bar Header -->
-                    {% if not users %}
+                    <!-- Seed Data Creation Button in Top Bar Header (관리자만 있는 경우에도 노출) -->
+                    {% if not has_members %}
                     <button class="btn btn-secondary" onclick="seedUsers()" style="border-color: var(--primary); color: #a5b4fc; background: rgba(99, 102, 241, 0.15);">
                         <i class="fa-solid fa-seedling" style="color: var(--primary);"></i> 시드 데이터 삽입 (10명)
                     </button>

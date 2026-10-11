@@ -5,8 +5,11 @@ from app.models.device import Device, DeviceType
 from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.campaign import MailTemplate
 from app.models.event_log import EventLog, EventType
-from app.core.security import generate_tracking_token, mask_sensitive_data
+from app.core.security import generate_tracking_token, mask_sensitive_data, hash_password
 from datetime import datetime, timedelta
+
+# 시드(데모) 사용자 공통 임시 비밀번호 — 최초 로그인 시 변경 강제됨
+SEED_TEMP_PASSWORD = "Welcome123!"
 
 
 async def seed_initial_data(db: AsyncSession):
@@ -14,7 +17,7 @@ async def seed_initial_data(db: AsyncSession):
     초기 시드 데이터 생성 (임시 사용자 10명, 훈련 장비, 이메일 템플릿, 메일 내 링크 클릭/러버더키 수집 이벤트)
     """
     # 1. 사용자 수 확인 (이미 데이터가 있으면 스킵)
-    user_count = (await db.execute(select(func.count(User.id)))).scalar() or 0
+    user_count = (await db.execute(select(func.count(User.id)).where(User.is_admin.is_(False)))).scalar() or 0
     if user_count > 0:
         return
 
@@ -56,6 +59,8 @@ async def seed_initial_data(db: AsyncSession):
             email=u_info["email"],
             position=u_info["position"],
             department_id=dept_obj.id if dept_obj else None,
+            password_hash=hash_password(SEED_TEMP_PASSWORD),
+            temp_password=SEED_TEMP_PASSWORD,
         )
         db.add(user)
         created_users.append(user)

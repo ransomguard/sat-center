@@ -446,6 +446,9 @@ function renderUserCard(user, devices) {
   return `
     <div class="user-card">
       <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-bottom:0.75rem;">
+        <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${user.id}, '${(user.name || '').replace(/'/g, "\\'")}')" title="비밀번호 초기화 (새 임시 비밀번호 발급)">
+          <i class="fa-solid fa-key" style="color:var(--primary);"></i> 비번초기화
+        </button>
         <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${user.id})" title="사용자 정보 수정">
           <i class="fa-solid fa-pen" style="color:var(--secondary);"></i> 편집
         </button>
@@ -462,6 +465,13 @@ function renderUserCard(user, devices) {
         </div>
         ${scoreBadge}
       </div>
+
+      ${user.temp_password ? `
+      <div style="display:flex; align-items:center; gap:0.4rem; margin-bottom:0.6rem; padding:6px 10px; border:1px dashed var(--border-color); border-radius:8px; background:rgba(99,102,241,0.08);">
+        <span style="font-size:0.72rem; color:var(--text-sub); white-space:nowrap;"><i class="fa-solid fa-key" style="color:var(--primary);"></i> 임시 비번</span>
+        <code style="flex:1; font-size:0.78rem; color:#fff; word-break:break-all;">${user.temp_password}</code>
+        <button class="btn btn-secondary btn-sm" title="임시 비밀번호 복사" onclick="copyText('${user.temp_password}', this)"><i class="fa-solid fa-copy"></i></button>
+      </div>` : ''}
 
       <div style="font-size:0.8rem; color:var(--text-sub); margin-bottom:0.5rem; display:flex; justify-content:space-between; align-items:center;">
         <span>개인/업무용 기기 (${devices.length}개)</span>
@@ -571,6 +581,7 @@ async function openEditUserModal(userId) {
     document.getElementById('userPositionInput').value = u.position || '';
     const dept = (window.DEPARTMENTS || []).find(d => d.id === u.department_id);
     document.getElementById('userDeptInput').value = dept ? dept.name : '';
+    document.getElementById('userIsAdminInput').checked = !!u.is_admin;
     document.getElementById('userModalTitle').innerText = '사용자 정보 수정';
     document.getElementById('userModalSubmitBtn').innerText = '수정 저장';
     document.getElementById('addUserModal').classList.add('open');
@@ -590,6 +601,8 @@ async function handleAddUserSubmit(e) {
   const email = document.getElementById('userEmailInput').value;
   const position = document.getElementById('userPositionInput').value;
   const department_name = document.getElementById('userDeptInput').value;
+  const adminEl = document.getElementById('userIsAdminInput');
+  const is_admin = adminEl ? adminEl.checked : false;
 
   const isEdit = editingUserId !== null;
   const url = isEdit ? `${API_BASE}/users/${editingUserId}` : `${API_BASE}/users/`;
@@ -599,12 +612,13 @@ async function handleAddUserSubmit(e) {
     const res = await fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, position, department_name })
+      body: JSON.stringify({ name, email, position, department_name, is_admin })
     });
 
     if (res.ok) {
       closeAddUserModal();
       document.getElementById('addUserForm').reset();
+      // 신규 생성 시 임시 비밀번호는 사용자 카드에 표시됩니다(변경 전까지 복사 가능).
       window.location.reload();
     } else {
       alert(isEdit ? '사용자 정보 수정에 실패하였습니다.' : '사용자 등록에 실패하였습니다.');
@@ -782,6 +796,24 @@ async function deleteEquipment(equipmentId) {
     console.error(err);
   }
 }
+
+async function resetUserPassword(userId, userName) {
+  if (!confirm(`${userName || '해당 사용자'}의 비밀번호를 초기화할까요?\n새 임시 비밀번호가 발급되며, 최초 로그인 시 변경이 강제됩니다.`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/users/${userId}/reset-password`, { method: 'POST' });
+    if (!res.ok) { alert('비밀번호 초기화에 실패하였습니다.'); return; }
+    // 새 임시 비밀번호는 사용자 카드에 표시됩니다(변경 전까지 복사 가능). 목록 새로고침.
+    if (typeof loadUsersAndDevices === 'function') {
+      await loadUsersAndDevices();
+    } else {
+      window.location.reload();
+    }
+  } catch (err) {
+    console.error(err);
+    alert('비밀번호 초기화 중 오류가 발생했습니다.');
+  }
+}
+window.resetUserPassword = resetUserPassword;
 
 async function deleteUser(userId) {
   if (!confirm('이 사용자 및 연결된 기기를 모두 삭제하시겠습니까?')) return;

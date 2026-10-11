@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi import FastAPI, Request, Depends, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse, HTMLResponse
@@ -10,21 +10,57 @@ from pathlib import Path
 import os
 
 from app.core.config import settings
-from app.core.database import init_db, get_db
+from app.core.database import init_db, get_db, AsyncSessionLocal
 from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
 from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
-from app.core.security import get_client_ip
+from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password
 from app.core.landing import landing_page_slugs, landing_page_labels
 from app.core.posters import POSTERS, poster_options
 from app.models.user import User, Department
 from app.services.landing_service import record_landing_click, record_result_view_events
 
 
+import logging
+logger = logging.getLogger("sat_center.bootstrap")
+
+
+async def _ensure_admin_user():
+    """관리자 계정이 하나도 없으면 자동 생성한다(임시 비밀번호는 로그로 출력, 최초 로그인 시 변경 필요)."""
+    async with AsyncSessionLocal() as db:
+        # 관리자가 1명 이상 존재하면 생성하지 않는다(여러 명이어도 OK — 존재 여부만 확인).
+        existing = (await db.execute(select(User.id).where(User.is_admin == True).limit(1))).first()  # noqa: E712
+        if existing:
+            return
+        # 이메일 충돌(기존 일반 사용자) 시 생성하지 않음
+        dup = (await db.execute(select(User).where(User.email == settings.ADMIN_EMAIL))).scalar_one_or_none()
+        if dup:
+            logger.warning(f"[Bootstrap] 관리자 자동 생성 생략: 이메일 {settings.ADMIN_EMAIL} 사용 중")
+            return
+        temp = generate_temp_password()
+        admin = User(
+            email=settings.ADMIN_EMAIL,
+            name=settings.ADMIN_NAME,
+            position="센터 관리자",
+            is_admin=True,
+            password_hash=hash_password(temp),
+            temp_password=temp,
+        )
+        db.add(admin)
+        await db.commit()
+        logger.warning(
+            f"====================================================================================\n"
+            f"[Bootstrap] 관리자 계정 자동 생성 — 이메일: {settings.ADMIN_EMAIL} / 임시 비밀번호: {temp} "
+            f"(최초 로그인 시 변경 필요)"
+            f"\n===================================================================================="
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: 데이터베이스 테이블 자동 초기화 및 시드 로딩
+    # Startup: 데이터베이스 테이블 자동 초기화 + 관리자 계정 보장
     await init_db()
+    await _ensure_admin_user()
     yield
 
 
@@ -54,6 +90,43 @@ static_dir = os.path.join(os.path.dirname(__file__), "static")
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
+# ---- 관리자 전용 접근 게이트 (화이트리스트/기본 차단) ----
+# 기본 정책: '관리자로 로그인된 경우'에만 접근 허용. 아래 공개 경로만 예외로 열어 둔다.
+# 이렇게 하면 새 관리자 페이지를 추가해도 자동으로 보호된다(명시적으로 공개 등록하지 않는 한).
+# 공개(인증 불필요) 경로:
+#   - "/" (루트 리다이렉트)
+#   - /login, /static, /landing, /result-view, /poster, /qr-files (로그인·피해자/비콘 대상)
+#   - /api/v1/* (트래킹/웹훅 등) — 단, 문서 스키마 /api/v1/openapi.json 은 보호
+_PUBLIC_EXACT = {"/"}
+_PUBLIC_PREFIXES = ("/login", "/static", "/landing", "/result-view", "/poster", "/qr-files")
+
+
+def _is_public_path(path: str) -> bool:
+    if path in _PUBLIC_EXACT:
+        return True
+    if path.startswith(settings.API_V1_STR + "/"):
+        # API는 공개(비콘/랜딩/트래킹)지만 OpenAPI 스키마(문서)는 보호
+        return path != f"{settings.API_V1_STR}/openapi.json"
+    return any(path == p or path.startswith(p + "/") for p in _PUBLIC_PREFIXES)
+
+
+async def _is_admin_request(request: Request) -> bool:
+    """로그인 신원 쿠키(rg_login)의 사용자가 관리자인지 확인."""
+    email = request.cookies.get(settings.LOGIN_COOKIE_NAME)
+    if not email:
+        return False
+    async with AsyncSessionLocal() as db:
+        user = await _find_user_by_email(db, email)
+        return bool(user and user.is_admin)
+
+
+@app.middleware("http")
+async def admin_access_gate(request: Request, call_next):
+    # 공개 경로가 아니면 관리자 로그인 필수. 미인증 시 /login으로 리다이렉트.
+    if not _is_public_path(request.url.path) and not await _is_admin_request(request):
+        return RedirectResponse(url="/login", status_code=302)
+    return await call_next(request)
+
 # API v1 Router 연결
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 
@@ -62,6 +135,161 @@ app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 async def root():
     """루트 접속 시 대시보드로 자동 리다이렉트 (API 문서에서 숨김)"""
     return RedirectResponse(url="/dashboard")
+
+
+def _cookie_domain() -> str | None:
+    """settings.DOMAIN에서 쿠키 Domain 유도: 포트 제거 후 앞에 '.' 부착 → 메인+서브도메인 공유.
+    localhost/IP는 Domain 속성을 쓸 수 없으므로 None(host-only) 반환."""
+    host = (settings.DOMAIN or "").split(":")[0].strip().lstrip(".")
+    if not host or host == "localhost" or all(part.isdigit() for part in host.split(".")):
+        return None
+    return f".{host}"
+
+
+def _set_persistent_cookie(response, key: str, value: str) -> None:
+    """기간 없이(영속) 저장, 메인 도메인 + 하위 서브도메인 공유(settings.DOMAIN 기준)."""
+    response.set_cookie(
+        key=key,
+        value=value,
+        max_age=10 * 365 * 24 * 60 * 60,  # ~10년 (만료 기간 없이 사실상 영속)
+        path="/",
+        domain=_cookie_domain(),  # ".example.com" → 메인+서브도메인 공유 (localhost/IP는 None)
+        httponly=True,
+        samesite="lax",
+        secure=settings.BASE_URL.lower().startswith("https"),
+    )
+
+
+def _set_user_cookie(response, request: Request) -> str:
+    """사용자 탐지용 고유 값 쿠키를 설정한다. 이미 있으면 재사용(브라우저별 고유 값 유지)."""
+    uid = request.cookies.get(settings.USER_COOKIE_NAME) or f"uid_{generate_tracking_token(24)}"
+    _set_persistent_cookie(response, settings.USER_COOKIE_NAME, uid)
+    return uid
+
+
+def _set_login_cookie(response, email: str) -> None:
+    """로그인 신원 쿠키(현재 로그인한 사용자 식별용)를 설정한다."""
+    _set_persistent_cookie(response, settings.LOGIN_COOKIE_NAME, email)
+
+
+def _login_page(
+    request: Request,
+    *,
+    mode: str = "login",
+    error: str = "",
+    login_id: str = "",
+    name: str = "",
+    require_current: bool = True,
+    current_value: str = "",
+    is_admin: bool = False,
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={
+            "mode": mode, "error": error, "login_id": login_id, "name": name,
+            "is_admin": is_admin,
+            # 비밀번호 변경 화면에서 '현재 비밀번호' 입력란 노출 여부.
+            # 임시 비밀번호로 막 로그인한 경우(False): 재입력 없이 hidden으로 자동 전달.
+            # 자발적 변경 등(True): 현재 비밀번호 직접 입력 요구.
+            "require_current": require_current,
+            "current_value": current_value,
+        },
+    )
+
+
+async def _find_user_by_email(db: AsyncSession, email: str):
+    if not email:
+        return None
+    return (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+
+
+@app.get("/login", include_in_schema=False)
+async def get_login_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """대시보드와 분리된 사용자 로그인 페이지. 이미 로그인 상태면 환영 화면."""
+    email = request.cookies.get(settings.LOGIN_COOKIE_NAME)
+    if email:
+        user = await _find_user_by_email(db, email)
+        if user:
+            return _login_page(request, mode="welcome", name=user.name, login_id=user.email, is_admin=user.is_admin)
+    return _login_page(request, mode="login")
+
+
+@app.get("/login/change", include_in_schema=False)
+async def get_change_password_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """환영 화면의 '비밀번호 변경' 진입 — 로그인 상태에서 자발적 변경(현재 비밀번호 입력 필요)."""
+    email = request.cookies.get(settings.LOGIN_COOKIE_NAME)
+    user = await _find_user_by_email(db, email) if email else None
+    if not user:
+        return RedirectResponse(url="/login")
+    return _login_page(request, mode="change", login_id=user.email, require_current=True)
+
+
+@app.get("/login/logout", include_in_schema=False)
+async def logout(request: Request):
+    """로그아웃 — 로그인 신원 쿠키 제거(탐지용 고유 값은 유지)."""
+    response = RedirectResponse(url="/login")
+    response.delete_cookie(settings.LOGIN_COOKIE_NAME, path="/", domain=_cookie_domain())
+    return response
+
+
+@app.post("/login", include_in_schema=False)
+async def post_login(request: Request, login_id: str = Form(""), password: str = Form(""), db: AsyncSession = Depends(get_db)):
+    """로그인: 이메일/임시 비밀번호 검증 → 최초 로그인 시 비밀번호 변경 유도, 이후 탐지용 쿠키 발급."""
+    user = await _find_user_by_email(db, login_id.strip())
+    if not user or not verify_password(password, user.password_hash):
+        return _login_page(request, mode="login", error="아이디 또는 비밀번호가 올바르지 않습니다.", login_id=login_id)
+    if user.temp_password:
+        # 임시 비밀번호 상태(미변경): 비밀번호 변경 화면으로 유도.
+        # 방금 검증한 임시 비밀번호를 hidden으로 전달 → 사용자가 현재 비밀번호를 재입력하지 않음.
+        return _login_page(request, mode="change", login_id=user.email,
+                           require_current=False, current_value=password)
+    # 정상 로그인 → 쿠키 저장 후 환영 화면으로 리다이렉트(PRG: 새로고침 시 재전송 방지)
+    response = RedirectResponse(url="/login", status_code=303)
+    _set_user_cookie(response, request)
+    _set_login_cookie(response, user.email)
+    return response
+
+
+@app.post("/login/change-password", include_in_schema=False)
+async def post_change_password(
+    request: Request,
+    login_id: str = Form(""),
+    current_password: str = Form(""),
+    new_password: str = Form(""),
+    confirm_password: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    """비밀번호 변경 처리. 현재 비밀번호는 항상 서버에서 검증(무단 변경 방지)하되,
+    임시 비밀번호로 막 로그인한 경우엔 사용자가 재입력하지 않고 hidden 값으로 전달받는다."""
+    user = await _find_user_by_email(db, login_id.strip())
+    if not user:
+        return _login_page(request, mode="login", error="아이디 또는 비밀번호가 올바르지 않습니다.", login_id=login_id)
+    # 임시 비밀번호 상태면 현재 비밀번호 재입력란을 노출하지 않음(hidden으로 자동 전달받음)
+    require_current = not bool(user.temp_password)
+
+    def _change_err(msg):
+        return _login_page(request, mode="change", login_id=login_id, error=msg,
+                           require_current=require_current, current_value=current_password)
+
+    if not verify_password(current_password, user.password_hash):
+        return _change_err("현재 비밀번호가 올바르지 않습니다.")
+    if len(new_password) < 8:
+        return _change_err("새 비밀번호는 8자 이상이어야 합니다.")
+    if new_password != confirm_password:
+        return _change_err("새 비밀번호가 일치하지 않습니다.")
+    if new_password == current_password:
+        return _change_err("기존 비밀번호와 다른 비밀번호로 설정해 주세요.")
+
+    user.password_hash = hash_password(new_password)
+    user.temp_password = None  # 변경 완료 → 임시 비밀번호 상태 해제(대시보드 열람 종료)
+    await db.commit()
+
+    # 변경 완료 → 쿠키 저장 후 환영 화면으로 리다이렉트(PRG: 새로고침 시 폼 재전송 방지)
+    response = RedirectResponse(url="/login", status_code=303)
+    _set_user_cookie(response, request)
+    _set_login_cookie(response, user.email)
+    return response
 
 
 async def _render_page(
@@ -86,6 +314,8 @@ async def _render_page(
             "page_title": page_title,
             "page_desc": page_desc,
             "users": users,
+            # 시드 버튼 노출 판단용: 관리자 제외 일반 사용자(임직원) 존재 여부
+            "has_members": any(not u.is_admin for u in users),
             "departments": departments,
             "mailtrap_configured": is_mailtrap_configured(),
             "email_templates": get_available_templates(),

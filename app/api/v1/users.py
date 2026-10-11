@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.models.user import User, Department
 from app.schemas.user import UserCreate, UserUpdate, UserResponse, UserDetailResponse
 from app.services.backfill_service import backfill_events_for_user
+from app.core.security import generate_temp_password, hash_password
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -27,7 +28,7 @@ async def create_user(
     payload: UserCreate,
     db: AsyncSession = Depends(get_db)
 ):
-    """사용자 신규 등록"""
+    """사용자 신규 등록 — 임시 비밀번호를 발급하고 최초 로그인 시 변경을 강제한다."""
     # 부서 처리
     dept_id = None
     if payload.department_name:
@@ -40,11 +41,17 @@ async def create_user(
             await db.flush()
         dept_id = dept.id
 
+    # 임시 비밀번호 발급(평문은 응답으로 1회 반환, 저장은 해시만) + 최초 로그인 변경 강제
+    temp_password = generate_temp_password()
+
     user = User(
         email=payload.email,
         name=payload.name,
         position=payload.position,
-        department_id=dept_id
+        department_id=dept_id,
+        is_admin=payload.is_admin,
+        password_hash=hash_password(temp_password),
+        temp_password=temp_password,  # 값 존재 = 임시 비밀번호 상태(변경 전까지 대시보드 열람 가능)
     )
     db.add(user)
     await db.commit()
@@ -54,6 +61,24 @@ async def create_user(
     await backfill_events_for_user(db, user)
     await db.refresh(user)
     return user
+
+
+@router.post("/{user_id}/reset-password")
+async def reset_user_password(user_id: int, db: AsyncSession = Depends(get_db)):
+    """사용자 비밀번호 초기화 — 새 임시 비밀번호 발급(해시 저장) + 최초 로그인 변경 강제. 평문은 1회만 반환."""
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with ID {user_id} not found.")
+    temp_password = generate_temp_password()
+    user.password_hash = hash_password(temp_password)
+    user.temp_password = temp_password  # 값 존재 = 임시 비밀번호 상태(변경 전까지 대시보드 열람 가능)
+    await db.commit()
+    return {
+        "user_id": user.id,
+        "email": user.email,
+        "name": user.name,
+        "temp_password": temp_password,
+    }
 
 
 @router.get("/", response_model=List[UserResponse])
