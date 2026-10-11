@@ -12,6 +12,7 @@ class EventType(str, enum.Enum):
     QR_SCAN = "qr_scan"
     FORM_SUBMIT = "form_submit"
     DUCKY_BEACON = "ducky_beacon"
+    USB_DROP = "usb_drop"
     WIFI_CONNECT = "wifi_connect"
     SPAM_COMPLAINT = "spam_complaint"
     UNSUBSCRIBE = "unsubscribe"

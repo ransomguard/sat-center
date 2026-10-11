@@ -10,7 +10,7 @@ from app.core.security import verify_beacon_secret, mask_sensitive_data, get_cli
 from app.models.event_log import EventLog, EventType
 from app.models.user import User
 from app.models.device import Device
-from app.models.equipment import TrainingEquipment
+from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.email_dispatch import EmailDispatch
 from app.schemas.tracking import (
     TrackingPayloadBase,
@@ -279,14 +279,31 @@ async def track_ducky_beacon(
     user_agent = request.headers.get("user-agent", "RubberDuckyPayload")
 
     target_token = payload.token
-    # 토큰은 선택값입니다. 없거나 미등록이어도 수집합니다.
+    # 실제 비콘(is_simulation=False)은 '등록된 훈련 장비'만 수집한다.
+    # (시뮬레이터 playground 핑 is_simulation=True은 예외로 허용)
     is_registered, eq_obj, eq_name = await get_registered_equipment(target_token, db)
+    if not is_registered and not payload.is_simulation:
+        return {
+            "status": "ignored",
+            "recorded": False,
+            "reason": "unregistered_equipment",
+            "token": target_token,
+            "message": "등록되지 않은 장비 토큰입니다. 러버더키/USB 비콘은 등록된 훈련 장비만 수집합니다."
+        }
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 
+    # 비콘은 러버더키뿐 아니라 USB 드롭/기타 훈련 장비일 수 있으므로 실제 장비 유형을 함께 기록하고,
+    # 장비 유형에 따라 이벤트 타입을 분리한다. (usb_drop -> USB_DROP, 그 외 -> DUCKY_BEACON)
+    equipment_type = eq_obj.equipment_type.value if eq_obj else None
+    if eq_obj and eq_obj.equipment_type == EquipmentType.USB_DROP:
+        beacon_event_type = EventType.USB_DROP
+    else:
+        beacon_event_type = EventType.DUCKY_BEACON
     payload_details = {
         "ducky_id": target_token,
         "equipment_name": eq_name or target_token,
+        "equipment_type": equipment_type,
         "is_simulation": payload.is_simulation,
         "status": "usb_payload_executed",
         "user_id": user_id,
@@ -301,7 +318,7 @@ async def track_ducky_beacon(
         payload_details.update(qr_payload_tag(qr))
 
     event = EventLog(
-        event_type=EventType.DUCKY_BEACON,
+        event_type=beacon_event_type,
         token=target_token,
         user_id=user_id,
         is_simulation=payload.is_simulation,
@@ -313,18 +330,20 @@ async def track_ducky_beacon(
     await db.commit()
     if not payload.is_simulation:
         await recompute_user_score(db, user_id)
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "ducky_beacon"})
+    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": beacon_event_type.value})
 
     return {
         "status": "recorded",
         "recorded": True,
-        "beacon_type": "RubberDucky",
+        "event_type": beacon_event_type.value,
+        "beacon_type": equipment_type or "unknown",
         "token": target_token,
         "equipment_name": eq_name or target_token,
+        "equipment_type": equipment_type,
         "user_name": user_name,
         "user_email": user_email,
         "is_simulation": payload.is_simulation,
-        "message": f"USB 러버더키 비콘 감지 (사용자 탐지: {detection_method})"
+        "message": f"USB/장비 비콘 감지 (장비유형: {equipment_type or 'N/A'}, 사용자 탐지: {detection_method})"
     }
 
 

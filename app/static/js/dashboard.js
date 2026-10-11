@@ -149,6 +149,7 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
     'qr_scan': { name: 'QR 코드 스캔', icon: 'fa-qrcode', badgeClass: 'badge-qr_scan', color: '#a78bfa' },
     'form_submit': { name: '로그인 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
+    'usb_drop': { name: 'USB 드롭 열람', icon: 'fa-floppy-disk', badgeClass: 'badge-usb_drop', color: '#e879f9' },
     'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' },
     'spam_complaint': { name: '스팸 메일 신고 (우수)', icon: 'fa-shield-heart', badgeClass: 'badge-email_open', color: '#10b981' }
   };
@@ -192,7 +193,7 @@ function renderThreatChart(stats) {
   const ctx = document.getElementById('threatDistributionChart');
   if (!ctx) return;
 
-  const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count, stats.wifi_connect_count || 0];
+  const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count, stats.usb_drop_count || 0, stats.wifi_connect_count || 0];
 
   if (threatChart) {
     threatChart.data.datasets[0].data = newData;
@@ -201,10 +202,10 @@ function renderThreatChart(stats) {
     threatChart = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', '악성 Wi-Fi 접속'],
+        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', 'USB 드롭 (열람)', '악성 Wi-Fi 접속'],
         datasets: [{
           data: newData,
-          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc', '#38bdf8'],
+          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc', '#e879f9', '#38bdf8'],
           borderWidth: 0
         }]
       },
@@ -1436,9 +1437,17 @@ const EVENT_LOG_META = {
   qr_scan:        { name: 'QR 코드 스캔',        icon: 'fa-qrcode',             color: '#a78bfa' },
   form_submit:    { name: '로그인 폼 제출',      icon: 'fa-key',                color: '#f87171' },
   ducky_beacon:   { name: 'USB 러버더키 비콘',   icon: 'fa-usb',                color: '#c084fc' },
+  usb_drop:       { name: 'USB 드롭 열람',       icon: 'fa-floppy-disk',        color: '#e879f9' },
   wifi_connect:   { name: '악성 Wi-Fi 접속',     icon: 'fa-wifi',               color: '#38bdf8' },
   spam_complaint: { name: '스팸 메일 신고 (우수)', icon: 'fa-shield-heart',     color: '#10b981' },
   unsubscribe:    { name: '수신 거부',           icon: 'fa-ban',                color: '#94a3b8' },
+};
+
+/* ducky_beacon로 저장되는 기타/미상 장비 비콘을 장비 유형별로 세분 표시 (usb_drop은 별도 이벤트 타입) */
+const BEACON_EQUIPMENT_META = {
+  rubber_ducky:   { name: 'USB 러버더키 비콘',   icon: 'fa-usb' },
+  wifi_pineapple: { name: 'Wi-Fi 장비 비콘',     icon: 'fa-wifi' },
+  other:          { name: '훈련 장비 비콘',      icon: 'fa-microchip' },
 };
 
 function _evtEsc(s) {
@@ -1450,6 +1459,13 @@ function _evtEsc(s) {
 function renderEventLogRow(evt) {
   const meta = EVENT_LOG_META[evt.event_type] || { name: evt.event_type, icon: 'fa-circle-info', color: '#94a3b8' };
   const d = evt.payload_details || {};
+  // 비콘은 장비 유형에 맞는 이름/아이콘로 표시 (러버더키로 획일화하지 않음)
+  let displayName = meta.name;
+  let displayIcon = meta.icon;
+  if (evt.event_type === 'ducky_beacon') {
+    const bm = BEACON_EQUIPMENT_META[d.equipment_type];
+    if (bm) { displayName = bm.name; displayIcon = bm.icon; }
+  }
   const who = d.user_name || d.user_email || (evt.user_id ? `user #${evt.user_id}` : '미식별');
   const tags = [];
   if (evt.is_simulation) tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(148,163,184,0.2); color:#cbd5e1;">SIM</span>');
@@ -1460,13 +1476,14 @@ function renderEventLogRow(evt) {
   if (d.submitted_email_or_id) sub.push(`입력계정: ${_evtEsc(d.submitted_email_or_id)}`);
   if (d.masked_password) sub.push(`PW: ${_evtEsc(d.masked_password)}`);
   if (d.ssid) sub.push(`SSID: ${_evtEsc(d.ssid)}`);
+  if (evt.event_type === 'ducky_beacon' && d.equipment_name) sub.push(`장비: ${_evtEsc(d.equipment_name)}`);
 
   return `
     <div style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03);">
-      <i class="fa-solid ${meta.icon}" style="color:${meta.color}; margin-top:0.15rem;"></i>
+      <i class="fa-solid ${displayIcon}" style="color:${meta.color}; margin-top:0.15rem;"></i>
       <div style="flex:1; min-width:0;">
         <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center;">
-          <span style="font-weight:600; color:#fff; font-size:0.9rem;">${meta.name} ${tags.join(' ')}</span>
+          <span style="font-weight:600; color:#fff; font-size:0.9rem;">${displayName} ${tags.join(' ')}</span>
           <span style="font-size:0.74rem; color:var(--text-sub); white-space:nowrap;">${_evtEsc(evt.timestamp || '')}</span>
         </div>
         <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.15rem;">👤 ${_evtEsc(who)}</div>

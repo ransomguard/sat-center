@@ -92,6 +92,7 @@ async def _render_page(
             "default_template_id": DEFAULT_TEMPLATE_ID,
             "landing_pages": landing_page_labels(),
             "posters": poster_options(),
+            "base_url": settings.BASE_URL,
         }
     )
 
@@ -199,6 +200,19 @@ async def get_qr_page(request: Request, db: AsyncSession = Depends(get_db)):
         active_tab="qr",
         page_title="QR 코드 생성",
         page_desc="모의 로그인 랜딩 페이지를 선택해 QR 전용 토큰이 포함된 접속 URL의 QR 코드를 생성합니다.",
+        db=db
+    )
+
+
+@app.get("/usb", include_in_schema=False)
+async def get_usb_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """USB 드롭 훈련용 단일 HTML 템플릿 미리보기/다운로드 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="usb_preview.html",
+        active_tab="usb",
+        page_title="USB 드롭 템플릿",
+        page_desc="습득한 USB의 HTML 파일을 미리보고, 센터 주소·장비 토큰을 주입한 완성본 HTML을 다운로드합니다.",
         db=db
     )
 

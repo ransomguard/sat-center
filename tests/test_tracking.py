@@ -132,19 +132,42 @@ async def test_ducky_beacon_tracking():
         assert res_valid.json()["status"] == "recorded"
         assert res_valid.json()["recorded"] is True
 
-        # 2. 미등록 장비 ID도 수집됨 (토큰 선택적 변경)
+        # 2. 미등록 장비 토큰은 수집하지 않음 (러버더키/USB는 등록 장비만 수집)
         res_unreg = await ac.post("/api/v1/track/beacon", json={
             "token": "UNREGISTERED_HARDWARE_DUCKY"
         })
         assert res_unreg.status_code == 200
-        assert res_unreg.json()["status"] == "recorded"
-        assert res_unreg.json()["recorded"] is True
+        assert res_unreg.json()["status"] == "ignored"
+        assert res_unreg.json()["recorded"] is False
+        assert res_unreg.json()["reason"] == "unregistered_equipment"
 
-        # 3. 토큰 없이도 수집됨
+        # 3. 토큰 없이는 수집하지 않음
         res_notoken = await ac.post("/api/v1/track/beacon", json={})
         assert res_notoken.status_code == 200
-        assert res_notoken.json()["status"] == "recorded"
-        assert res_notoken.json()["recorded"] is True
+        assert res_notoken.json()["status"] == "ignored"
+        assert res_notoken.json()["recorded"] is False
+
+
+@pytest.mark.asyncio
+async def test_beacon_event_type_split_by_equipment():
+    """러버더키와 USB 드롭은 서로 다른 이벤트 타입으로 분리 기록된다."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 러버더키(RD-2026-001) -> ducky_beacon
+        r1 = await ac.post("/api/v1/track/beacon", json={"token": "RD-2026-001"})
+        assert r1.status_code == 200
+        assert r1.json()["event_type"] == "ducky_beacon"
+
+        # USB 드롭(USB-2026-A) -> usb_drop
+        r2 = await ac.post("/api/v1/track/beacon", json={"token": "USB-2026-A"})
+        assert r2.status_code == 200
+        assert r2.json()["event_type"] == "usb_drop"
+        assert r2.json()["equipment_type"] == "usb_drop"
+
+        # 이벤트 피드에도 각각의 타입으로 기록
+        events = (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
+        types = {e["event_type"] for e in events}
+        assert "ducky_beacon" in types
+        assert "usb_drop" in types
 
 
 @pytest.mark.asyncio
