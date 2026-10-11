@@ -17,7 +17,7 @@ from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mai
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password
 from app.core.landing import landing_page_slugs, landing_page_labels
 from app.core.posters import POSTERS, poster_options
-from app.models.user import User, Department
+from app.models import User, Department, EventType
 from app.services.landing_service import record_landing_click, record_result_view_events
 
 
@@ -522,10 +522,13 @@ for _landing_slug in landing_page_slugs():
     app.add_api_route(f"/landing/{_landing_slug}/", _render_email_landing, methods=["GET"], include_in_schema=False)
 
 track_actions = {
-    "mail_open": "이메일 오픈",
-    "mail_click": "메일 내 링크 클릭",
-    "qr_scan": "QR 코드 스캔",
-    "form_submit": "계정 정보 입력",
+    EventType.EMAIL_OPEN.value: "이메일 오픈",
+    EventType.LINK_CLICK.value: "메일 내 링크 클릭",
+    EventType.QR_SCAN.value: "QR 코드 스캔",
+    EventType.FORM_SUBMIT.value: "계정 정보 입력",
+    EventType.DUCKY_BEACON.value: "러버더키 연결",
+    EventType.USB_DROP.value: "USB 드롭 장치 연결",
+    EventType.WIFI_CONNECT.value: "안전하지 않은 Wi-Fi 연결",
 }
 
 @app.get("/result-view", response_class=HTMLResponse, include_in_schema=False)
@@ -541,7 +544,7 @@ async def get_scalar_api_docs(request: Request, email_token: str = "", tracks: s
 
     if email_token:
         # 메일 링크가 landing을 거치지 않고 바로 /result-view로 접근하는 경우 처리.
-        # tracks에 명시된 이전 과정(개봉/클릭/제출) 중 아직 기록되지 않은 이벤트를 해당 사용자로 멱등 기록한다.
+        # tracks에 명시된 이전 이벤트 중 아직 기록되지 않은 이벤트를 해당 사용자로 멱등 기록한다.
         client_ip = get_client_ip(request)
         user_agent = request.headers.get("user-agent")
         await record_result_view_events(db, email_token, track_list, client_ip, user_agent)

@@ -201,7 +201,7 @@ async def record_result_view_events(
     메일 링크가 landing을 거치지 않고 result-view로 바로 접근하는 경우를 처리한다.
 
     - email_token으로 발송 이력(EmailDispatch)을 조회해 대상 사용자를 탐지한다.
-    - tracks에 명시된 이전 과정(mail_open/mail_click/form_submit) 중 **아직 기록되지 않은**
+    - tracks에 명시된 이전 이벤트 중 **아직 기록되지 않은**
       이벤트만 멱등하게 기록한다. (이미 있으면 중복 생성하지 않음)
     - LINK_CLICK을 새로 기록하면 '클릭은 개봉을 전제'하므로 EMAIL_OPEN도 보강(upsert)한다.
     - 등록되지 않은 토큰은 기록 대상에서 제외한다.
