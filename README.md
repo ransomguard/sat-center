@@ -1,24 +1,26 @@
 # RansomGuard - Security Awareness Training Center Server
 
 사내 보안 인식 훈련(SAT: Security Awareness Training) 센터 서버 프로젝트입니다.
-훈련용 이메일, 웹 폼, 러버더키(Rubber Ducky) 및 USB 훈련 디바이스의 비콘 수신 및 위험 행위 로깅/분석 플랫폼 역할을 담당합니다.
+훈련용 이메일·QR·USB 드롭·러버더키·악성 Wi-Fi 등 다각도의 위험 행위를 수집·분석하고, 임직원별 보안 인식 점수와 캠페인 통계를 관리하는 플랫폼입니다.
 
 ## 주요 기능
 
-- **이메일 트래킹 (Mail Open)**: Mailtrap 기반 메일 개봉 여부 수집
-- **클릭 추적 (Click Tracker)**: 메일 내 링크 클릭 수집 및 로그인 폼으로 이동
-- **폼 입력 수집 (Form Submission)**: 로그인 폼 제출 시도 로깅 (**패스워드는 식별 마스킹**)
-- **러버더키/USB 비콘 (Rubber Ducky Beacon)**: USB 드롭 훈련 실행 시 호스트 정보 수집 API
-- **훈련 관리 & 통계 API**: 부서/직원별 위험 지수 및 훈련 대시보드 API
-- **오픈된 WIFI 연결**: 안전하지 않은 와이파이 연결 시 로깅
-- **QR Code 스캔**: QR을 통해 로그인 폼 페이지로 이동 or 와이파이 자동 연결
+- **이메일 개봉/클릭 수집**: 메일 제공자 프리페치로 인한 오탐을 피하기 위해 **웹훅이 아닌 landing/result-view 실제 접속**으로 개봉(`email_open`)·클릭(`link_click`)을 집계
+- **폼 입력 수집 (Form Submission)**: 모의 로그인 폼 제출 로깅 (**패스워드는 앞 2자리만 남기고 마스킹**)
+- **QR 코드 스캔 (`qr_scan`)**: 홍보 포스터용 QR 발급 → 랜딩 접속 수집, 폼 제출 시 동일 IP 기준으로 스캔을 해당 사용자에게 소급 귀속
+- **USB 드롭 (`usb_drop`) / 러버더키 (`ducky_beacon`)**: 배포용 단일 HTML(USB 드롭)·비콘 수신. **등록된 훈련 장비만** 수집하며 장비 유형에 따라 이벤트 타입 분리
+- **악성 Wi-Fi 접속 (`wifi_connect`)**: 로그 AP/Wi-Fi Pineapple 접속 탐지
+- **보안 인식 점수**: 기준 0점에서 행위별 가·감점(상·하한 없음), 종료 캠페인의 지각 이벤트·시뮬레이션은 집계 제외
+- **훈련 캠페인**: 이메일 템플릿 + 대상(전체/부서/직원)을 묶어 일괄 발송, 캠페인별 열람/클릭/제출률 통계
+- **모던 대시보드**: KPI·차트·실시간 이벤트 피드(SSE + 무한 스크롤), 사용자/캠페인/발송메일/QR/장비별 이벤트 로그 모달
 
 ## 기술 스택
 
 - **Language**: Python 3.11+
 - **Framework**: FastAPI (Async)
-- **Database**: SQLAlchemy 2.0 (AsyncIO) + SQLite / PostgreSQL
+- **Database**: SQLAlchemy 2.0 (AsyncIO) + `aiosqlite` (SQLite)
 - **Validation**: Pydantic v2
+- **Frontend**: Jinja2 + Vanilla JS + Custom CSS(글래스모피즘) + Chart.js
 
 ## 실행 방법
 
