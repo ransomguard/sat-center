@@ -18,7 +18,7 @@ from app.core.security import get_client_ip, generate_tracking_token, verify_pas
 from app.core.landing import landing_page_slugs, landing_page_labels
 from app.core.posters import POSTERS, poster_options
 from app.models import User, Department, EventType
-from app.services.landing_service import record_landing_click, record_result_view_events
+from app.services.tracking import record_tracks
 
 
 import logging
@@ -492,7 +492,7 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
     )
 
 
-async def _render_email_landing(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):
+async def _render_landing_page(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):
     """훈련용 이메일 내 링크 클릭 시 노출되는 모의 로그인 랜딩 페이지 (email_token 기반 사용자 탐지/감점)"""
     if not token:
         raise HTTPException(status_code=404)
@@ -500,9 +500,12 @@ async def _render_email_landing(request: Request, token: str = "", db: AsyncSess
     template_id = request.url.path.split("/")[2].replace("-", "_")  # URL 경로에서 템플릿 ID 추출 (예: naver-login -> naver_login)
     client_ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent")
-    user_info = await record_landing_click(db, token, client_ip, user_agent, template_id)
 
-    masked_email = mask_email(user_info["target_email"]) if user_info["target_email"] else None
+    # 유입별로 링크에 올바른 토큰 및 tracks가 지정되어야 함
+    tracks = [t.strip() for t in (request.query_params.get("tracks", "").split(",")) if t.strip()]
+    user_info = await record_tracks(db, request, token, tracks, template_id=template_id, client_ip=client_ip, user_agent=user_agent)
+
+    masked_email = mask_email(user_info.get("target_email")) if user_info.get("target_email") else None
 
     return templates.TemplateResponse(
         request=request,
@@ -518,8 +521,8 @@ async def _render_email_landing(request: Request, token: str = "", db: AsyncSess
 
 
 for _landing_slug in landing_page_slugs():
-    app.add_api_route(f"/landing/{_landing_slug}", _render_email_landing, methods=["GET"], include_in_schema=False)
-    app.add_api_route(f"/landing/{_landing_slug}/", _render_email_landing, methods=["GET"], include_in_schema=False)
+    app.add_api_route(f"/landing/{_landing_slug}", _render_landing_page, methods=["GET"], include_in_schema=False)
+    app.add_api_route(f"/landing/{_landing_slug}/", _render_landing_page, methods=["GET"], include_in_schema=False)
 
 track_actions = {
     EventType.EMAIL_OPEN.value: "이메일 오픈",
@@ -532,27 +535,23 @@ track_actions = {
 }
 
 @app.get("/result-view", response_class=HTMLResponse, include_in_schema=False)
-async def get_scalar_api_docs(request: Request, email_token: str = "", tracks: str = "", db: AsyncSession = Depends(get_db)):
-    """최종 결과 페이지 (API 문서에서 숨김)"""
-
+async def get_result_view(request: Request, token: str = "", email_token: str = "", tracks: str = "", db: AsyncSession = Depends(get_db)):
+    """최종 결과 페이지. tracks에 명시된 모든 이벤트(개봉/클릭/QR/러버더키/USB/Wi-Fi/폼제출)를
+    한 번 더(멱등) 기록한다. 로그인 상태면 사용자로 특정, 아니면 기존 로직."""
     track_list = [action.strip() for action in (tracks.split(",") if tracks else []) if action.strip()]
     actions = [track_actions[action] for action in track_list if action in track_actions]
 
-    context = {
-        "actions": actions,
-    }
+    token = token or email_token
+    client_ip = get_client_ip(request)
+    user_agent = request.headers.get("user-agent")
 
-    if email_token:
-        # 메일 링크가 landing을 거치지 않고 바로 /result-view로 접근하는 경우 처리.
-        # tracks에 명시된 이전 이벤트 중 아직 기록되지 않은 이벤트를 해당 사용자로 멱등 기록한다.
-        client_ip = get_client_ip(request)
-        user_agent = request.headers.get("user-agent")
-        await record_result_view_events(db, email_token, track_list, client_ip, user_agent)
+    # 통합 로거로 tracks의 모든 이벤트를 멱등 기록 (로그인 시 사용자 특정, 아니면 토큰 기반)
+    await record_tracks(db, request, token, track_list, client_ip=client_ip, user_agent=user_agent)
 
     return templates.TemplateResponse(
         request=request,
         name="result_view.html",
-        context=context
+        context={"actions": actions},
     )
 
 

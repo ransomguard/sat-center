@@ -7,7 +7,7 @@ from typing import Optional, Tuple, Dict, Any
 
 from app.core.database import get_db
 from app.core.security import verify_beacon_secret, mask_sensitive_data, get_client_ip
-from app.models.event_log import EventLog, EventType
+from app.models.event_log import EventType
 from app.models.user import User
 from app.models.device import Device
 from app.models.equipment import TrainingEquipment, EquipmentType
@@ -18,11 +18,8 @@ from app.schemas.tracking import (
     DuckyBeaconPayload,
     WifiConnectPayload
 )
-from app.core.events import stats_broadcaster
-from app.core.mailer import PREVIEW_EMAIL_TOKEN
-from app.services.score_service import recompute_user_score
-from app.services.campaign_service import resolve_campaign_for_token
-from app.services.qr_service import resolve_qr_for_token, qr_payload_tag, attribute_qr_scan_to_user
+from app.core.config import settings
+from app.services.tracking import record_tracks
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
 
@@ -62,11 +59,19 @@ async def resolve_target_user(
 ) -> Tuple[Optional[int], str, Optional[str], str, Dict[str, Any]]:
     """
     훈련 요청 및 Body/QueryParam에서 대상 사용자(임직원)를 탐지/조율합니다.
+    0. 로그인 신원 쿠키(rg_login) 기반 — 로그인만 되어 있으면 유형 불문 사용자 특정
     1. email_token 기반 DB EmailDispatch 검색 (unique 토큰 매핑)
     2. Body 또는 Query의 user_email 기반 검색 (미등록 이메일 시 user_status='unregistered' 기록)
     3. Body의 mac_or_serial 기반 타깃 기기(Device) 검색
     4. Request Header (X-User-Email, X-Target-User-Id) 기반 사용자 검색
     """
+    # 0. 로그인 신원 쿠키 우선 (로그인된 사용자가 곧 대상)
+    login_email = request.cookies.get(settings.LOGIN_COOKIE_NAME)
+    if login_email:
+        lu = (await db.execute(select(User).where(User.email == login_email))).scalar_one_or_none()
+        if lu:
+            return lu.id, lu.name, lu.email, "login_cookie", {"user_status": "registered", "user_position": lu.position}
+
     # 1. 고유 트래킹 토큰(email_token 또는 token) 기반 EmailDispatch 검색
     target_token = (
         getattr(payload, "email_token", None) or
@@ -187,71 +192,29 @@ async def track_form_submit(
     user_agent = request.headers.get("user-agent", "Unknown")
 
     token = payload.token
-    # 템플릿 미리보기 토큰은 실제 사용자 훈련이 아니므로 강제로 시뮬레이션 데이터로 처리한다.
-    is_simulation = payload.is_simulation or token == PREVIEW_EMAIL_TOKEN
     # 토큰은 선택값입니다. 없거나 미등록(TrainingEquipment 불일치)이어도 수집합니다.
     is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
-
-    campaign_id, is_late = await resolve_campaign_for_token(db, token)
-
     submitted_account = payload.submitted_email_or_id or user_email
-    payload_details = {
-        "equipment_name": eq_name or "Test Simulation Equipment",
-        "is_simulation": is_simulation,
-        "status": "warning_credentials_submitted",
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": user_email,
-        "submitted_email_or_id": submitted_account,
-        "masked_password": mask_sensitive_data(payload.submitted_password) if payload.submitted_password else None,
-        "detection_method": detection_method,
-        **user_extra
-    }
-    if campaign_id:
-        payload_details["campaign_id"] = campaign_id
-    if is_late:
-        payload_details["late_event"] = True
 
-    qr = await resolve_qr_for_token(db, token)
-    if qr:
-        payload_details.update(qr_payload_tag(qr))
-
-    # 폼 전송은 (token, form_submit, user_id)별 최초 1회만 기록한다. (재전송 시 중복 행 생성 방지)
-    # user_id까지 키에 포함하여, 공유 토큰인 QR(여러 직원이 같은 포스터)에서도 서로 다른 사용자는
-    # 각각 기록되고 동일 사용자의 재전송만 건너뛴다. (토큰이 없으면 식별 불가하므로 매번 기록)
-    submit_exists = None
-    if token:
-        submit_exists = (await db.execute(
-            select(EventLog.id).where(
-                EventLog.token == token,
-                EventLog.event_type == EventType.FORM_SUBMIT,
-                EventLog.user_id == user_id if user_id is not None else EventLog.user_id.is_(None),
-            ).limit(1)
-        )).scalar_one_or_none()
-
-    if not submit_exists:
-        db.add(EventLog(
-            event_type=EventType.FORM_SUBMIT,
-            token=token,
-            user_id=user_id,
-            campaign_id=campaign_id,
-            is_simulation=is_simulation,
-            ip_address=client_ip,
-            user_agent=user_agent,
-            payload_details=payload_details
-        ))
-        await db.commit()
-        await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "form_submit"})
-
-    # QR 유입 폼 전송이면: 랜딩 접속(scan) 당시 user_id=None으로 기록된 QR_SCAN을
-    # 이번에 식별된 사용자가 스캔한 것으로 소급 귀속한다. (recompute 이전에 수행하여 점수 집계에 포함)
-    if qr and user_id and not is_simulation:
-        await attribute_qr_scan_to_user(db, token, user_id, client_ip, user_name, user_email)
-
-    if not is_simulation and not is_late:
-        await recompute_user_score(db, user_id)
+    # 통합 로거로 기록: 폼 제출은 (token, form_submit, user_id)별 1회(dedup="user"),
+    # QR 유입이면 식별 사용자로 QR_SCAN 소급 귀속(attribute_qr=True). 미리보기 토큰은 강제 시뮬레이션.
+    result = await record_tracks(
+        db, request, token, ["form_submit"],
+        client_ip=client_ip, user_agent=user_agent,
+        resolved_user=(user_id, user_name, user_email, detection_method, user_extra),
+        is_simulation=payload.is_simulation,
+        equipment_name=eq_name or "Test Simulation Equipment",
+        common_extra={
+            "status": "warning_credentials_submitted",
+            "submitted_email_or_id": submitted_account,
+            "masked_password": mask_sensitive_data(payload.submitted_password) if payload.submitted_password else None,
+        },
+        dedup="user",
+        attribute_qr=True,
+    )
+    is_simulation = result["is_simulation"]
 
     return {
         "status": "recorded",
@@ -297,40 +260,24 @@ async def track_ducky_beacon(
     # 장비 유형에 따라 이벤트 타입을 분리한다. (usb_drop -> USB_DROP, 그 외 -> DUCKY_BEACON)
     equipment_type = eq_obj.equipment_type.value if eq_obj else None
     if eq_obj and eq_obj.equipment_type == EquipmentType.USB_DROP:
-        beacon_event_type = EventType.USB_DROP
+        beacon_track, beacon_event_type = "usb_drop", EventType.USB_DROP
     else:
-        beacon_event_type = EventType.DUCKY_BEACON
-    payload_details = {
-        "ducky_id": target_token,
-        "equipment_name": eq_name or target_token,
-        "equipment_type": equipment_type,
-        "is_simulation": payload.is_simulation,
-        "status": "usb_payload_executed",
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": user_email,
-        "detection_method": detection_method,
-        **user_extra
-    }
+        beacon_track, beacon_event_type = "ducky_beacon", EventType.DUCKY_BEACON
 
-    qr = await resolve_qr_for_token(db, target_token)
-    if qr:
-        payload_details.update(qr_payload_tag(qr))
-
-    event = EventLog(
-        event_type=beacon_event_type,
-        token=target_token,
-        user_id=user_id,
+    # 통합 로거로 기록 (비콘은 중복 검사 없이 매번 기록: dedup="none")
+    await record_tracks(
+        db, request, target_token, [beacon_track],
+        client_ip=client_ip, user_agent=user_agent,
+        resolved_user=(user_id, user_name, user_email, detection_method, user_extra),
         is_simulation=payload.is_simulation,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
+        equipment_name=eq_name or target_token,
+        common_extra={
+            "ducky_id": target_token,
+            "equipment_type": equipment_type,
+            "status": "usb_payload_executed",
+        },
+        dedup="none",
     )
-    db.add(event)
-    await db.commit()
-    if not payload.is_simulation:
-        await recompute_user_score(db, user_id)
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": beacon_event_type.value})
 
     return {
         "status": "recorded",
@@ -370,37 +317,20 @@ async def track_wifi_connect(
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
 
-    payload_details = {
-        "equipment_name": eq_name or target_token,
-        "is_simulation": payload.is_simulation,
-        "status": "rogue_wifi_connected",
-        "ssid": payload.ssid,
-        "bssid": payload.bssid,
-        "user_id": user_id,
-        "user_name": user_name,
-        "user_email": user_email,
-        "detection_method": detection_method,
-        **user_extra
-    }
-
-    qr = await resolve_qr_for_token(db, target_token)
-    if qr:
-        payload_details.update(qr_payload_tag(qr))
-
-    event = EventLog(
-        event_type=EventType.WIFI_CONNECT,
-        token=target_token,
-        user_id=user_id,
+    # 통합 로거로 기록 (Wi-Fi 비콘은 중복 검사 없이 매번 기록: dedup="none")
+    await record_tracks(
+        db, request, target_token, ["wifi_connect"],
+        client_ip=client_ip, user_agent=user_agent,
+        resolved_user=(user_id, user_name, user_email, detection_method, user_extra),
         is_simulation=payload.is_simulation,
-        ip_address=client_ip,
-        user_agent=user_agent,
-        payload_details=payload_details
+        equipment_name=eq_name or target_token,
+        common_extra={
+            "status": "rogue_wifi_connected",
+            "ssid": payload.ssid,
+            "bssid": payload.bssid,
+        },
+        dedup="none",
     )
-    db.add(event)
-    await db.commit()
-    if not payload.is_simulation:
-        await recompute_user_score(db, user_id)
-    await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": "wifi_connect"})
 
     return {
         "status": "recorded",

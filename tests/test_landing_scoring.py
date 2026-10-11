@@ -42,7 +42,7 @@ async def test_landing_page_renders_and_scores_click(mock_mailtrap_sdk):
         token = await _send(ac, 7)  # 정우성 (시드 이벤트 없음 -> 100)
         before = await _score(ac, 7)
 
-        res = await ac.get(f"/landing/naver-login?token={token}")
+        res = await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
         assert res.status_code == 200
         assert "frmNIDLogin" in res.text  # 클론 로그인 폼
         assert token in res.text  # 폼 전송용 토큰이 페이지에 포함
@@ -60,7 +60,7 @@ async def test_landing_click_is_idempotent_per_token(mock_mailtrap_sdk):
         before = await _score(ac, 7)
 
         for _ in range(3):
-            await ac.get(f"/landing/naver-login?token={token}")
+            await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
 
         # 클릭(-25) + 개봉(-10) 각각 1회만
         assert await _score(ac, 7) == before - 35
@@ -128,7 +128,7 @@ async def test_simulation_form_submit_not_scored(mock_mailtrap_sdk):
         await ac.post("/api/v1/users/seed")
         token = await _send(ac, 7)
         # 먼저 실제 클릭 1회로 상태를 만든 뒤
-        await ac.get(f"/landing/naver-login?token={token}")
+        await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
         baseline = await _score(ac, 7)
 
         # 시뮬레이션 폼 제출은 점수에 영향 없음

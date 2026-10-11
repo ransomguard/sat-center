@@ -4,43 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
-<!--
-  RansomGuard USB 드롭 훈련용 단일 HTML (자기완결형, 외부 리소스 없음).
-  - 열리는 즉시 센터로 '열람(USB 비콘)'을 전송합니다. 보이는 내용 자체는 탐지에 중요하지 않습니다.
-  - 제목(문구)/센터 주소/장비 토큰은 다운로드 시 서버에서 주입됩니다.
-  - 센터의 'USB 드롭 템플릿' 페이지에서 파일명·장비를 지정해 완성본을 내려받아 USB에 담아 배포하세요.
--->
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif;
-    background: #fff; color: #334155; padding: 48px 28px; line-height: 1.6;
-  }
-  h1 { font-size: 1.15rem; color: #1e293b; word-break: break-all; }
-  p { margin-top: 12px; font-size: .9rem; color: #64748b; }
-</style>
 </head>
 <body>
-  <h1>본 파일은 RansomGuard 보안 인식 훈련용입니다.</h1>
-  <p>출처가 불분명한 USB의 파일은 열지 말고 정보보안팀에 신고하세요.</p>
   <script>
-    var CONFIG = {
+    /* 열람 즉시 Result View로 이동 */
+    const CONFIG = {
       BASE_URL: {{ base_url | tojson }},
       TOKEN: {{ token | tojson }},
-      BEACON_ENABLED: {{ beacon_enabled | tojson }}
     };
-    /* 열람 사실을 센터로 1회 비콘 (미리보기 BEACON_ENABLED=false 시 전송 안 함) */
-    (function () {
-      if (!CONFIG.BEACON_ENABLED) return;
-      try {
-        fetch(CONFIG.BASE_URL.replace(/\/+$/, "") + "/api/v1/track/beacon", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: CONFIG.TOKEN, is_simulation: false }),
-          keepalive: true
-        }).catch(function () {});
-      } catch (e) {}
-    })();
+    const RESULT_VIEW_URL = `${CONFIG.BASE_URL.replace(/\/+$/, "")}/result-view?tracks=usb_drop&token=${CONFIG.TOKEN}`;
+    location.replace(RESULT_VIEW_URL);
   </script>
 </body>
 </html>

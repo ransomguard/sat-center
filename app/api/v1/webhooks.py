@@ -8,11 +8,11 @@ from datetime import datetime
 
 from app.core.database import get_db
 from app.models.email_dispatch import EmailDispatch
-from app.models.event_log import EventLog, EventType
+from app.models.event_log import EventType
 from app.models.user import User
 from app.core.events import stats_broadcaster
-from app.services.score_service import recompute_user_score, SCORE_RULES
-from app.services.campaign_service import resolve_campaign_for_token
+from app.services.score_service import SCORE_RULES
+from app.services.tracking import record_tracks
 
 logger = logging.getLogger("sat_center.webhooks")
 
@@ -100,19 +100,6 @@ async def _resolve_user_id(db: AsyncSession, custom_vars: Dict[str, Any], email_
         res = await db.execute(select(User.id).where(User.email == email_addr))
         return res.scalar_one_or_none()
     return None
-
-
-async def _is_duplicate(db: AsyncSession, event_type: EventType, event_id: Optional[str]) -> bool:
-    """Mailtrap 재전송(retry) 시 동일 event_id 중복 기록 및 점수 중복 반영 방지"""
-    if not event_id:
-        return False
-    res = await db.execute(
-        select(EventLog.id)
-        .where(EventLog.event_type == event_type)
-        .where(EventLog.payload_details["event_id"].as_string() == event_id)
-        .limit(1)
-    )
-    return res.scalar_one_or_none() is not None
 
 
 async def _update_dispatch_status(db: AsyncSession, email_token: str, event_name: str) -> Optional[EmailDispatch]:
@@ -218,61 +205,40 @@ async def handle_mailtrap_webhook(
 
         elif event_name in BEHAVIOR_EVENTS:
             event_type = BEHAVIOR_EVENTS[event_name]
-            if await _is_duplicate(db, event_type, event_id):
+            # 통합 로거로 기록 (동일 event_id 재전송 시 중복 방지: dedup="event_id")
+            rec = await record_tracks(
+                db, request, email_token or f"emt_mailtrap_{event_name}", [event_name],
+                template_id=ctx["template_id"],
+                client_ip=str(payload.get("ip") or "Mailtrap-Webhook"),
+                user_agent=str(payload.get("user_agent") or "Mailtrap-Webhook"),
+                resolved_user=(ctx["user_id"], ctx["target_name"], email_addr, f"mailtrap_webhook_{event_name}", {}),
+                is_simulation=ctx["is_simulation"],
+                equipment_name=f"Email Campaign ({ctx['template_id']})",
+                common_extra={
+                    "email_token": email_token,
+                    "event_id": event_id,
+                    "message_id": payload.get("message_id"),
+                    "category": payload.get("category"),
+                    "sending_domain_name": payload.get("sending_domain_name"),
+                    **({"action": "email_reported_successfully"} if event_name == "spam_complaint" else {}),
+                },
+                dedup="event_id", event_id=event_id,
+                base_time=ctx["occurred_at"],
+            )
+            if not rec["recorded"]:
                 processed_results.append({"event": event_name, "token": email_token, "status": "duplicate_ignored"})
                 continue
 
-            payload_details = {
-                "equipment_name": f"Email Campaign ({ctx['template_id']})",
-                "is_simulation": ctx["is_simulation"],
-                "user_id": ctx["user_id"],
-                "user_name": ctx["target_name"],
-                "user_email": email_addr,
-                "detection_method": f"mailtrap_webhook_{event_name}",
-                "email_token": email_token,
-                "event_id": event_id,
-                "message_id": payload.get("message_id"),
-                "category": payload.get("category"),
-                "sending_domain_name": payload.get("sending_domain_name"),
-            }
-            if event_name == "spam_complaint":
-                payload_details["action"] = "email_reported_successfully"
-
-            # 소속 캠페인 연동 및 종료된 캠페인의 지각 이벤트 판별
-            campaign_id, is_late = await resolve_campaign_for_token(db, email_token)
-            if campaign_id:
-                payload_details["campaign_id"] = campaign_id
-            if is_late:
-                payload_details["late_event"] = True
-
-            ip_address = payload.get("ip") or "Mailtrap-Webhook"
-            user_agent = payload.get("user_agent") or "Mailtrap-Webhook"
-            event_log = EventLog(
-                event_type=event_type,
-                token=(email_token or f"emt_mailtrap_{event_name}")[:64],
-                user_id=ctx["user_id"],
-                campaign_id=campaign_id,
-                is_simulation=ctx["is_simulation"],
-                ip_address=str(ip_address)[:45],
-                user_agent=str(user_agent)[:500],
-                payload_details=payload_details,
-            )
-            if ctx["occurred_at"]:
-                event_log.timestamp = ctx["occurred_at"]
-            db.add(event_log)
-            await db.commit()
-
             result = {"event": event_name, "token": email_token, "status": "recorded"}
-            if is_late:
+            if rec["is_late"]:
                 result["status"] = "recorded_late"
             # 시뮬레이션/지각 이벤트는 실제 사용자 보안 점수에 반영하지 않음
             # (email_token + event_type별 최초 1회만 실제 점수 변동으로 반영됨)
             score_delta = SCORE_RULES.get(event_type.value, 0)
-            if score_delta and not ctx["is_simulation"] and not is_late:
+            if score_delta and not ctx["is_simulation"] and not rec["is_late"]:
                 result["score_delta"] = score_delta
-                result["new_score"] = await recompute_user_score(db, ctx["user_id"])
+                result["new_score"] = rec["new_score"]
 
-            await stats_broadcaster.broadcast({"type": "event_log_created", "event_type": event_type.value})
             processed_results.append(result)
 
         else:

@@ -350,7 +350,7 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. 메일 클릭 -> result-view 직접 접근 (개봉 + 클릭)
-        res = await ac.get(f"/result-view?email_token={token}&tracks=mail_open,mail_click")
+        res = await ac.get(f"/result-view?email_token={token}&tracks=email_open,link_click")
         assert res.status_code == 200
 
         events = (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
@@ -365,7 +365,7 @@ async def test_result_view_records_unrecorded_email_events_from_tracks():
         assert _count("email_open") == 1
 
         # 2. 동일 접근 재요청 -> 멱등 (중복 생성 없음)
-        res2 = await ac.get(f"/result-view?email_token={token}&tracks=mail_open,mail_click")
+        res2 = await ac.get(f"/result-view?email_token={token}&tracks=email_open,link_click")
         assert res2.status_code == 200
         events2 = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
                    if e.get("token") == token]
@@ -388,7 +388,7 @@ async def test_event_logging_order_open_click_submit():
         await session.commit()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        await ac.get(f"/landing/naver-login?token={token}")  # 개봉+클릭
+        await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")  # 개봉+클릭
         await ac.post("/api/v1/track/submit", json={
             "token": token, "is_simulation": False,
             "submitted_email_or_id": "woosung.jung@company.com", "submitted_password": "pw",
@@ -409,7 +409,7 @@ async def test_preview_token_logged_as_simulation():
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 미리보기 메일 링크 클릭(landing) -> 클릭+개봉 기록(시뮬레이션)
-        res = await ac.get(f"/landing/naver-login?token={PREVIEW_EMAIL_TOKEN}")
+        res = await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={PREVIEW_EMAIL_TOKEN}")
         assert res.status_code == 200
 
         # 폼 제출 (payload는 is_simulation=false여도 preview 토큰이면 강제 시뮬레이션)
@@ -448,7 +448,7 @@ async def test_events_filter_by_user_campaign_token():
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 랜딩 접속(클릭+개봉) + 폼 제출로 user 6 / token 이벤트 생성
-        await ac.get(f"/landing/naver-login?token={token}")
+        await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
         await ac.post("/api/v1/track/submit", json={
             "token": token, "is_simulation": False,
             "submitted_email_or_id": "jimin.kang@company.com", "submitted_password": "pw",
@@ -501,7 +501,7 @@ async def test_email_open_click_submit_recorded_once_per_token():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 랜딩 3회 접속 (클릭+암묵 개봉)
         for _ in range(3):
-            await ac.get(f"/landing/naver-login?token={token}")
+            await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
         # 폼 전송 3회
         for _ in range(3):
             await ac.post("/api/v1/track/submit", json={
@@ -539,8 +539,8 @@ async def test_result_view_mail_open_only_detects_logs_and_scores():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         before = (await ac.get("/api/v1/users/4")).json()["security_score"]
 
-        # 메일 오픈만 -> result-view 직접 접근 (tracks=mail_open)
-        res = await ac.get(f"/result-view?email_token={token}&tracks=mail_open")
+        # 메일 오픈만 -> result-view 직접 접근 (tracks=email_open)
+        res = await ac.get(f"/result-view?email_token={token}&tracks=email_open")
         assert res.status_code == 200
 
         # 1) 로깅 + 사용자 탐지: EMAIL_OPEN이 user_id=4로 기록
@@ -555,7 +555,7 @@ async def test_result_view_mail_open_only_detects_logs_and_scores():
         assert after == before - 10
 
         # 3) 멱등: 재접근해도 중복 기록·추가 감점 없음
-        await ac.get(f"/result-view?email_token={token}&tracks=mail_open")
+        await ac.get(f"/result-view?email_token={token}&tracks=email_open")
         events2 = [e for e in (await ac.get("/api/v1/stats/events?include_simulation=true")).json()
                    if e.get("token") == token and e["event_type"] == "email_open"]
         assert len(events2) == 1

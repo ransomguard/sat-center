@@ -115,7 +115,7 @@ async def test_campaign_events_linked_and_rates(mock_mailtrap_sdk):
         token = next(d["email_token"] for d in dispatches if d["target_email"] == "younghee.lee@company.com")
 
         # 랜딩 클릭 + 폼 제출
-        await ac.get(f"/landing/naver-login?token={token}")
+        await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
         await ac.post("/api/v1/track/submit", json={"token": token, "is_simulation": False, "submitted_password": "pw12345"})
 
         stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
@@ -140,7 +140,7 @@ async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
         await ac.patch(f"/api/v1/campaigns/{cid}/status", json={"status": "completed"})
 
         # 종료 후 지각 클릭
-        await ac.get(f"/landing/naver-login?token={token}")
+        await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
 
         assert (await ac.get("/api/v1/users/3")).json()["security_score"] == score_before  # 점수 불변
         stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()

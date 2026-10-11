@@ -5,9 +5,9 @@
     <div style="margin-bottom: 1rem;">
         <h4 style="font-size: 1.05rem; color: #fff;"><i class="fa-solid fa-floppy-disk" style="color: var(--primary); margin-right: 0.5rem;"></i>USB 드롭용 파일</h4>
         <p style="font-size: 0.85rem; color: var(--text-sub); margin-top: 0.25rem;">
-            습득한 직원이 <strong>파일명을 보고 열람</strong>하면 센터로 '열람(USB 비콘)'이 기록됩니다.
-            파일을 여는 순간 탐지되므로 내용은 중요하지 않습니다. 저장 파일명과 USB 드롭 장비를 지정해
-            <strong>완성본 단일 HTML</strong>을 내려받아 USB에 담아 배포하세요. (센터 주소는 서버 설정값 사용)
+            습득한 직원이 <strong>파일명을 보고 열람</strong>하면 센터로 Result View로 이동하여 '열람(USB 비콘)'이 기록됩니다.
+            저장 파일명과 USB 드롭 장비를 지정해 <strong>완성본 단일 HTML</strong>을 내려받아 USB에 담아 배포하세요.
+            (센터 주소는 서버 설정값 사용)
         </p>
     </div>
 
@@ -28,15 +28,6 @@
         <span id="usbDownloadHint" style="font-size: 0.8rem; color: var(--text-sub);"></span>
         <button class="btn btn-primary" id="usbDownloadBtn" onclick="downloadUsb()"><i class="fa-solid fa-download"></i> 완성본 HTML 다운로드</button>
     </div>
-</div>
-
-<div class="glass-card">
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
-        <h4 style="font-size: 1rem; color: #fff;"><i class="fa-solid fa-eye" style="color: var(--secondary); margin-right: 0.5rem;"></i>미리보기</h4>
-        <span style="font-size: 0.78rem; color: var(--text-sub);">실제 배포본과 동일하게 렌더링됩니다 (미리보기에서는 비콘 미전송)</span>
-    </div>
-    <iframe id="usbPreviewFrame" title="USB 템플릿 미리보기" scrolling="no" onload="resizeUsbPreview()"
-            style="width: 100%; height: 240px; border: 1px solid var(--border-color); border-radius: 12px; background: #fff; display: block;"></iframe>
 </div>
 {% endblock %}
 
@@ -75,22 +66,6 @@
     // Content-Disposition: attachment 응답 → 현재 창을 떠나지 않고 파일만 다운로드
     window.location.href = `${USB_API}/usb/download?${_usbQuery()}`;
   }
-
-  /* 미리보기 iframe 높이를 내용에 맞춰 자동 조절 (동일 출처라 contentDocument 접근 가능) */
-  function resizeUsbPreview() {
-    const frame = document.getElementById('usbPreviewFrame');
-    if (!frame) return;
-    try {
-      const doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
-      if (!doc || !doc.body) return;
-      frame.style.height = '0px';
-      const h = doc.documentElement.scrollHeight || doc.body.scrollHeight;
-      frame.style.height = (h + 4) + 'px';
-    } catch (e) {
-      frame.style.height = '240px';
-    }
-  }
-  window.addEventListener('resize', resizeUsbPreview);
 
   async function loadUsbEquipments() {
     const sel = document.getElementById('usbEqSelect');
