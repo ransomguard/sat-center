@@ -513,10 +513,25 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
 
     # 유입별로 링크에 올바른 토큰 및 tracks가 지정되어야 함
     tracks = [t.strip() for t in (request.query_params.get("tracks", "").split(",")) if t.strip()]
-    user_info = await record_tracks(db, request, token, tracks, template_id=template_id, client_ip=client_ip, user_agent=user_agent)
+
+    # Wi-Fi 캡티브 포털 유입 등: SSID/BSSID가 링크에 실려오면 이벤트 payload에 함께 기록한다.
+    ssid = request.query_params.get("ssid")
+    bssid = request.query_params.get("bssid")
+    net_extra = {}
+    if ssid:
+        net_extra["ssid"] = ssid
+    if bssid:
+        net_extra["bssid"] = bssid
+
+    user_info = await record_tracks(
+        db, request, token, tracks,
+        template_id=template_id, client_ip=client_ip, user_agent=user_agent,
+        common_extra=net_extra or None,
+    )
 
     masked_email = mask_email(user_info.get("target_email")) if user_info.get("target_email") else None
 
+    # is_wifi가 true일 때만 랜딩 상단에 캡티브 포털 배너가 노출된다(없으면 평범한 피싱 랜딩).
     return templates.TemplateResponse(
         request=request,
         name=f"landing/{template_id}.html",
@@ -526,6 +541,8 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
             "base_url": settings.BASE_URL.rstrip("/"),
             "api_base": settings.API_V1_STR,
             "target_masked_email": masked_email,
+            "is_wifi": (request.query_params.get("is_wifi") or "").lower() == "true",
+            "ssid": ssid,
         },
     )
 
