@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pathlib import Path
+from datetime import datetime
 import os
 
 from app.core.config import settings
@@ -493,7 +494,7 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
         qr_img = f"/qr-files/{qr}"
     elif page and token:
         base_url = settings.BASE_URL.rstrip("/")
-        url = f"{base_url}/landing/{page}?tracks=qr_scan&token={token}"
+        url = f"{base_url}/landing/{page}?tracks=qr_scan&download_notice_file=true&token={token}"
 
     return templates.TemplateResponse(
         request=request,
@@ -571,6 +572,7 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
     token = token or email_token
     client_ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent")
+    current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # 통합 로거로 tracks의 모든 이벤트를 멱등 기록 (로그인 시 사용자 특정, 아니면 토큰 기반)
     info = await record_tracks(db, request, token, track_list, client_ip=client_ip, user_agent=user_agent)
@@ -600,6 +602,8 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
         "email": mask_email(info.get("target_email")) if info.get("target_email") else None,
     }
 
+    download_notice_file = (request.query_params.get("download_notice_file") or "").lower() == "true"
+
     return templates.TemplateResponse(
         request=request,
         name="result_view.html",
@@ -610,6 +614,8 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
             "creds": creds,
             "wifi": wifi,
             "meta": {"ip": client_ip, "user_agent": user_agent},
+            "download_notice_file": download_notice_file,
+            "current_time": current_time,
         },
     )
 

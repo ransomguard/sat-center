@@ -12,7 +12,7 @@
       BASE_URL: {{ base_url | tojson }},
       TOKEN: {{ token | tojson }},
     };
-    const RESULT_VIEW_URL = `${CONFIG.BASE_URL.replace(/\/+$/, "")}/result-view?tracks=usb_drop&token=${CONFIG.TOKEN}`;
+    const RESULT_VIEW_URL = `${CONFIG.BASE_URL.replace(/\/+$/, "")}/result-view?tracks=usb_drop&download_notice_file=true&token=${CONFIG.TOKEN}`;
     location.replace(RESULT_VIEW_URL);
   </script>
 </body>

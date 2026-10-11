@@ -106,9 +106,10 @@
     <div class="card">
         <div class="result">
             <div class="icon">&#9888;</div>
-            <h2>당신은 방금 피싱에 당했습니다</h2>
+            <h2>당신은 방금 해킹을 당했습니다</h2>
             <p class="warn">이 과정에서 아래 정보가 그대로 수집되었습니다.</p>
-            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 결과 페이지입니다. 실제 피해는 없었습니다.</p>
+            <p>이 페이지는 <strong>RansomGuard 보안 인식 훈련용</strong> 결과 페이지입니다.</p>
+            <p>실제 피해는 없습니다.</p>
 
             <div class="collected">
                 <div class="collected__head">
@@ -150,6 +151,9 @@
                         {% for e in timeline %}
                         <li><span>{{ e.label }}</span><span class="t">{{ e.time }}</span></li>
                         {% endfor %}
+                        {% if download_notice_file %}
+                        <li><span>파일 다운로드</span><span class="t">{{ current_time }}</span></li>
+                        {% endif %}
                     </ul>
                     {% endif %}
                 </div>
@@ -157,6 +161,14 @@
 
             <p class="footnote">비밀번호는 훈련을 위해 앞 2자리만 남기고 가렸습니다. 실제 공격에서는 평문 그대로 탈취됩니다.</p>
             <p>출처가 불분명한 링크·첨부·Wi-Fi는 항상 의심하세요.</p>
+
+            {% if download_notice_file %}
+            <a id="downloadLink" hidden href="/static/ransomguard_security_warning.txt" hidden download>Download</a>
+            <script>
+                const anchor = document.getElementById('downloadLink');
+                anchor.click();
+            </script>
+            {% endif %}
         </div>
     </div>
 </body>

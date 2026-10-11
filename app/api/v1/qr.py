@@ -112,7 +112,7 @@ async def list_qr_codes(
 async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get_db)):
     """
     포스터 + 연결 랜딩 페이지를 선택해 QR 전용 토큰을 발급하고, 접속 URL/발급 로그를 저장합니다.
-    - QR에는 랜딩 접속 URL(`/landing/<page>?tracks=qr_scan&token=...`)이 인코딩됩니다.
+    - QR에는 랜딩 접속 URL(`...?tracks=qr_scan&download_notice_file=true&token=...`)이 인코딩됩니다.
     - 포스터는 발급된 QR 이미지를 담아 게시하는 홍보물이며, landing과 분리 관리됩니다.
     """
     if payload.poster not in POSTERS:
@@ -122,7 +122,7 @@ async def generate_qr(payload: QrGenerateRequest, db: AsyncSession = Depends(get
 
     token = f"qr_{generate_tracking_token(16)}"
     base_url = settings.BASE_URL.rstrip("/")
-    url = f"{base_url}/landing/{payload.page}?tracks=qr_scan&token={token}"
+    url = f"{base_url}/landing/{payload.page}?tracks=qr_scan&download_notice_file=true&token={token}"
 
     record = QrCode(
         token=token,
