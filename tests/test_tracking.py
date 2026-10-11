@@ -426,6 +426,23 @@ async def test_events_filter_by_user_campaign_token():
 
 
 @pytest.mark.asyncio
+async def test_events_filter_by_equipment():
+    """장비 상세 모달용: /stats/events가 equipment_id로 해당 장비(device_token/serial)의 이벤트만 반환한다."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 시드된 러버더키(serial: RD-2026-001)로 비콘 수신
+        await ac.post("/api/v1/track/beacon", json={"token": "RD-2026-001"})
+
+        eqs = (await ac.get("/api/v1/equipments/")).json()
+        eq = next(e for e in eqs if e["serial_number"] == "RD-2026-001")
+
+        evts = (await ac.get(f"/api/v1/stats/events?include_simulation=true&equipment_id={eq['id']}")).json()
+        assert evts  # 비콘 이벤트가 잡혀야 함
+        allowed = {eq["device_token"], "RD-2026-001"}
+        assert all(e["token"] in allowed for e in evts)
+        assert any(e["event_type"] == "ducky_beacon" for e in evts)
+
+
+@pytest.mark.asyncio
 async def test_email_open_click_submit_recorded_once_per_token():
     """같은 email_token에 대해 개봉/클릭/폼제출이 각각 최초 1건만 기록된다(재접속·재전송해도 중복 없음)."""
     from app.models.email_dispatch import EmailDispatch

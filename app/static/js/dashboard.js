@@ -92,6 +92,32 @@ function updateKpiValue(elemId, newValue) {
   }
 }
 
+/* Helper: 클립보드 복사 (버튼 아이콘 잠시 체크로 피드백) */
+function copyText(text, btn) {
+  const done = () => {
+    if (!btn) return;
+    const prev = btn.innerHTML;
+    btn.innerHTML = '<i class="fa-solid fa-check" style="color:#10b981;"></i>';
+    setTimeout(() => { btn.innerHTML = prev; }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+function fallbackCopy(text, cb) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (cb) cb();
+  } catch (e) { console.error('copy failed', e); }
+}
+window.copyText = copyText;
+
 /* 1. Overview KPI Stats & Chart */
 async function loadOverviewStats() {
   try {
@@ -482,6 +508,18 @@ async function loadTrainingEquipments() {
 
       return `
         <div class="user-card" style="border-top: 4px solid var(--primary);">
+          <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-bottom:0.75rem;">
+            <button class="btn btn-secondary btn-sm" onclick="openEventLogModal('장비 이벤트', {equipment_id: ${eq.id}}, '${(eq.equipment_name || '').replace(/'/g, "\\'")}')" title="이 장비의 관련 이벤트 로그 보기">
+              <i class="fa-solid fa-list-ul" style="color:var(--primary);"></i> 이벤트
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick="openEditEquipmentModal(${eq.id})" title="장비 정보 수정">
+              <i class="fa-solid fa-pen" style="color:var(--secondary);"></i> 편집
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick="deleteEquipment(${eq.id})" title="장비 삭제">
+              <i class="fa-solid fa-trash" style="color:var(--danger);"></i> 삭제
+            </button>
+          </div>
+
           <div class="user-header">
             <div class="user-avatar" style="background: linear-gradient(135deg, var(--secondary), var(--primary));">
               <i class="fa-solid ${icon}"></i>
@@ -490,21 +528,19 @@ async function loadTrainingEquipments() {
               <div style="font-weight:700; color:#fff;">${eq.equipment_name}</div>
               <div style="font-size:0.8rem; color:var(--text-muted);">${eq.equipment_type} | Serial: ${eq.serial_number || 'N/A'}</div>
             </div>
-            <button class="btn btn-secondary btn-sm" onclick="openEditEquipmentModal(${eq.id})" title="장비 정보 수정">
-              <i class="fa-solid fa-pen" style="color:var(--secondary);"></i>
-            </button>
-            <button class="btn btn-secondary btn-sm" onclick="deleteEquipment(${eq.id})" title="장비 삭제">
-              <i class="fa-solid fa-trash" style="color:var(--danger);"></i>
-            </button>
           </div>
 
           <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.4rem;">
             ${eq.description || '설명 없음'}
           </div>
 
-          <div style="font-size:0.75rem; color:var(--text-sub); border-top:1px solid var(--border-color); padding-top:0.5rem; display:flex; justify-content:space-between;">
-            <span><i class="fa-solid fa-user-pen"></i> ${creatorText}</span>
-            <span>Token: ${eq.device_token.substring(0, 10)}...</span>
+          <div style="font-size:0.75rem; color:var(--text-sub); border-top:1px solid var(--border-color); padding-top:0.5rem;">
+            <div><i class="fa-solid fa-user-pen"></i> ${creatorText}</div>
+            <div style="margin-top:0.5rem; display:flex; align-items:center; gap:0.4rem;">
+              <span style="white-space:nowrap;">장비 토큰</span>
+              <code style="flex:1; font-size:0.72rem; color:var(--secondary); background:rgba(255,255,255,0.05); padding:2px 6px; border-radius:6px; word-break:break-all;">${eq.device_token}</code>
+              <button class="btn btn-secondary btn-sm" title="토큰 복사" onclick="copyText('${eq.device_token}', this)"><i class="fa-solid fa-copy"></i></button>
+            </div>
           </div>
         </div>
       `;
@@ -658,6 +694,9 @@ function openAddEquipmentModal() {
   document.getElementById('addEquipmentForm').reset();
   document.getElementById('equipmentModalTitle').innerText = '최상위 훈련 전용 장비 등록';
   document.getElementById('equipmentModalSubmitBtn').innerText = '훈련 장비 등록';
+  // 장비 토큰은 등록 완료 후 생성되므로 추가 모드에서는 숨김
+  const tokenGroup = document.getElementById('eqTokenGroup');
+  if (tokenGroup) tokenGroup.style.display = 'none';
   document.getElementById('addEquipmentModal').classList.add('open');
 }
 
@@ -670,6 +709,13 @@ function openEditEquipmentModal(equipmentId) {
   document.getElementById('eqSerialInput').value = eq.serial_number || '';
   document.getElementById('eqDescInput').value = eq.description || '';
   document.getElementById('eqCreatorSelect').value = eq.created_by_user_id ? String(eq.created_by_user_id) : '';
+  // 시스템 자동 생성 장비 토큰을 읽기 전용으로 노출
+  const tokenGroup = document.getElementById('eqTokenGroup');
+  const tokenDisplay = document.getElementById('eqTokenDisplay');
+  if (tokenGroup && tokenDisplay) {
+    tokenDisplay.value = eq.device_token || '';
+    tokenGroup.style.display = eq.device_token ? 'block' : 'none';
+  }
   document.getElementById('equipmentModalTitle').innerText = '훈련 장비 정보 수정';
   document.getElementById('equipmentModalSubmitBtn').innerText = '수정 저장';
   document.getElementById('addEquipmentModal').classList.add('open');

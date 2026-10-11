@@ -85,10 +85,11 @@ async def list_recent_events(
     user_id: Optional[int] = Query(None, description="특정 사용자의 이벤트만 (점수 상세 모달용)"),
     campaign_id: Optional[int] = Query(None, description="특정 캠페인의 이벤트만 (캠페인 상세 모달용)"),
     token: Optional[str] = Query(None, description="특정 토큰(이메일/QR)의 이벤트만 (발송 메일·QR 상세 모달용)"),
+    equipment_id: Optional[int] = Query(None, description="특정 훈련 장비의 이벤트만 (device_token/serial_number로 매칭, 장비 상세 모달용)"),
     before_id: Optional[int] = Query(None, description="이 id보다 작은(더 과거) 이벤트만 (무한 스크롤 커서)"),
     db: AsyncSession = Depends(get_db)
 ):
-    """최근 감지된 위험 행위 이벤트 로그 목록 (user_id/campaign_id/token 필터, before_id 커서 페이지네이션 지원)"""
+    """최근 감지된 위험 행위 이벤트 로그 목록 (user_id/campaign_id/token/equipment_id 필터, before_id 커서 페이지네이션 지원)"""
     stmt = select(EventLog)
     if include_simulation:
         pass  # 실제 + 시뮬레이션 전체 목록
@@ -104,6 +105,12 @@ async def list_recent_events(
         stmt = stmt.where(EventLog.campaign_id == campaign_id)
     if token:
         stmt = stmt.where(EventLog.token == token)
+    # 장비 상세: 해당 장비의 device_token 또는 serial_number로 들어온 이벤트
+    if equipment_id is not None:
+        eq = await db.get(TrainingEquipment, equipment_id)
+        eq_tokens = [t for t in ([eq.device_token, eq.serial_number] if eq else []) if t]
+        # 일치 토큰이 없으면 빈 결과가 되도록 매칭 불가능한 조건 사용
+        stmt = stmt.where(EventLog.token.in_(eq_tokens) if eq_tokens else EventLog.id < 0)
     # 무한 스크롤 커서: before_id보다 과거(작은 id) 이벤트만
     if before_id is not None:
         stmt = stmt.where(EventLog.id < before_id)

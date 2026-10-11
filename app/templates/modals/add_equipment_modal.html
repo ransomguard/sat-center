@@ -23,6 +23,13 @@
                 <label>시리얼/고유 번호</label>
                 <input autocomplete="off" type="text" id="eqSerialInput" class="form-control" placeholder="예: RD-2026-001">
             </div>
+            <div class="form-group" id="eqTokenGroup" style="display:none;">
+                <label>장비 토큰 <span style="color: var(--text-sub); font-weight: normal; font-size: 0.8rem;">(시스템 자동 생성 · 수정 불가)</span></label>
+                <div style="display:flex; gap:0.4rem; align-items:center;">
+                    <input type="text" id="eqTokenDisplay" class="form-control" style="font-family: monospace; color: var(--secondary);" readonly>
+                    <button type="button" class="btn btn-secondary" title="토큰 복사" onclick="copyText(document.getElementById('eqTokenDisplay').value, this)"><i class="fa-solid fa-copy"></i></button>
+                </div>
+            </div>
             <div class="form-group">
                 <label>등록자 (장비를 추가한 담당자)</label>
                 <select autocomplete="off" id="eqCreatorSelect" class="form-control">
