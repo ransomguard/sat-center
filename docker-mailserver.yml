@@ -1,0 +1,64 @@
+---
+services:
+  mailserver:
+    image: mailserver/docker-mailserver:16
+    container_name: mailserver
+    hostname: mail
+    domainname: ${DOMAIN}
+    stop_grace_period: 1m
+    restart: always
+    ports:
+      - "25:25"        # SMTP  (explicit TLS => STARTTLS, Authentication is DISABLED => use port 465/587 instead)
+      # - "143:143"      # IMAP4 (explicit TLS => STARTTLS)
+      - "465:465"      # ESMTP (implicit TLS)
+      # - "587:587"      # ESMTP (explicit TLS => STARTTLS)
+      - "993:993"      # IMAP4 (implicit TLS)
+    env_file:
+      - .env.mailserver
+    volumes:
+      - ./volumes/mail/data:/var/mail
+      - ./volumes/mail/state:/var/mail-state
+      - ./volumes/mail/logs:/var/log/mail
+      - ./volumes/mail/config:/tmp/docker-mailserver
+      - ./volumes/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/mail.${DOMAIN}:/srv/tls/mail.${DOMAIN}:ro
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      SSL_TYPE: manual
+      SSL_CERT_PATH: /srv/tls/mail.${DOMAIN}/mail.${DOMAIN}.crt
+      SSL_KEY_PATH: /srv/tls/mail.${DOMAIN}/mail.${DOMAIN}.key
+    # cap_add:
+    #   - NET_ADMIN
+    healthcheck:
+      test: "ss --listening --tcp | grep -P 'LISTEN.+:smtp' || exit 1"
+      timeout: 3s
+      retries: 0
+    networks:
+      - default
+
+  roundcube:
+    image: roundcube/roundcubemail:latest
+    container_name: roundcube
+    restart: always
+    volumes:
+      - ./volumes/roundcube/html:/var/www/html
+      - ./volumes/roundcube/config:/var/roundcube/config
+      - ./volumes/roundcube/db:/var/roundcube/db
+      - ./volumes/roundcube/temp:/var/roundcube-temp
+    environment:
+      ROUNDCUBEMAIL_DEFAULT_HOST: "ssl://mail.${DOMAIN}"
+      ROUNDCUBEMAIL_DEFAULT_PORT: 993
+      ROUNDCUBEMAIL_SMTP_SERVER: "ssl://mail.${DOMAIN}"
+      ROUNDCUBEMAIL_SMTP_PORT: 465
+      ROUNDCUBEMAIL_DB_TYPE: "sqlite"
+      ROUNDCUBEMAIL_USERNAME_DOMAIN: "${DOMAIN}"
+    labels:
+      caddy: "mail.${DOMAIN}"
+      caddy.reverse_proxy: "{{upstreams 80}}"
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    name: proxy
+    external: true

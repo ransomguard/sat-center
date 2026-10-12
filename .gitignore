@@ -32,6 +32,9 @@ ENV/
 
 # Environment Variables
 .env
+.env.*
+!.env.*.example
+!.env.example.*
 
 # IDE & OS
 .vscode/
@@ -42,3 +45,8 @@ ENV/
 .pytest_cache/
 .coverage
 htmlcov/
+
+
+
+# docker
+volumes
