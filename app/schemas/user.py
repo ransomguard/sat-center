@@ -21,6 +21,11 @@ class UserUpdate(BaseModel):
     is_admin: Optional[bool] = False
 
 
+class PasswordSet(BaseModel):
+    """관리자가 사용자 비밀번호를 직접 설정 (임시 비밀번호 해제, 최초 로그인 변경 불필요)"""
+    password: str = Field(..., min_length=8, description="새 비밀번호 (8자 이상)")
+
+
 class UserResponse(BaseModel):
     id: int
     email: str

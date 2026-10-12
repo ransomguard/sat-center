@@ -445,15 +445,18 @@ function renderUserCard(user, devices) {
 
   return `
     <div class="user-card">
-      <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-bottom:0.75rem;">
-        <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${user.id}, '${(user.name || '').replace(/'/g, "\\'")}')" title="비밀번호 초기화 (새 임시 비밀번호 발급)">
-          <i class="fa-solid fa-key" style="color:var(--primary);"></i> 비번초기화
-        </button>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.4rem; margin-bottom:0.75rem;">
         <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${user.id})" title="사용자 정보 수정">
           <i class="fa-solid fa-pen" style="color:var(--secondary);"></i> 편집
         </button>
         <button class="btn btn-secondary btn-sm" onclick="deleteUser(${user.id})" title="사용자 삭제">
           <i class="fa-solid fa-trash" style="color:var(--danger);"></i> 삭제
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${user.id}, '${(user.name || '').replace(/'/g, "\\'")}')" title="비밀번호 초기화 (새 임시 비밀번호 발급)">
+          <i class="fa-solid fa-key" style="color:var(--primary);"></i> 비밀번호 초기화
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="setUserPassword(${user.id}, '${(user.name || '').replace(/'/g, "\\'")}')" title="비밀번호 직접 설정 (임시 비번 해제, 최초 로그인 변경 불필요)">
+          <i class="fa-solid fa-lock" style="color:var(--secondary);"></i> 비밀번호 설정
         </button>
       </div>
 
@@ -814,6 +817,30 @@ async function resetUserPassword(userId, userName) {
   }
 }
 window.resetUserPassword = resetUserPassword;
+
+async function setUserPassword(userId, userName) {
+  const pw = prompt(`${userName || '해당 사용자'}의 새 비밀번호를 직접 입력하세요 (8자 이상).\n직접 설정하면 임시 비밀번호가 해제되어 최초 로그인 시 변경하지 않아도 됩니다.`);
+  if (pw === null) return;  // 취소
+  if (pw.length < 8) { alert('비밀번호는 8자 이상이어야 합니다.'); return; }
+  try {
+    const res = await fetch(`${API_BASE}/users/${userId}/set-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw }),
+    });
+    if (!res.ok) { alert('비밀번호 설정에 실패하였습니다.'); return; }
+    alert('비밀번호가 설정되었습니다. 이 사용자는 최초 로그인 시 변경하지 않아도 됩니다.');
+    if (typeof loadUsersAndDevices === 'function') {
+      await loadUsersAndDevices();
+    } else {
+      window.location.reload();
+    }
+  } catch (err) {
+    console.error(err);
+    alert('비밀번호 설정 중 오류가 발생했습니다.');
+  }
+}
+window.setUserPassword = setUserPassword;
 
 async function deleteUser(userId) {
   if (!confirm('이 사용자 및 연결된 기기를 모두 삭제하시겠습니까?')) return;

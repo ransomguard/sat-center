@@ -79,3 +79,28 @@ async def test_user_update_all_fields():
         unset = await ac.patch(f"/api/v1/users/{uid}", json={"is_admin": False})
         assert unset.status_code == 200
         assert unset.json()["is_admin"] is False
+
+
+@pytest.mark.asyncio
+async def test_admin_set_password_clears_temp_password():
+    """관리자가 비밀번호를 직접 설정하면 temp_password가 해제(None)되어 최초 로그인 변경이 불필요해진다."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        created = (await ac.post("/api/v1/users/", json={
+            "name": "비번설정대상", "email": "setpw.target@company.com",
+        })).json()
+        uid = created["id"]
+        # 신규 생성 시엔 임시 비밀번호 상태
+        assert created["temp_password"] is not None
+
+        # 짧은 비밀번호는 거부(8자 미만)
+        too_short = await ac.post(f"/api/v1/users/{uid}/set-password", json={"password": "1234"})
+        assert too_short.status_code == 422
+
+        # 직접 설정 → temp_password 해제(= 영구 비밀번호, 최초 로그인 변경 불필요)
+        r = await ac.post(f"/api/v1/users/{uid}/set-password", json={"password": "MyOwnPass123!"})
+        assert r.status_code == 200
+        assert r.json()["temp_password"] is None
+
+        # 상세 조회로도 temp_password가 비어 있어야 한다
+        detail = (await ac.get(f"/api/v1/users/{uid}")).json()
+        assert detail["temp_password"] is None

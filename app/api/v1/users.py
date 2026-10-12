@@ -6,7 +6,7 @@ from typing import List, Optional
 
 from app.core.database import get_db
 from app.models.user import User, Department
-from app.schemas.user import UserCreate, UserUpdate, UserResponse, UserDetailResponse
+from app.schemas.user import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordSet
 from app.services.backfill_service import backfill_events_for_user
 from app.core.security import generate_temp_password, hash_password
 
@@ -79,6 +79,20 @@ async def reset_user_password(user_id: int, db: AsyncSession = Depends(get_db)):
         "name": user.name,
         "temp_password": temp_password,
     }
+
+
+@router.post("/{user_id}/set-password", response_model=UserResponse)
+async def set_user_password(user_id: int, payload: PasswordSet, db: AsyncSession = Depends(get_db)):
+    """관리자가 사용자 비밀번호를 직접 설정 — 해시로 저장하고 temp_password를 해제(None)한다.
+    이 경우 임시 비밀번호 상태가 아니므로 최초 로그인 시 변경을 강제하지 않는다."""
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with ID {user_id} not found.")
+    user.password_hash = hash_password(payload.password)
+    user.temp_password = None  # 값 없음 = 영구 비밀번호(최초 로그인 변경 불필요)
+    await db.commit()
+    await db.refresh(user)
+    return user
 
 
 @router.get("/", response_model=List[UserResponse])
