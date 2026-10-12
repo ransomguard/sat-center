@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     MAILTRAP_SENDER_EMAIL: str = "ransomguard@demomailtrap.co"
     MAILTRAP_SENDER_NAME: str = "보안인식훈련센터"
 
+    TRUSTED_IPS: str = "127.0.0.0/8"  # 쉼표 또는 공백으로 구분된 IP 목록 (ex: "127.0.0.1 192.168.0.0/24")
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

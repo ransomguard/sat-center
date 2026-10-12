@@ -285,8 +285,9 @@ async def test_qr_scan_logged_separately_and_attributed_by_ip():
     """QR 스캔은 link_click과 별개의 QR_SCAN으로 랜딩 접속 시 기록되고(사용자 미상),
     이후 같은 QR 토큰으로 폼 전송 시 '같은 IP'의 스캔 로그를 본인 것으로 정확히 소급 귀속한다.
     (가장 최근이 아니라 IP가 일치하는 스캔에 귀속되어야 한다.)"""
-    ip_victim = "203.0.113.10"   # 폼까지 제출할 실제 피해자 IP
-    ip_other = "198.51.100.20"   # 스캔만 하고 제출 안 한 다른 접속 IP (더 최근)
+    # 랜딩 IP 화이트리스트(TRUSTED_IPS=127.0.0.0/8) 안에서 서로 다른 단말 IP를 흉내 낸다.
+    ip_victim = "127.0.0.10"   # 폼까지 제출할 실제 피해자 IP
+    ip_other = "127.0.0.20"    # 스캔만 하고 제출 안 한 다른 접속 IP (더 최근)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 1. QR 발급

@@ -11,6 +11,7 @@ from pathlib import Path
 from datetime import datetime
 import os
 
+from app.middlewares.landing import LandingIPRestrict
 from app.core.config import settings
 from app.core.database import init_db, get_db, AsyncSessionLocal
 from app.core.security import mask_email
@@ -82,6 +83,11 @@ app = FastAPI(
 # Jinja2 Templates 마운트
 templates_dir = os.path.join(os.path.dirname(__file__), "templates")
 templates = Jinja2Templates(directory=templates_dir)
+
+# 랜딩 페이지 접근 제한 미들웨어 (IP 화이트리스트)
+# 개발 시 페이지를 오픈해야 하지만 스팸 신고 등 방지를 위해 IP 기반 접근 제한을 둠
+# 실제 서비스의 경우 회사 및 학교 등의 교육용이기 때문에 외부로 오픈할 필요가 없음
+app.add_middleware(LandingIPRestrict)
 
 # CORS Middleware
 app.add_middleware(
