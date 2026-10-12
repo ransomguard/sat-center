@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     # 서버 시작 시 관리자 계정이 없으면 자동 생성 (임시 비밀번호는 로그 출력)
     ADMIN_EMAIL: str = "admin@ransomguard.local"
     ADMIN_NAME: str = "센터 관리자"
+    ADMIN_PASSWORD: str = ""  # 비어있으면 랜덤 문자열로 설정됨 (로그 출력)
 
     # 관리자가 직접 올린 QR 코드 이미지 저장 경로 (app 외부, 볼륨 마운트 권장)
     QR_STORAGE_DIR: str = str(BASE_DIR / "data" / "qrcodes")

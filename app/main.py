@@ -40,21 +40,24 @@ async def _ensure_admin_user():
         if dup:
             logger.warning(f"[Bootstrap] 관리자 자동 생성 생략: 이메일 {settings.ADMIN_EMAIL} 사용 중")
             return
-        temp = generate_temp_password()
+        env_passwd = settings.ADMIN_PASSWORD.strip()
+        passwd = env_passwd or generate_temp_password()
         admin = User(
             email=settings.ADMIN_EMAIL,
             name=settings.ADMIN_NAME,
             position="센터 관리자",
             is_admin=True,
-            password_hash=hash_password(temp),
-            temp_password=temp,
+            password_hash=hash_password(passwd),
+            temp_password=None if env_passwd else passwd,
         )
         db.add(admin)
         await db.commit()
         logger.warning(
             f"====================================================================================\n"
-            f"[Bootstrap] 관리자 계정 자동 생성 — 이메일: {settings.ADMIN_EMAIL} / 임시 비밀번호: {temp} "
-            f"(최초 로그인 시 변경 필요)"
+            f"[Bootstrap] 관리자 계정 자동 생성 — "
+            f"이메일: {settings.ADMIN_EMAIL} / "
+            f"비밀번호: {'.env 파일 확인' if env_passwd else f'{passwd} (최초 로그인 시 변경 필요)'}"
+            f""
             f"\n===================================================================================="
         )
 
