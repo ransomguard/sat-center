@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from starlette.routing import Match
 from pathlib import Path
 from datetime import datetime
 import os
@@ -126,10 +127,24 @@ async def _is_admin_request(request: Request) -> bool:
         return bool(user and user.is_admin)
 
 
+def _path_has_route(request: Request) -> bool:
+    """요청 경로가 실제 등록된 라우트와 매칭되는지 확인(존재하지 않는 경로 구분용)."""
+    for route in request.app.routes:
+        match, _ = route.matches(request.scope)
+        if match != Match.NONE:  # FULL(경로+메서드) 또는 PARTIAL(경로만, 405) 모두 '존재'로 간주
+            return True
+    return False
+
+
 @app.middleware("http")
 async def admin_access_gate(request: Request, call_next):
-    # 공개 경로가 아니면 관리자 로그인 필수. 미인증 시 /login으로 리다이렉트.
-    if not _is_public_path(request.url.path) and not await _is_admin_request(request):
+    # 공개 경로가 아니면 관리자 로그인 필수. 단, '존재하는 경로'일 때만 /login으로 리다이렉트하고
+    # 존재하지 않는 경로는 그대로 통과시켜 정상 404가 나가게 한다(미존재 경로까지 로그인으로 보내지 않음).
+    if (
+        not _is_public_path(request.url.path)
+        and _path_has_route(request)
+        and not await _is_admin_request(request)
+    ):
         return RedirectResponse(url="/login", status_code=302)
     return await call_next(request)
 
