@@ -10,7 +10,7 @@ if ! id rg > /dev/null 2>&1; then
 fi
 usermod -o -u "${PUID}" rg
 groupmod -o -g "${PGID}" rg
-chown -R rg:rg /app /venv
+chown -R rg:rg /venv
 
 
 
