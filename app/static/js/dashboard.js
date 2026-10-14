@@ -601,13 +601,26 @@ function closeAddUserModal() {
 async function handleAddUserSubmit(e) {
   e.preventDefault();
   const name = document.getElementById('userNameInput').value;
-  const email = document.getElementById('userEmailInput').value;
+  let email = document.getElementById('userEmailInput').value.trim();
   const position = document.getElementById('userPositionInput').value;
   const department_name = document.getElementById('userDeptInput').value;
   const adminEl = document.getElementById('userIsAdminInput');
   const is_admin = adminEl ? adminEl.checked : false;
 
   const isEdit = editingUserId !== null;
+
+  // 이메일 도메인(@...)이 생략된 경우: 기본 도메인을 붙여 등록할지 한 번 더 확인
+  if (!isEdit && email && !email.includes('@')) {
+    const domain = window.EMAIL_DOMAIN || '';
+    if (!domain) {
+      alert('이메일 도메인(@...)을 입력해 주세요.');
+      return;
+    }
+    if (!confirm(`도메인이 생략되었습니다.\n"${email}@${domain}" 으로 등록할까요?`)) {
+      return;
+    }
+    email = `${email}@${domain}`;
+  }
   const url = isEdit ? `${API_BASE}/users/${editingUserId}` : `${API_BASE}/users/`;
   const method = isEdit ? 'PATCH' : 'POST';
 

@@ -18,7 +18,7 @@ from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
 from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
 from app.core.qr import qr_target_url, qr_connection_options
-from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password
+from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password, normalize_email, default_email_domain
 from app.core.landing import landing_page_slugs, landing_brand_name
 from app.core.posters import POSTERS, poster_options
 from app.models import User, Department, EventType
@@ -272,7 +272,9 @@ async def logout(request: Request):
 @app.post("/login", include_in_schema=False)
 async def post_login(request: Request, login_id: str = Form(""), password: str = Form(""), db: AsyncSession = Depends(get_db)):
     """로그인: 이메일/임시 비밀번호 검증 → 최초 로그인 시 비밀번호 변경 유도, 이후 탐지용 쿠키 발급."""
-    user = await _find_user_by_email(db, login_id.strip())
+    # 이메일 형식이 아니면(@ 없음) 기본 도메인을 붙여 정상 처리
+    login_id = normalize_email(login_id.strip()) or ""
+    user = await _find_user_by_email(db, login_id)
     if not user or not verify_password(password, user.password_hash):
         return _login_page(request, mode="login", error="아이디 또는 비밀번호가 올바르지 않습니다.", login_id=login_id)
     if user.temp_password:
@@ -298,6 +300,8 @@ async def post_change_password(
 ):
     """비밀번호 변경 처리. 현재 비밀번호는 항상 서버에서 검증(무단 변경 방지)하되,
     임시 비밀번호로 막 로그인한 경우엔 사용자가 재입력하지 않고 hidden 값으로 전달받는다."""
+    # 이메일 형식이 아니면(@ 없음) 기본 도메인을 붙여 정상 처리
+    login_id = normalize_email(login_id.strip()) or ""
     user = await _find_user_by_email(db, login_id.strip())
     if not user:
         return _login_page(request, mode="login", error="아이디 또는 비밀번호가 올바르지 않습니다.", login_id=login_id)
@@ -359,6 +363,8 @@ async def _render_page(
             "landing_pages": qr_connection_options(),
             "posters": poster_options(),
             "base_url": settings.BASE_URL,
+            # 사용자 추가 시 이메일 생략(@ 없음) 확인용 기본 도메인
+            "email_domain": default_email_domain(),
         }
     )
 

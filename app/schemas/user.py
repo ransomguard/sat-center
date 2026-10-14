@@ -1,7 +1,8 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from typing import Optional, List
 from datetime import datetime
 from app.schemas.device import DeviceResponse
+from app.core.security import normalize_email
 
 
 class UserCreate(BaseModel):
@@ -11,6 +12,12 @@ class UserCreate(BaseModel):
     department_name: Optional[str] = None
     is_admin: bool = False
 
+    # 이메일 형식(@ 포함)이 아니면 기본 도메인을 붙여 정상 처리 (EmailStr 검증 전에 보정)
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v):
+        return normalize_email(v)
+
 
 class UserUpdate(BaseModel):
     """사용자 정보 수정 (부분 업데이트 - 전달된 필드만 반영)"""
@@ -19,6 +26,12 @@ class UserUpdate(BaseModel):
     position: Optional[str] = None
     department_name: Optional[str] = None
     is_admin: Optional[bool] = False
+
+    # 이메일 형식(@ 포함)이 아니면 기본 도메인을 붙여 정상 처리 (EmailStr 검증 전에 보정)
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v):
+        return normalize_email(v)
 
 
 class PasswordSet(BaseModel):

@@ -36,6 +36,27 @@ def generate_tracking_token(length: int = 16) -> str:
     return secrets.token_urlsafe(length)
 
 
+def default_email_domain() -> str:
+    """이메일 보정에 사용할 기본 도메인(settings.DOMAIN에서 포트/구분자 제거)."""
+    return (settings.DOMAIN or "").split(":")[0].strip().strip("@.")
+
+
+def normalize_email(raw: Optional[str], domain: Optional[str] = None) -> Optional[str]:
+    """이메일 형식(@ 포함)이 아니면 기본 도메인을 붙여 정상 이메일로 보정한다.
+
+    - '@'가 이미 있거나 값이 비어 있으면 그대로 반환한다.
+    - domain 미지정 시 settings.DOMAIN(포트 제거)을 사용한다.
+    - 적용할 도메인이 없으면 보정하지 않고 원본을 반환한다.
+    """
+    if raw is None:
+        return raw
+    s = raw.strip()
+    if not s or "@" in s:
+        return s
+    d = (domain or default_email_domain()).strip().strip("@.")
+    return f"{s}@{d}" if d else s
+
+
 # ---- 비밀번호 해시/검증 (표준 라이브러리 PBKDF2, 외부 의존성 없음) ----
 _PBKDF2_ITERATIONS = 200_000
 
