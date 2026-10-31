@@ -689,6 +689,28 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
     )
 
 
+@app.get("/template-editor", include_in_schema=False)
+async def get_template_editor(request: Request):
+    """이메일 템플릿 에디터 뷰 (GrapesJS Studio SDK 기반)"""
+
+    context = {
+        # "template_type": "email",
+        "template_id": 1,
+        "pages": [
+            # { "component": "<mjml><mj-body><mj-section><mj-column><mj-text>My email</mj-text></mj-column></mj-section></mj-body></mjml>" },
+            { "name": 'Home', "component": '<h1>Home page</h1>' },
+            { "name": 'About', "component": '<h1>About page</h1>' },
+            { "name": 'Contact', "component": '<h1>Contact page</h1>' },
+        ],
+    }
+
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/template_editor.html",
+        context=context,
+    )
+
+
 @app.get("/scalar", response_class=HTMLResponse, include_in_schema=False)
 async def get_scalar_api_docs():
     """Scalar 기반 모던 API 문서 reference 엔드포인트 (API 문서에서 숨김)"""

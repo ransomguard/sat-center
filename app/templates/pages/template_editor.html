@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>Template Editor</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <!-- Studio SDK files here -->
+    <script src="https://unpkg.com/@grapesjs/studio-sdk@1.2/dist/index.umd.js"></script>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/@grapesjs/studio-sdk@1.2/dist/style.css"
+    />
+  </head>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    main {
+      flex-grow: 1;
+    }
+    #studio {
+      height: 100%;
+    }
+  </style>
+  <body>
+    <main>
+      <div id="studio"></div>
+      <script>
+        GrapesJsStudioSDK.createStudioEditor({
+          root: '#studio',
+          licenseKey: 'YOUR_LICENSE_KEY',
+          gjsOptions: {
+            storageManager: false,
+          },
+          project: {
+            type: "{{ template_type }}",
+          },
+          storage: {
+            type: 'self',
+            autosaveChanges: 99_999_999_999_999_999,
+            autosaveIntervalMs: 99_999_999_999_999_999,
+
+            project: {
+              {% if pages %}
+              pages: {{ pages | tojson }},
+              {% endif %}
+            },
+            
+            onSave: async ({ editor, project }) => {
+              const templateId = "{{ template_id }}";
+              const method = templateId ? 'PUT' : 'POST';
+              const type = "{{ template_type }}";
+
+              const body = { type };
+              if (type === "email") {
+                body.mjml = editor.runCommand('mjml-code');
+                body.html = editor.runCommand("mjml-code-to-html").html;
+              } else {
+                const htmlBody = editor.getHtml();
+                const css = editor.getCss();
+                body.name = editor.Pages.getSelected().getName();
+                body.html = `
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>${name}</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="index,follow">
+    <meta name="generator" content="GrapesJS Studio">
+    <style>
+${css}
+    </style>
+  </head>
+  ${htmlBody}
+</html>
+                `.trim();
+              }
+
+              const pathname = `/api/templates${templateId ? `/${templateId}` : ""}`;
+              try {
+                const res = await fetch(pathname, {
+                  method: method,
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(body),
+                });
+                if (!res.ok) {
+                  throw new Error(`HTTP error! status: ${res.status}`);
+                }
+
+                editor.runCommand("studio:toastAdd", {
+                  header: "저장 됨",
+                });  
+              } catch (e) {
+                editor.runCommand("studio:toastAdd", {
+                  header: "저장 실패",
+                  content: e.message ?? String(e),
+                });
+              }
+            },
+          },
+        });
+      </script>
+    </main>
+  </body>
+</html>
