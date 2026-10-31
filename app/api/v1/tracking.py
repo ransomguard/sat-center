@@ -1,14 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from types import SimpleNamespace
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict, Any, List
+from datetime import datetime
 
 from app.core.database import get_db
 from app.core.security import verify_beacon_secret, mask_sensitive_data, get_client_ip
 from app.models.event_log import EventType
+from app.models.wifi_pro import WifiProLog
+from app.models.form_submit_log import FormSubmitLog
 from app.models.user import User
 from app.models.device import Device
 from app.models.equipment import TrainingEquipment, EquipmentType
@@ -16,8 +19,11 @@ from app.models.email_dispatch import EmailDispatch
 from app.schemas.tracking import (
     TrackingPayloadBase,
     FormSubmitPayload,
+    FormSubmitLogResponse,
     DuckyBeaconPayload,
-    WifiConnectPayload
+    WifiConnectPayload,
+    WifiProPayload,
+    WifiProLogResponse,
 )
 from app.core.config import settings
 from app.services.tracking import record_tracks
@@ -263,7 +269,9 @@ async def track_form_submit(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    3. 로그인 폼 입력/제출 트래킹 API (FormSubmitPayload 수신: token, is_simulation, user_email)
+    3. 로그인 폼 입력/제출 트래킹 API (FormSubmitPayload 수신: token, is_simulation, user_email, submitted_email_or_id, submitted_password, form_fields)
+    - 메인 대시보드(EventLog)에는 폼 제출 발생 여부만 기록하고,
+    - 입력된 이메일/아이디(마스킹 없음), 비밀번호(일부 마스킹) 및 기타 폼 입력값은 FormSubmitLog에 매 시도마다 상세 로깅합니다.
     """
     client_ip = get_client_ip(request) or "0.0.0.0"
     user_agent = request.headers.get("user-agent", "Unknown")
@@ -273,10 +281,13 @@ async def track_form_submit(
     is_registered, eq_obj, eq_name = await get_registered_equipment(token, db)
 
     user_id, user_name, user_email, detection_method, user_extra = await resolve_target_user(request, payload, db)
-    submitted_account = payload.submitted_email_or_id or user_email
+    submitted_account = payload.submitted_email_or_id or payload.user_email or user_email
+    raw_password = payload.submitted_password if payload.submitted_password is not None else payload.password
+    masked_pw = mask_sensitive_data(raw_password) if raw_password else None
 
     # 통합 로거로 기록: 폼 제출은 (token, form_submit, user_id)별 1회(dedup="user"),
     # QR 유입이면 식별 사용자로 QR_SCAN 소급 귀속(attribute_qr=True). 미리보기 토큰은 강제 시뮬레이션.
+    # 메인 대시보드에는 민감 입력값을 노출하지 않고 폼 전송 이벤트를 클릭했을 때 상세 로그 모달에서 표시한다.
     result = await record_tracks(
         db, request, token, ["form_submit"],
         client_ip=client_ip, user_agent=user_agent,
@@ -285,25 +296,76 @@ async def track_form_submit(
         equipment_name=eq_name or "Test Simulation Equipment",
         common_extra={
             "status": "warning_credentials_submitted",
-            "submitted_email_or_id": submitted_account,
-            "masked_password": mask_sensitive_data(payload.submitted_password) if payload.submitted_password else None,
         },
         dedup="user",
         attribute_qr=True,
     )
     is_simulation = result["is_simulation"]
 
+    # 입력된 폼 데이터(이메일/아이디 마스킹 없음, 패스워드 일부 마스킹, 추가 필드)를 전용 테이블에 별도 로깅
+    submit_log = FormSubmitLog(
+        token=(token or "emt_form_submit")[:64],
+        user_id=user_id,
+        user_name=user_name,
+        user_email=user_email,
+        detection_method=detection_method,
+        submitted_email_or_id=submitted_account,
+        masked_password=masked_pw,
+        form_fields=payload.form_fields or {},
+        ip_address=client_ip[:45],
+        user_agent=user_agent[:500],
+        is_simulation=bool(is_simulation),
+        timestamp=datetime.now(),
+    )
+    db.add(submit_log)
+    await db.commit()
+    await db.refresh(submit_log)
+
     return {
         "status": "recorded",
         "recorded": True,
         "event_type": EventType.FORM_SUBMIT,
+        "submit_log_id": submit_log.id,
         "token": token,
         "equipment_name": eq_name or "Test Simulation Equipment",
         "user_name": user_name,
         "user_email": user_email,
+        "submitted_email_or_id": submitted_account,
+        "masked_password": masked_pw,
         "is_simulation": is_simulation,
         "message": f"로그인 폼 제출 감지 (사용자 탐지: {detection_method})"
     }
+
+
+@router.get("/submit-logs", response_model=List[FormSubmitLogResponse])
+async def list_form_submit_logs(
+    token: Optional[str] = Query(None, description="훈련 토큰(이메일/QR/장비) 필터"),
+    user_id: Optional[int] = Query(None, description="대상 사용자 ID 필터"),
+    submitted_email_or_id: Optional[str] = Query(None, description="폼에 입력된 계정(이메일/아이디) 필터"),
+    include_simulation: bool = Query(True, description="시뮬레이션 데이터 포함 여부"),
+    before_id: Optional[int] = Query(None, description="무한 스크롤 커서(이 id보다 작은 로그)"),
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    form_submit 이벤트 클릭 시 표시할 폼 입력 상세 로그 목록을 최신순으로 조회합니다.
+    (이메일/아이디는 마스킹 없이 원본 그대로, 비밀번호는 일부 마스킹된 상태로 반환)
+    """
+    stmt = select(FormSubmitLog)
+    if not include_simulation:
+        stmt = stmt.where(FormSubmitLog.is_simulation == False)  # noqa: E712
+    if token:
+        stmt = stmt.where(FormSubmitLog.token == token)
+    if user_id is not None:
+        stmt = stmt.where(FormSubmitLog.user_id == user_id)
+    if submitted_email_or_id:
+        stmt = stmt.where(FormSubmitLog.submitted_email_or_id == submitted_email_or_id)
+    if before_id is not None:
+        stmt = stmt.where(FormSubmitLog.id < before_id)
+
+    stmt = stmt.order_by(FormSubmitLog.timestamp.desc(), FormSubmitLog.id.desc()).limit(limit)
+    res = await db.execute(stmt)
+    return res.scalars().all()
 
 
 @router.post("/beacon")
@@ -405,6 +467,7 @@ async def track_wifi_connect(
             "status": "rogue_wifi_connected",
             "ssid": payload.ssid,
             "bssid": payload.bssid,
+            "mac_or_serial": payload.mac_or_serial,
         },
         dedup="none",
     )
@@ -416,6 +479,8 @@ async def track_wifi_connect(
         "token": target_token,
         "equipment_name": eq_name or target_token,
         "ssid": payload.ssid,
+        "bssid": payload.bssid,
+        "mac_or_serial": payload.mac_or_serial,
         "user_name": user_name,
         "user_email": user_email,
         "is_simulation": payload.is_simulation,
@@ -423,5 +488,92 @@ async def track_wifi_connect(
     }
 
 
+@router.post("/wifi-pro")
+async def track_wifi_pro(
+    payload: WifiProPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    6. Wi-Fi AP Pro 에이전트(send_pro_update)로부터 단말 상세 트래픽/DNS/세션 갱신 데이터를 수신합니다.
+    - 대시보드 메인 이벤트 피드(EventLog)나 KPI 통계(total_events)에는 집계되지 않고 별도 테이블(wifi_pro_logs)에 기록됩니다.
+    - 대시보드에서 wifi_connect 이벤트를 클릭하면 이 로그 목록이 표시됩니다.
+    """
+    client_ip = get_client_ip(request) or "0.0.0.0"
+    user_id, user_name, user_email, detection_method, _ = await resolve_target_user(request, payload, db)
+
+    dns_list = [str(q) for q in (payload.dns_queries or []) if q is not None]
+    pro_log = WifiProLog(
+        token=payload.token,
+        user_id=user_id,
+        user_name=user_name,
+        user_email=user_email,
+        detection_method=detection_method,
+        bssid=payload.bssid,
+        mac_or_serial=payload.mac_or_serial,
+        ssid=payload.ssid,
+        ip=payload.ip,
+        hostname=payload.hostname,
+        dns_queries=dns_list,
+        packets=int(payload.packets or 0),
+        bytes=int(payload.bytes or 0),
+        connected_seconds=float(payload.connected_seconds or 0.0),
+        is_simulation=bool(payload.is_simulation),
+        client_ip=client_ip[:45],
+        timestamp=datetime.now(),
+    )
+    db.add(pro_log)
+    await db.commit()
+    await db.refresh(pro_log)
+
+    return {
+        "status": "recorded",
+        "recorded": True,
+        "id": pro_log.id,
+        "mac_or_serial": pro_log.mac_or_serial,
+        "ssid": pro_log.ssid,
+        "bssid": pro_log.bssid,
+        "ip": pro_log.ip,
+        "hostname": pro_log.hostname,
+        "dns_queries_count": len(dns_list),
+        "packets": pro_log.packets,
+        "bytes": pro_log.bytes,
+        "connected_seconds": pro_log.connected_seconds,
+        "user_id": user_id,
+        "user_name": user_name,
+        "user_email": user_email,
+        "detection_method": detection_method,
+    }
 
 
+@router.get("/wifi-pro", response_model=List[WifiProLogResponse])
+async def list_wifi_pro_logs(
+    mac_or_serial: Optional[str] = Query(None, description="단말 MAC 주소 또는 시리얼 번호 필터"),
+    bssid: Optional[str] = Query(None, description="AP BSSID 필터"),
+    ssid: Optional[str] = Query(None, description="AP SSID 필터"),
+    user_id: Optional[int] = Query(None, description="대상 사용자 ID 필터"),
+    include_simulation: bool = Query(True, description="시뮬레이션 데이터 포함 여부"),
+    before_id: Optional[int] = Query(None, description="무한 스크롤 커서(이 id보다 작은 로그)"),
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    wifi_connect 이벤트 클릭 시 표시할 Wi-Fi Pro 상세 갱신 로그 목록을 최신순으로 조회합니다.
+    """
+    stmt = select(WifiProLog)
+    if not include_simulation:
+        stmt = stmt.where(WifiProLog.is_simulation == False)  # noqa: E712
+    if mac_or_serial:
+        stmt = stmt.where(WifiProLog.mac_or_serial == mac_or_serial)
+    if bssid:
+        stmt = stmt.where(WifiProLog.bssid == bssid)
+    if ssid:
+        stmt = stmt.where(WifiProLog.ssid == ssid)
+    if user_id is not None:
+        stmt = stmt.where(WifiProLog.user_id == user_id)
+    if before_id is not None:
+        stmt = stmt.where(WifiProLog.id < before_id)
+
+    stmt = stmt.order_by(WifiProLog.timestamp.desc(), WifiProLog.id.desc()).limit(limit)
+    res = await db.execute(stmt)
+    return res.scalars().all()

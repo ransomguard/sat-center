@@ -48,7 +48,7 @@
                     </a>
                 </li>
                 <li class="nav-group">
-                    <div class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' or active_tab == 'usb' %}active{% endif %}">
+                    <div class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' or active_tab == 'usb' or active_tab == 'wifi' %}active{% endif %}">
                         <i class="fa-solid fa-flag"></i>
                         <span>피싱 훈련</span>
                     </div>
@@ -81,6 +81,12 @@
                             <a href="/usb" class="nav-sub-item {% if active_tab == 'usb' %}active{% endif %}">
                                 <i class="fa-solid fa-floppy-disk"></i>
                                 <span>USB 드롭 템플릿</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/wifi" class="nav-sub-item {% if active_tab == 'wifi' %}active{% endif %}">
+                                <i class="fa-solid fa-wifi"></i>
+                                <span>Wi-Fi 접속 로그</span>
                             </a>
                         </li>
                     </ul>
@@ -162,7 +168,7 @@
 
     <!-- Dashboard App JS -->
     <script>window.EMAIL_DOMAIN = "{{ email_domain }}";</script>
-    <script src="/static/js/dashboard.js"></script>
+    <script src="/static/js/dashboard.js?v=20261031"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

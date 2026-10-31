@@ -4,6 +4,8 @@ from app.models.event_log import EventLog, EventType
 from app.models.device import Device, DeviceType
 from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.email_dispatch import EmailDispatch
+from app.models.wifi_pro import WifiProLog
+from app.models.form_submit_log import FormSubmitLog
 
 __all__ = [
     "Department",
@@ -17,5 +19,7 @@ __all__ = [
     "DeviceType",
     "TrainingEquipment",
     "EquipmentType",
-    "EmailDispatch"
+    "EmailDispatch",
+    "WifiProLog",
+    "FormSubmitLog",
 ]

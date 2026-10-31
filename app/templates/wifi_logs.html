@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="glass-card">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem;">
+        <div>
+            <h4 style="font-size: 1.1rem; color: #fff;">
+                <i class="fa-solid fa-wifi" style="color: #38bdf8; margin-right: 0.5rem;"></i>악성/훈련용 Wi-Fi 접속 이벤트 목록
+            </h4>
+            <p style="font-size: 0.85rem; color: var(--text-sub); margin-top: 0.25rem;">
+                로그 AP(Wi-Fi Pineapple 등)에 접속한 단말의 메인 이벤트(`wifi_connect`) 목록입니다. 항목을 클릭하면 연결된 상세 트래픽·패킷·DNS 질의 로그(`wifi-pro`)를 확인할 수 있습니다.
+            </p>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="loadWifiEventLogs()">
+            <i class="fa-solid fa-rotate-right"></i> 새로고침
+        </button>
+    </div>
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem; text-align: left;">
+            <thead>
+                <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-sub);">
+                    <th style="padding: 0.75rem 0.5rem;">대상자 (단말 소유자)</th>
+                    <th style="padding: 0.75rem 0.5rem;">단말 MAC / 시리얼</th>
+                    <th style="padding: 0.75rem 0.5rem;">접속 SSID / BSSID</th>
+                    <th style="padding: 0.75rem 0.5rem;">훈련 장비 (토큰)</th>
+                    <th style="padding: 0.75rem 0.5rem;">접속 IP</th>
+                    <th style="padding: 0.75rem 0.5rem;">감지 시각</th>
+                    <th style="padding: 0.75rem 0.5rem;">상세 로그</th>
+                </tr>
+            </thead>
+            <tbody id="wifiEventLogTableBody">
+                <tr>
+                    <td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-sub);">
+                        <div>수집된 악성 Wi-Fi 접속 이벤트가 아직 없습니다.</div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.loadWifiEventLogs === 'function') {
+        window.loadWifiEventLogs();
+    }
+});
+</script>
+{% endblock %}
+

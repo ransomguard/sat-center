@@ -139,7 +139,7 @@ center/
 - **이메일 템플릿 미리보기**: `/emails/preview`는 **실제 발송 없는 미리보기 전용**입니다. 작성된 템플릿을 실제 메일로 전송했을 때 어떤 화면으로 보이는지 미리 확인하기 위해 사용됩니다.
 - **발송 메일 목록**: 캠페인으로 발송된 메일은 `/campaigns/sent` 탭에서 조회합니다 — `GET /api/v1/emails/dispatches?campaign_only=true` (무한 스크롤 `before_id` 커서). 메일 토큰 클릭 시 해당 메일의 관련 이벤트 로그 모달이 열립니다.
 - **실시간 수집 이벤트**: 과거 전용 터미널은 제거되었고, **종합 현황(`/dashboard`)의 "최근 감지 이벤트 피드"**가 SSE(`/api/v1/stats/stream`) 실시간 수신 + 아래로 스크롤 시 과거 이력 무한 로드(`before_id`)를 담당합니다.
-- **UI 구성**: 사이드바 "피싱 훈련" 그룹 하위에 `캠페인 관리(/campaigns)`, `캠페인 발송 메일(/campaigns/sent)`, `템플릿 미리보기(/emails/preview)`, `QR 코드 생성(/qr)`, `USB 드롭 템플릿(/usb)` 탭을 둡니다. 캠페인 생성 시 부서/직원 대상은 검색형 콤보박스(칩 표시)로 선택합니다.
+- **UI 구성**: 사이드바 "피싱 훈련" 그룹 하위에 `캠페인 관리(/campaigns)`, `캠페인 발송 메일(/campaigns/sent)`, `템플릿 미리보기(/emails/preview)`, `QR 코드 생성(/qr)`, `USB 드롭 템플릿(/usb)`, `Wi-Fi 접속 로그(/wifi)` 탭을 둡니다. 캠페인 생성 시 부서/직원 대상은 검색형 콤보박스(칩 표시)로 선택합니다.
 - **타깃 1건 = 발송 메일 1통**: 별도 `Campaign_Target` 테이블 없이 **`EmailDispatch`에 `campaign_id`(FK, nullable)**를 두어 타깃을 표현합니다. 캠페인 외 발송(API 직접 호출 등)은 `campaign_id=NULL`.
 - **이벤트 연동**: `email_token` 기반 이벤트(개봉/클릭/폼제출/신고)는 소속 `EmailDispatch`→`campaign_id`를 찾아 `EventLog.campaign_id`에 연결되어 캠페인별 통계(열람률/클릭률/제출률)의 기준점이 됩니다.
 - **라이프사이클(지각 이벤트)**: 캠페인이 `completed`이거나 `ended_at`을 지난 뒤 수신된 이벤트는 `payload_details.late_event=True`로 기록되며 **캠페인 통계와 사용자 점수 집계에서 모두 제외**됩니다.
@@ -198,6 +198,6 @@ uvicorn app.main:app --reload --port 8000
 
 1. **언어 규정**: 아티팩트(`task.md`, `implementation_plan.md`, `walkthrough.md`) 및 응답 작성 시 항상 **한국어**로 작성합니다.
 2. **코드 변경 후 검증**: 백엔드 또는 프론트엔드 변경 후에는 반드시 `./venv/bin/pytest` 실행을 통해 회귀 오류가 없음을 확인합니다.
-3. **다중 페이지 라우팅**: 대시보드는 경로 기반 다중 페이지(`/dashboard`, `/users`, `/equipments`, `/campaigns`, `/campaigns/sent`, `/emails/preview`, `/qr`, `/usb`, `/simulator`)로 동작합니다. `dashboard.js`는 `window.location.pathname`으로 페이지별 초기 로더를 분기하므로, 새 페이지 추가 시 라우트·사이드바(`base.html`)·JS 분기를 함께 갱신합니다.
+3. **다중 페이지 라우팅**: 대시보드는 경로 기반 다중 페이지(`/dashboard`, `/users`, `/equipments`, `/campaigns`, `/campaigns/sent`, `/emails/preview`, `/qr`, `/usb`, `/wifi`, `/simulator`)로 동작합니다. `dashboard.js`는 `window.location.pathname`으로 페이지별 초기 로더를 분기하므로, 새 페이지 추가 시 라우트·사이드바(`base.html`)·JS 분기를 함께 갱신합니다.
 4. **UI 테마 시독성 유지**: 다크 모드 Select 박스 드롭다운 옵션 등 모든 UI 요소의 글자색과 배경색 가시성을 보장합니다.
 5. **이벤트 수집 정책 유의**: 개봉/클릭은 웹훅이 아닌 접속 기반 집계, 러버더키/USB 비콘은 등록 장비만 수집, 타임스탬프는 서버 로컬 시각이라는 규정(4항·6·7항)을 깨지 않도록 주의합니다.

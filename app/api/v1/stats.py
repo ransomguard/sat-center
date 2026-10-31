@@ -84,6 +84,7 @@ async def list_recent_events(
     limit: int = 50,
     is_simulation: Optional[bool] = Query(None, description="시뮬레이션 모의 핑 필터 (False: 실제만, True: 시뮬레이션만)"),
     include_simulation: bool = Query(False, description="시뮬레이션 모의 핑 포함 여부 (True: 실제 + 시뮬레이션 전체 목록)"),
+    event_type: Optional[EventType] = Query(None, description="특정 이벤트 타입 필터 (예: wifi_connect)"),
     user_id: Optional[int] = Query(None, description="특정 사용자의 이벤트만 (점수 상세 모달용)"),
     campaign_id: Optional[int] = Query(None, description="특정 캠페인의 이벤트만 (캠페인 상세 모달용)"),
     token: Optional[str] = Query(None, description="특정 토큰(이메일/QR)의 이벤트만 (발송 메일·QR 상세 모달용)"),
@@ -91,7 +92,7 @@ async def list_recent_events(
     before_id: Optional[int] = Query(None, description="이 id보다 작은(더 과거) 이벤트만 (무한 스크롤 커서)"),
     db: AsyncSession = Depends(get_db)
 ):
-    """최근 감지된 위험 행위 이벤트 로그 목록 (user_id/campaign_id/token/equipment_id 필터, before_id 커서 페이지네이션 지원)"""
+    """최근 감지된 위험 행위 이벤트 로그 목록 (event_type/user_id/campaign_id/token/equipment_id 필터, before_id 커서 페이지네이션 지원)"""
     stmt = select(EventLog)
     if include_simulation:
         pass  # 실제 + 시뮬레이션 전체 목록
@@ -100,7 +101,9 @@ async def list_recent_events(
     else:
         stmt = stmt.where(EventLog.is_simulation == False)
 
-    # 상세 모달용 필터 (지정된 경우에만 AND 조건으로 추가)
+    # 상세 모달 및 전용 페이지용 필터 (지정된 경우에만 AND 조건으로 추가)
+    if event_type is not None:
+        stmt = stmt.where(EventLog.event_type == event_type)
     if user_id is not None:
         stmt = stmt.where(EventLog.user_id == user_id)
     if campaign_id is not None:

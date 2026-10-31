@@ -32,6 +32,8 @@ document.addEventListener('DOMContentLoaded', () => {
         loadRecentEvents(false);
       } else if (window.location.pathname === '/campaigns/sent') {
         loadCampaignDispatches();
+      } else if (window.location.pathname === '/wifi') {
+        loadWifiEventLogs();
       }
     });
   }
@@ -65,9 +67,11 @@ document.addEventListener('DOMContentLoaded', () => {
     loadCampaigns();
   } else if (path === '/campaigns/sent') {
     loadCampaignDispatches();
-  } else if (path === '/emails/preview') {
+  } else if (path === '/emails/preview' || path.startsWith('/emails/preview')) {
     updateEmailTemplatePreview();
-  } else if (path === '/simulator') {
+  } else if (path === '/wifi' || path.startsWith('/wifi')) {
+    loadWifiEventLogs();
+  } else if (path === '/simulator' || path.startsWith('/simulator')) {
     loadRecentEvents(true);
   }
 
@@ -247,24 +251,41 @@ function _eventItemHTML(evt) {
   const timeStr = `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
   const details = evt.payload_details || {};
   const isUnregistered = details.user_status === 'unregistered' || (!evt.user_id && (details.raw_email || details.user_email || details.mac_or_serial));
+  const macVal = details.mac_or_serial || details.mac_address || '';
 
   let userTagStr = '';
   if (details.user_name) userTagStr = `[${details.user_name}]`;
   else if (details.user_email) userTagStr = `[${details.user_email}]`;
-  else if (details.mac_or_serial) userTagStr = `[MAC: ${details.mac_or_serial}]`;
+  else if (macVal) userTagStr = `[MAC: ${macVal}]`;
   if (details.hostname) userTagStr += ` (PC: ${details.hostname})`;
+  if (evt.event_type === 'wifi_connect' && details.ssid) userTagStr += ` (SSID: ${details.ssid})`;
+  if (details.via_qr) userTagStr += ` [QR유입]`;
+  else if (details.email_token || details.template_id) userTagStr += ` [이메일유입]`;
 
   const simTag = evt.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
   const unregTag = isUnregistered ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록 시도</span>` : '';
 
+  const isWifi = evt.event_type === 'wifi_connect';
+  const isForm = evt.event_type === 'form_submit';
+  let itemClickAttr = '';
+  let detailBadge = '';
+  if (isWifi) {
+    itemClickAttr = `style="cursor: pointer;" title="클릭하여 Wi-Fi Pro 상세 패킷·DNS·세션 로그 조회" onclick="openWifiProModalFromEvent(${Number(evt.id) || 0}, ${evt.user_id != null ? Number(evt.user_id) : 'null'}, '${_evtEsc(macVal)}', '${_evtEsc(details.ssid || '')}', '${_evtEsc(details.bssid || '')}', '${_evtEsc(details.user_name || details.user_email || '')}')"`;
+    detailBadge = `<span style="margin-left: 0.45rem; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35);"><i class="fa-solid fa-satellite-dish"></i> 상세 로그</span>`;
+  } else if (isForm) {
+    itemClickAttr = `style="cursor: pointer;" title="클릭하여 폼 제출 상세 입력 데이터(이메일/패스워드) 조회" onclick="openFormSubmitModalFromEvent(${Number(evt.id) || 0}, '${_evtEsc(evt.token || '')}', ${evt.user_id != null ? Number(evt.user_id) : 'null'}, '${_evtEsc(details.user_name || details.user_email || '')}')"`;
+    detailBadge = `<span style="margin-left: 0.45rem; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; background: rgba(248, 113, 113, 0.14); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.35);"><i class="fa-solid fa-key"></i> 입력 데이터</span>`;
+  }
+
   return `
-    <div class="event-item">
+    <div class="event-item" ${itemClickAttr}>
       <div>
         ${simTag}
         ${unregTag}
         <span class="badge badge-${evt.event_type}">${evt.event_type}</span>
         <span style="margin-left: 0.5rem; color: var(--text-main); font-weight: 500;">${evt.ip_address}</span>
         <span style="margin-left: 0.5rem; color: var(--text-sub); font-size: 0.78rem;">${userTagStr}</span>
+        ${detailBadge}
       </div>
       <div style="color: var(--text-sub); font-size: 0.78rem; white-space: nowrap;">${timeStr}</div>
     </div>
@@ -884,7 +905,7 @@ async function simulateClick() {
 }
 
 async function simulateFormSubmit() {
-  const token = 'TE-SIM-FORM-001';
+  const token = `TE-SIM-FORM-${Date.now()}`;
   const res = await fetch(`${API_BASE}/track/submit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -892,7 +913,7 @@ async function simulateFormSubmit() {
       token: token,
       user_email: 'user3@ransomguard.com',
       submitted_email_or_id: 'user3@ransomguard.com',
-      password: 'SuperSecretPassword123!',
+      submitted_password: 'SuperSecretPassword123!',
       is_simulation: true
     })
   });
@@ -926,19 +947,41 @@ async function simulateDuckyBeacon() {
 
 async function simulateWifiConnect() {
   const token = 'TE-SIM-WIFI-001';
+  const mac = 'AA:BB:CC:11:22:33';
+  const ssid = 'Company_Free_WiFi';
+  const bssid = '00:13:37:AA:BB:CC';
   const res = await fetch(`${API_BASE}/track/wifi`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       token: token,
       user_email: 'user6@ransomguard.com',
-      ssid: 'Company_Free_WiFi',
-      bssid: '00:13:37:AA:BB:CC',
+      mac_or_serial: mac,
+      ssid: ssid,
+      bssid: bssid,
+      is_simulation: true
+    })
+  });
+  await fetch(`${API_BASE}/track/wifi-pro`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: token,
+      bssid: bssid,
+      mac_or_serial: mac,
+      ssid: ssid,
+      ip: '192.168.4.12',
+      hostname: 'SIM-LAPTOP-06',
+      dns_queries: ['intranet.company.local', 'mail.naver.com', 'accounts.kakao.com'],
+      packets: 148,
+      bytes: 94210,
+      connected_seconds: 34.5,
+      user_email: 'user6@ransomguard.com',
       is_simulation: true
     })
   });
   const data = await res.json();
-  alert(`[시뮬레이터] 악성 Wi-Fi 접속 모의 요청이 전송되었습니다.\n결과: ${data.message || data.status}`);
+  alert(`[시뮬레이터] 악성 Wi-Fi 접속 및 Wi-Fi Pro 상세 패킷/DNS 로그 모의 요청이 전송되었습니다.\n결과: ${data.message || data.status}`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
@@ -987,6 +1030,7 @@ function openAddCampaignModal() {
   const allRadio = document.querySelector('input[name="campaignTargetType"][value="all"]');
   if (allRadio) allRadio.checked = true;
   onCampaignTargetTypeChange('all');
+  onCampaignRedirectInput('');
   initCampaignComboboxes();
 }
 
@@ -997,6 +1041,9 @@ function openEditCampaignModal(campaignId) {
 
   document.getElementById('campaignNameInput').value = c.name || '';
   document.getElementById('campaignDescInput').value = c.description || '';
+  const rInput = document.getElementById('campaignRedirectInput');
+  if (rInput) rInput.value = c.redirect_url || '';
+  onCampaignRedirectInput(c.redirect_url || '');
   const tmplSel = document.getElementById('campaignTemplateSelect');
   if (tmplSel && c.template_code) tmplSel.value = c.template_code;
 
@@ -1114,6 +1161,25 @@ function onCampaignTargetTypeChange(value) {
 }
 window.onCampaignTargetTypeChange = onCampaignTargetTypeChange;
 
+function onCampaignRedirectInput(val) {
+  const badge = document.getElementById('campaignRedirectStatusBadge');
+  const hasVal = Boolean(val && val.trim().length > 0);
+  if (badge) {
+    if (hasVal) {
+      badge.textContent = '활성화됨';
+      badge.style.background = 'rgba(16, 185, 129, 0.2)';
+      badge.style.color = '#34d399';
+      badge.style.borderColor = '#10b981';
+    } else {
+      badge.textContent = '비활성화';
+      badge.style.background = 'rgba(148, 163, 184, 0.2)';
+      badge.style.color = '#cbd5e1';
+      badge.style.borderColor = '#475569';
+    }
+  }
+}
+window.onCampaignRedirectInput = onCampaignRedirectInput;
+
 function getSelectedValues(selectId) {
   const el = document.getElementById(selectId);
   if (!el) return [];
@@ -1125,6 +1191,7 @@ async function handleAddCampaignSubmit(e) {
   const name = document.getElementById('campaignNameInput').value;
   const template_code = document.getElementById('campaignTemplateSelect').value;
   const description = document.getElementById('campaignDescInput').value;
+  const redirect_url = (document.getElementById('campaignRedirectInput') ? document.getElementById('campaignRedirectInput').value.trim() : '') || null;
   const target_type = (document.querySelector('input[name="campaignTargetType"]:checked') || {}).value || 'all';
 
   let target_refs = [];
@@ -1144,7 +1211,7 @@ async function handleAddCampaignSubmit(e) {
     const res = await fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, template_code, description, target_type, target_refs })
+      body: JSON.stringify({ name, template_code, description, target_type, target_refs, redirect_url })
     });
 
     if (res.ok) {
@@ -1223,10 +1290,15 @@ async function loadCampaigns() {
                 <span style="color: var(--text-sub);">🎯 훈련 대상 부서:</span>
                 <span style="color: #fff; font-weight: 500;">${c.target_department || '전체'}</span>
               </div>
-              <div style="display: flex; justify-content: space-between;">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.35rem;">
                 <span style="color: var(--text-sub);">🪝 이메일 템플릿:</span>
                 <span style="color: var(--secondary); font-weight: 500;">${c.template_code || '미지정'}</span>
               </div>
+              ${c.redirect_url ? `
+              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed rgba(255,255,255,0.08); padding-top: 0.35rem;">
+                <span style="color: var(--text-sub);">🔗 리다이렉트 URL:</span>
+                <span style="color: #38bdf8; font-weight: 500; font-family: monospace; font-size: 0.78rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${_evtEsc(c.redirect_url)}">${_evtEsc(c.redirect_url)}</span>
+              </div>` : ''}
             </div>
 
             ${renderCampaignMetrics(c.metrics)}
@@ -1478,6 +1550,86 @@ async function loadCampaignDispatches() {
 }
 window.loadCampaignDispatches = loadCampaignDispatches;
 
+function _wifiEventRowHTML(evt) {
+  const _d = new Date(evt.timestamp);
+  const _p = (n) => String(n).padStart(2, '0');
+  const timeStr = isNaN(_d.getTime())
+    ? _evtEsc(evt.timestamp || '-')
+    : `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
+
+  const d = evt.payload_details || {};
+  const macVal = d.mac_or_serial || d.mac_address || '';
+  const ssid = d.ssid || '';
+  const bssid = d.bssid || '';
+  const who = d.user_name || d.user_email || (evt.user_id ? `user #${evt.user_id}` : '미식별 단말');
+  const isUnreg = d.user_status === 'unregistered' || (!evt.user_id && (d.raw_email || d.user_email || macVal));
+
+  const simTag = evt.is_simulation
+    ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>`
+    : '';
+  const unregTag = isUnreg
+    ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록 단말</span>`
+    : '';
+
+  const eqLabel = d.equipment_name || evt.token || '-';
+  const clickCall = `openWifiProModalFromEvent(${Number(evt.id) || 0}, ${evt.user_id != null ? Number(evt.user_id) : 'null'}, '${_evtEsc(macVal)}', '${_evtEsc(ssid)}', '${_evtEsc(bssid)}', '${_evtEsc(who)}')`;
+
+  return `
+    <tr style="cursor: pointer; border-bottom: 1px solid var(--border-color); transition: background 0.15s;" onmouseover="this.style.background='rgba(56, 189, 248, 0.06)'" onmouseout="this.style.background='transparent'" onclick="${clickCall}" title="클릭하여 연결된 Wi-Fi Pro 상세 패킷·DNS 로그 조회">
+      <td style="padding: 0.75rem 0.5rem; font-weight: 600; color: #fff;">
+        ${simTag}${unregTag}${_evtEsc(who)}
+        ${d.device_name ? `<div style="font-size: 0.75rem; color: var(--text-sub); font-weight: 400;">기기: ${_evtEsc(d.device_name)}</div>` : ''}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; color: var(--secondary); font-size: 0.84rem;">
+        ${macVal ? _evtEsc(macVal) : '<span style="color: var(--text-sub);">-</span>'}
+      </td>
+      <td style="padding: 0.75rem 0.5rem;">
+        <div style="font-weight: 600; color: #38bdf8;">${ssid ? _evtEsc(ssid) : '-'}</div>
+        ${bssid ? `<div style="font-size: 0.75rem; font-family: monospace; color: var(--text-sub);">BSSID: ${_evtEsc(bssid)}</div>` : ''}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-size: 0.82rem; color: var(--text-sub);">
+        ${_evtEsc(eqLabel)}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; font-size: 0.82rem; color: var(--text-main);">
+        ${_evtEsc(evt.ip_address || '-')}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-size: 0.8rem; color: var(--text-sub); white-space: nowrap;">
+        ${timeStr}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; white-space: nowrap;">
+        <span style="font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35);">
+          <i class="fa-solid fa-satellite-dish"></i> 연결 이벤트 보기
+        </span>
+      </td>
+    </tr>
+  `;
+}
+
+let _wifiEventLogList = null;
+let _wifiEventLogLoading = false;
+async function loadWifiEventLogs() {
+  if (!document.getElementById('wifiEventLogTableBody') || _wifiEventLogLoading) return;
+  _wifiEventLogLoading = true;
+  try {
+    _wifiEventLogList = createInfiniteList({
+      tbodyId: 'wifiEventLogTableBody',
+      colspan: 7,
+      emptyText: '수집된 악성 Wi-Fi 접속 이벤트가 아직 없습니다.',
+      fetchPage: async (beforeId) => {
+        let url = `${API_BASE}/stats/events?event_type=wifi_connect&limit=30&include_simulation=${getIncludeSimulationState()}`;
+        if (beforeId != null) url += `&before_id=${beforeId}`;
+        const res = await fetch(url);
+        return res.ok ? res.json() : [];
+      },
+      renderRow: (evt) => _wifiEventRowHTML(evt),
+    });
+    if (_wifiEventLogList) await _wifiEventLogList.reset();
+  } finally {
+    _wifiEventLogLoading = false;
+  }
+}
+window.loadWifiEventLogs = loadWifiEventLogs;
+
 
 
 
@@ -1522,16 +1674,39 @@ function renderEventLogRow(evt) {
   const tags = [];
   if (evt.is_simulation) tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(148,163,184,0.2); color:#cbd5e1;">SIM</span>');
   if (d.late_event) tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(239,68,68,0.15); color:#f87171;">지각</span>');
+  const isWifi = evt.event_type === 'wifi_connect';
+  const isForm = evt.event_type === 'form_submit';
+  if (isWifi) {
+    tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.35);"><i class="fa-solid fa-satellite-dish"></i> 상세 트래픽 보기</span>');
+  } else if (isForm) {
+    tags.push('<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(248,113,113,0.16); color:#f87171; border:1px solid rgba(248,113,113,0.35);"><i class="fa-solid fa-key"></i> 입력 데이터 보기</span>');
+  }
+  const macVal = d.mac_or_serial || d.mac_address || '';
   const sub = [];
   if (d.detection_method) sub.push(`탐지: ${_evtEsc(d.detection_method)}`);
   if (evt.ip_address) sub.push(`IP: ${_evtEsc(evt.ip_address)}`);
-  if (d.submitted_email_or_id) sub.push(`입력계정: ${_evtEsc(d.submitted_email_or_id)}`);
-  if (d.masked_password) sub.push(`PW: ${_evtEsc(d.masked_password)}`);
+  if (d.via_qr) {
+    const qrInfo = [];
+    if (d.qr_poster) qrInfo.push(`포스터: ${_evtEsc(d.qr_poster)}`);
+    if (d.qr_landing) qrInfo.push(`랜딩: ${_evtEsc(d.qr_landing)}`);
+    sub.push(`유입: QR (${qrInfo.join(', ') || '코드'})`);
+  } else if (d.template_id || d.email_token) {
+    sub.push(`유입: 이메일 (${_evtEsc(d.template_id || '템플릿')})`);
+  }
   if (d.ssid) sub.push(`SSID: ${_evtEsc(d.ssid)}`);
+  if (d.bssid) sub.push(`BSSID: ${_evtEsc(d.bssid)}`);
+  if (macVal) sub.push(`MAC: ${_evtEsc(macVal)}`);
   if (evt.event_type === 'ducky_beacon' && d.equipment_name) sub.push(`장비: ${_evtEsc(d.equipment_name)}`);
 
+  let clickAttr = `style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03);"`;
+  if (isWifi) {
+    clickAttr = `style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03); cursor:pointer;" onclick="openWifiProModalFromEvent(${Number(evt.id) || 0}, ${evt.user_id != null ? Number(evt.user_id) : 'null'}, '${_evtEsc(macVal)}', '${_evtEsc(d.ssid || '')}', '${_evtEsc(d.bssid || '')}', '${_evtEsc(who)}')"`;
+  } else if (isForm) {
+    clickAttr = `style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03); cursor:pointer;" onclick="openFormSubmitModalFromEvent(${Number(evt.id) || 0}, '${_evtEsc(evt.token || '')}', ${evt.user_id != null ? Number(evt.user_id) : 'null'}, '${_evtEsc(who)}')"`;
+  }
+
   return `
-    <div style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03);">
+    <div ${clickAttr}>
       <i class="fa-solid ${displayIcon}" style="color:${meta.color}; margin-top:0.15rem;"></i>
       <div style="flex:1; min-width:0;">
         <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center;">
@@ -1539,10 +1714,222 @@ function renderEventLogRow(evt) {
           <span style="font-size:0.74rem; color:var(--text-sub); white-space:nowrap;">${_evtEsc(evt.timestamp || '')}</span>
         </div>
         <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.15rem;">👤 ${_evtEsc(who)}</div>
-        ${sub.length ? `<div style="font-size:0.74rem; color:var(--text-sub); margin-top:0.2rem; word-break:break-all;">${sub.map(_evtEsc).join(' · ')}</div>` : ''}
+        ${sub.length ? `<div style="font-size:0.74rem; color:var(--text-sub); margin-top:0.2rem; word-break:break-all;">${sub.join(' · ')}</div>` : ''}
       </div>
     </div>`;
 }
+
+function _formatBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function renderWifiProLogRow(pro) {
+  const _d = new Date(pro.timestamp);
+  const _p = (n) => String(n).padStart(2, '0');
+  const timeStr = isNaN(_d.getTime())
+    ? _evtEsc(pro.timestamp || '')
+    : `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
+
+  const who = pro.user_name || pro.user_email || (pro.user_id ? `user #${pro.user_id}` : '미식별 단말');
+  const dnsList = Array.isArray(pro.dns_queries) ? pro.dns_queries : [];
+  const dnsChips = dnsList.length
+    ? dnsList.map(q => `<span style="display:inline-block; font-size:0.72rem; padding:2px 7px; border-radius:6px; background:rgba(56,189,248,0.12); color:#7dd3fc; border:1px solid rgba(56,189,248,0.28); font-family:monospace;">${_evtEsc(q)}</span>`).join(' ')
+    : `<span style="font-size:0.74rem; color:var(--text-sub);">수집된 DNS 쿼리 없음</span>`;
+
+  const metaParts = [];
+  if (pro.mac_or_serial) metaParts.push(`MAC: ${_evtEsc(pro.mac_or_serial)}`);
+  if (pro.ip) metaParts.push(`할당 IP: ${_evtEsc(pro.ip)}`);
+  if (pro.hostname) metaParts.push(`호스트명: ${_evtEsc(pro.hostname)}`);
+  if (pro.ssid) metaParts.push(`SSID: ${_evtEsc(pro.ssid)}`);
+  if (pro.bssid) metaParts.push(`BSSID: ${_evtEsc(pro.bssid)}`);
+
+  return `
+    <div style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.8rem 0.95rem; border:1px solid var(--border-color); border-left:4px solid #38bdf8; border-radius:8px; background:rgba(255,255,255,0.03);">
+      <i class="fa-solid fa-satellite-dish" style="color:#38bdf8; margin-top:0.2rem;"></i>
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <span style="font-weight:700; color:#fff; font-size:0.9rem;">Wi-Fi Pro 트래픽 갱신</span>
+            <span style="font-size:0.72rem; padding:1px 7px; border-radius:6px; background:rgba(16,185,129,0.15); color:#34d399;">⏱ ${Number(pro.connected_seconds || 0).toFixed(1)}s</span>
+            <span style="font-size:0.72rem; padding:1px 7px; border-radius:6px; background:rgba(99,102,241,0.18); color:#a5b4fc;">📦 ${Number(pro.packets || 0).toLocaleString()} pkts</span>
+            <span style="font-size:0.72rem; padding:1px 7px; border-radius:6px; background:rgba(245,158,11,0.16); color:#fbbf24;">📊 ${_formatBytes(pro.bytes)}</span>
+          </div>
+          <span style="font-size:0.74rem; color:var(--text-sub); white-space:nowrap;">${timeStr}</span>
+        </div>
+        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem;">👤 ${_evtEsc(who)}</div>
+        ${metaParts.length ? `<div style="font-size:0.75rem; color:var(--text-sub); margin-top:0.2rem; word-break:break-all;">${metaParts.join(' · ')}</div>` : ''}
+        <div style="margin-top:0.45rem; display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+          <span style="font-size:0.73rem; color:var(--text-sub); font-weight:600; margin-right:0.2rem;"><i class="fa-solid fa-globe"></i> DNS (${dnsList.length}):</span>
+          ${dnsChips}
+        </div>
+      </div>
+    </div>`;
+}
+
+async function openWifiProModalFromEvent(eventId, userId, macOrSerial, ssid, bssid, whoLabel) {
+  const modal = document.getElementById('eventLogModal');
+  if (!modal) return;
+  const titleParts = ['📡 Wi-Fi Pro 단말 상세 트래픽/DNS 로그'];
+  if (ssid) titleParts.push(`(${ssid})`);
+  document.getElementById('eventLogModalTitle').textContent = titleParts.join(' ');
+
+  const subParts = [];
+  if (whoLabel) subParts.push(`대상: ${whoLabel}`);
+  if (macOrSerial) subParts.push(`MAC: ${macOrSerial}`);
+  if (bssid) subParts.push(`BSSID: ${bssid}`);
+  document.getElementById('eventLogModalSub').textContent = subParts.join(' · ') || '수신된 Wi-Fi Pro 세션 및 DNS 질의 내역';
+
+  const body = document.getElementById('eventLogModalBody');
+  body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--text-sub);">Wi-Fi Pro 상세 로그를 불러오는 중...</div>`;
+  modal.classList.add('open');
+
+  try {
+    // 1순위: 단말 MAC 주소 기준 조회 -> 없으면 BSSID/SSID 또는 user_id 기준 조회 -> 그래도 없으면 전체 최신 로그 폴백
+    const queries = [];
+    if (macOrSerial) {
+      queries.push(new URLSearchParams({ mac_or_serial: macOrSerial, include_simulation: 'true', limit: '100' }));
+    }
+    if (bssid || ssid) {
+      const q = new URLSearchParams({ include_simulation: 'true', limit: '100' });
+      if (bssid) q.set('bssid', bssid);
+      if (ssid) q.set('ssid', ssid);
+      queries.push(q);
+    }
+    if (userId != null) {
+      queries.push(new URLSearchParams({ user_id: String(userId), include_simulation: 'true', limit: '100' }));
+    }
+    queries.push(new URLSearchParams({ include_simulation: 'true', limit: '100' }));
+
+    let logs = [];
+    for (const qs of queries) {
+      const res = await fetch(`${API_BASE}/track/wifi-pro?${qs.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          logs = data;
+          break;
+        }
+      }
+    }
+
+    if (!logs.length) {
+      body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--text-sub);">수신된 Wi-Fi Pro 상세 트래픽/DNS 로그가 아직 없습니다.</div>`;
+      return;
+    }
+    body.innerHTML = logs.map(renderWifiProLogRow).join('');
+  } catch (err) {
+    console.error('Failed to load Wi-Fi Pro logs:', err);
+    body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--danger);">Wi-Fi Pro 로그를 불러오지 못했습니다.</div>`;
+  }
+}
+window.openWifiProModalFromEvent = openWifiProModalFromEvent;
+
+function renderFormSubmitLogRow(item) {
+  const _d = new Date(item.timestamp);
+  const _p = (n) => String(n).padStart(2, '0');
+  const timeStr = isNaN(_d.getTime())
+    ? _evtEsc(item.timestamp || '')
+    : `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
+
+  const who = item.user_name || item.user_email || (item.user_id ? `user #${item.user_id}` : '미식별 사용자');
+  const submittedEmail = item.submitted_email_or_id || item.user_email || '(미입력)';
+  const maskedPw = item.masked_password || '(미입력)';
+  const extraObj = (item.form_fields && typeof item.form_fields === 'object') ? item.form_fields : {};
+  const extraEntries = Object.entries(extraObj).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '');
+
+  const extraChips = extraEntries.length
+    ? `<div style="margin-top:0.45rem; display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+        <span style="font-size:0.73rem; color:var(--text-sub); font-weight:600;">기타 입력값:</span>
+        ${extraEntries.map(([k, v]) => `<span style="display:inline-block; font-size:0.72rem; padding:2px 7px; border-radius:6px; background:rgba(148,163,184,0.14); color:#e2e8f0; border:1px solid rgba(148,163,184,0.28); font-family:monospace;">${_evtEsc(k)}=${_evtEsc(v)}</span>`).join(' ')}
+      </div>`
+    : '';
+
+  const metaParts = [];
+  if (item.ip_address) metaParts.push(`IP: ${_evtEsc(item.ip_address)}`);
+  if (item.token) metaParts.push(`Token: ${_evtEsc(item.token)}`);
+  if (item.detection_method) metaParts.push(`탐지: ${_evtEsc(item.detection_method)}`);
+
+  return `
+    <div style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.8rem 0.95rem; border:1px solid var(--border-color); border-left:4px solid #f87171; border-radius:8px; background:rgba(255,255,255,0.03);">
+      <i class="fa-solid fa-key" style="color:#f87171; margin-top:0.2rem;"></i>
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <span style="font-weight:700; color:#fff; font-size:0.9rem;">폼 입력 데이터</span>
+            ${item.is_simulation ? '<span style="font-size:0.68rem; padding:1px 6px; border-radius:6px; background:rgba(148,163,184,0.2); color:#cbd5e1;">SIM</span>' : ''}
+          </div>
+          <span style="font-size:0.74rem; color:var(--text-sub); white-space:nowrap;">${timeStr}</span>
+        </div>
+        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem;">👤 대상자: ${_evtEsc(who)}</div>
+        <div style="margin-top:0.45rem; display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:0.45rem;">
+          <div style="padding:0.45rem 0.65rem; border-radius:6px; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.07);">
+            <div style="font-size:0.7rem; color:var(--text-sub);">입력 이메일 / 아이디 (원본)</div>
+            <div style="font-size:0.84rem; font-weight:600; color:#38bdf8; font-family:monospace; word-break:break-all; margin-top:2px;">${_evtEsc(submittedEmail)}</div>
+          </div>
+          <div style="padding:0.45rem 0.65rem; border-radius:6px; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.07);">
+            <div style="font-size:0.7rem; color:var(--text-sub);">입력 패스워드 (일부 마스킹)</div>
+            <div style="font-size:0.84rem; font-weight:600; color:#f87171; font-family:monospace; word-break:break-all; margin-top:2px;">${_evtEsc(maskedPw)}</div>
+          </div>
+        </div>
+        ${extraChips}
+        ${metaParts.length ? `<div style="font-size:0.73rem; color:var(--text-sub); margin-top:0.4rem; word-break:break-all;">${metaParts.join(' · ')}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+async function openFormSubmitModalFromEvent(eventId, token, userId, whoLabel) {
+  const modal = document.getElementById('eventLogModal');
+  if (!modal) return;
+  document.getElementById('eventLogModalTitle').textContent = '🔑 폼 전송 입력 데이터 상세 로그';
+
+  const subParts = [];
+  if (whoLabel) subParts.push(`대상: ${whoLabel}`);
+  if (token) subParts.push(`토큰: ${token}`);
+  document.getElementById('eventLogModalSub').textContent = subParts.join(' · ') || '폼을 통해 제출된 계정(원본) 및 패스워드(일부 마스킹) 내역';
+
+  const body = document.getElementById('eventLogModalBody');
+  body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--text-sub);">폼 입력 상세 로그를 불러오는 중...</div>`;
+  modal.classList.add('open');
+
+  try {
+    const queries = [];
+    if (token && userId != null) {
+      queries.push(new URLSearchParams({ token: token, user_id: String(userId), include_simulation: 'true', limit: '100' }));
+    }
+    if (token) {
+      queries.push(new URLSearchParams({ token: token, include_simulation: 'true', limit: '100' }));
+    }
+    if (userId != null) {
+      queries.push(new URLSearchParams({ user_id: String(userId), include_simulation: 'true', limit: '100' }));
+    }
+    queries.push(new URLSearchParams({ include_simulation: 'true', limit: '100' }));
+
+    let logs = [];
+    for (const qs of queries) {
+      const res = await fetch(`${API_BASE}/track/submit-logs?${qs.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          logs = data;
+          break;
+        }
+      }
+    }
+
+    if (!logs.length) {
+      body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--text-sub);">수신된 폼 입력 상세 데이터가 아직 없습니다.</div>`;
+      return;
+    }
+    body.innerHTML = logs.map(renderFormSubmitLogRow).join('');
+  } catch (err) {
+    console.error('Failed to load form submit logs:', err);
+    body.innerHTML = `<div style="padding:1.5rem; text-align:center; color:var(--danger);">폼 입력 상세 데이터를 불러오지 못했습니다.</div>`;
+  }
+}
+window.openFormSubmitModalFromEvent = openFormSubmitModalFromEvent;
 
 async function openEventLogModal(title, params, subtitle) {
   const modal = document.getElementById('eventLogModal');

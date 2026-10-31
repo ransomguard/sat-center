@@ -39,6 +39,8 @@ async def init_db():
     import app.models.campaign  # noqa
     import app.models.email_dispatch  # noqa
     import app.models.qr_code  # noqa
+    import app.models.wifi_pro  # noqa
+    import app.models.form_submit_log  # noqa
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

@@ -5,6 +5,7 @@ from app.models.device import Device, DeviceType
 from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.campaign import MailTemplate
 from app.models.event_log import EventLog, EventType
+from app.models.form_submit_log import FormSubmitLog
 from app.core.security import generate_tracking_token, mask_sensitive_data, hash_password
 from datetime import datetime, timedelta
 
@@ -215,7 +216,7 @@ async def seed_initial_data(db: AsyncSession):
             timestamp=now - timedelta(minutes=25)
         ),
 
-        # (3) 로그인 폼 비밀번호 제출 (FORM_SUBMIT - 계정 유출 위험 당함)
+        # (3) 로그인 폼 비밀번호 제출 (FORM_SUBMIT - 계정 유출 위험 당함; 상세 입력값은 FormSubmitLog에 별도 저장)
         EventLog(
             event_type=EventType.FORM_SUBMIT,
             token="token_form_01",
@@ -223,8 +224,8 @@ async def seed_initial_data(db: AsyncSession):
             ip_address="192.168.1.88",
             user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
             payload_details={
-                "username_or_email": "younghee.lee@company.com",
-                "masked_password": mask_sensitive_data("LeeYoungHee2026!"),
+                "user_name": "이영희",
+                "user_email": "younghee.lee@company.com",
                 "status": "warning_credentials_submitted"
             },
             timestamp=now - timedelta(minutes=36)
@@ -236,8 +237,8 @@ async def seed_initial_data(db: AsyncSession):
             ip_address="192.168.1.150",
             user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)",
             payload_details={
-                "username_or_email": "yujin.choi@company.com",
-                "masked_password": mask_sensitive_data("ChoiPassword99!"),
+                "user_name": "최유진",
+                "user_email": "yujin.choi@company.com",
                 "status": "warning_credentials_submitted"
             },
             timestamp=now - timedelta(minutes=23)
@@ -310,6 +311,40 @@ async def seed_initial_data(db: AsyncSession):
 
     for evt in sample_events:
         db.add(evt)
+
+    # 7-1. 로그인 폼 제출 상세 로그 시드 데이터 (FormSubmitLog: 이메일 마스킹 없음, 비밀번호 일부 마스킹)
+    sample_form_logs = [
+        FormSubmitLog(
+            token="token_form_01",
+            user_id=created_users[2].id,  # 이영희 과장
+            user_name="이영희",
+            user_email="younghee.lee@company.com",
+            detection_method="payload_user_email",
+            submitted_email_or_id="younghee.lee@company.com",
+            masked_password=mask_sensitive_data("LeeYoungHee2026!"),
+            form_fields={},
+            ip_address="192.168.1.88",
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+            is_simulation=False,
+            timestamp=now - timedelta(minutes=36),
+        ),
+        FormSubmitLog(
+            token="token_form_02",
+            user_id=created_users[5].id,  # 최유진 대리
+            user_name="최유진",
+            user_email="yujin.choi@company.com",
+            detection_method="payload_user_email",
+            submitted_email_or_id="yujin.choi@company.com",
+            masked_password=mask_sensitive_data("ChoiPassword99!"),
+            form_fields={},
+            ip_address="192.168.1.150",
+            user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)",
+            is_simulation=False,
+            timestamp=now - timedelta(minutes=23),
+        ),
+    ]
+    for flog in sample_form_logs:
+        db.add(flog)
 
     # 8. 샘플 훈련 캠페인
     from app.models.campaign import Campaign, CampaignStatus

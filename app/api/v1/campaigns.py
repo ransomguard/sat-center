@@ -51,6 +51,7 @@ async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(ge
     """신규 보안 훈련 캠페인 생성 - 훈련용 이메일 템플릿 + 대상 부서를 묶는 컨테이너"""
     target_type = payload.target_type.value if hasattr(payload.target_type, "value") else payload.target_type
     target_refs = payload.target_refs if target_type != "all" else []
+    redirect_url = (payload.redirect_url or "").strip() or None
     campaign = Campaign(
         name=payload.name,
         description=payload.description,
@@ -58,6 +59,7 @@ async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(ge
         target_refs=target_refs,
         target_department=await _build_target_summary(payload, db),
         template_code=payload.template_code,
+        redirect_url=redirect_url,
         status=CampaignStatus.DRAFT,
     )
     db.add(campaign)
@@ -135,6 +137,8 @@ async def update_campaign(
         campaign.description = data["description"]
     if "template_code" in data:
         campaign.template_code = data["template_code"]
+    if "redirect_url" in data:
+        campaign.redirect_url = (data["redirect_url"] or "").strip() or None
     if "target_type" in data and data["target_type"] is not None:
         tt = data["target_type"]
         campaign.target_type = tt.value if hasattr(tt, "value") else tt

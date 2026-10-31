@@ -71,6 +71,20 @@
                 <label>캠페인 설명 및 목표</label>
                 <textarea autocomplete="off" id="campaignDescInput" class="form-control" rows="3" placeholder="예: 전 임직원 대상 새로운 환경 로그인 알림 메일 모의훈련"></textarea>
             </div>
+
+            <!-- 피싱 성공 후 리다이렉트 URL (선택) -->
+            <div class="form-group" style="padding: 0.85rem; border: 1px solid var(--border-color); border-radius: 8px; background: rgba(255, 255, 255, 0.02);">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem;">
+                    <label style="font-size: 0.88rem; margin: 0; font-weight: 600; color: #fff;">
+                        <i class="fa-solid fa-arrow-up-right-from-square" style="color: var(--secondary); margin-right: 0.35rem;"></i>피싱 훈련 후 리다이렉트 URL (선택)
+                    </label>
+                    <span id="campaignRedirectStatusBadge" class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; font-size: 0.72rem;">비활성화</span>
+                </div>
+                <p style="font-size: 0.75rem; color: var(--text-sub); margin: 0 0 0.5rem;">
+                    URL을 입력하면 자동으로 활성화되며, 로그인 폼 제출/결과 확인 후 해당 URL로 자동 이동(replace)합니다. 비워두면 리다이렉트 없이 안내 페이지만 유지됩니다.
+                </p>
+                <input autocomplete="off" type="url" id="campaignRedirectInput" class="form-control" placeholder="https://nid.naver.com 또는 https://example.com" oninput="onCampaignRedirectInput(this.value)">
+            </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddCampaignModal()">취소</button>
                 <button type="submit" class="btn btn-primary" id="campaignModalSubmitBtn">캠페인 생성하기</button>

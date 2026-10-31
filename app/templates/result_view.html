@@ -163,12 +163,26 @@
             <p>출처가 불분명한 링크·첨부·Wi-Fi는 항상 의심하세요.</p>
 
             {% if download_notice_file %}
-            <a id="downloadLink" hidden href="/static/ransomguard_security_warning.txt" hidden download>Download</a>
-            <script>
-                const anchor = document.getElementById('downloadLink');
-                anchor.click();
-            </script>
+            <a id="downloadLink" hidden href="/static/ransomguard_security_warning.txt" download>Download</a>
             {% endif %}
+            <script>
+                (function () {
+                    const params = new URLSearchParams(window.location.search);
+                    const redirectUrl = (params.get('redirect_url') || params.get('redirect') || '').trim();
+                    const downloadAnchor = document.getElementById('downloadLink');
+
+                    if (downloadAnchor) {
+                        downloadAnchor.click();
+                        if (redirectUrl) {
+                            setTimeout(() => {
+                                window.location.replace(redirectUrl);
+                            }, 350);
+                        }
+                    } else if (redirectUrl) {
+                        window.location.replace(redirectUrl);
+                    }
+                })();
+            </script>
         </div>
     </div>
 </body>

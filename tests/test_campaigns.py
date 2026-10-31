@@ -7,13 +7,14 @@ from app.main import app
 async def test_campaign_crud_flow():
     """보안 훈련 캠페인 생성, 목록 조회, 상태 변경, 삭제 통합 테스트"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # 1. Campaign 생성
+        # 1. Campaign 생성 (redirect_url 포함)
         create_res = await ac.post("/api/v1/campaigns/", json={
             "name": "2026년 2분기 사내 보안 교육 훈련",
             "description": "보안 인식 고취 훈련 프로젝트",
             "target_type": "departments",
             "target_refs": ["정보보안팀"],
-            "template_code": "naver_new_env_login"
+            "template_code": "naver_new_env_login",
+            "redirect_url": "https://nid.naver.com"
         })
         assert create_res.status_code == 201
         campaign = create_res.json()
@@ -21,6 +22,7 @@ async def test_campaign_crud_flow():
         assert campaign["name"] == "2026년 2분기 사내 보안 교육 훈련"
         assert campaign["target_type"] == "departments"
         assert campaign["target_department"] == "정보보안팀"  # 요약 문자열
+        assert campaign["redirect_url"] == "https://nid.naver.com"
         assert campaign["status"] == "draft"
 
         # 2. Campaign 목록 조회

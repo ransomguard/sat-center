@@ -633,3 +633,176 @@ async def test_wifi_connect_scores_user():
         # overview 집계에 wifi_connect_count 반영
         ov = (await ac.get("/api/v1/stats/overview?include_simulation=true")).json()
         assert ov["wifi_connect_count"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_wifi_pro_tracking_and_isolation():
+    """
+    Wi-Fi Pro(/api/v1/track/wifi-pro) 엔드포인트 검증:
+    1. send_pro_update 페이로드(bssid, mac_or_serial, ssid, ip, hostname, dns_queries, packets, bytes, connected_seconds) 수집
+    2. 대시보드 메인 이벤트 피드(/api/v1/stats/events) 및 KPI 오버뷰(/api/v1/stats/overview)에 집계되지 않음
+    3. GET /api/v1/track/wifi-pro 로 MAC/SSID/BSSID별 상세 로그 목록 조회 가능
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        ov_before = (await ac.get("/api/v1/stats/overview?include_simulation=true")).json()
+        events_before = (await ac.get("/api/v1/stats/events?include_simulation=true&limit=200")).json()
+        user_before = (await ac.get("/api/v1/users/1")).json()["security_score"]
+
+        payload = {
+            "bssid": "00:13:37:AA:BB:CC",
+            "mac_or_serial": "AA:BB:CC:DD:EE:01",  # 김보안 소유 기기
+            "ssid": "Company_Free_WiFi",
+            "ip": "192.168.4.25",
+            "hostname": "sec-admin-laptop",
+            "dns_queries": ["naver.com", "intranet.company.com", "mail.google.com"],
+            "packets": 342,
+            "bytes": 184520,
+            "connected_seconds": 48.3,
+        }
+        res = await ac.post("/api/v1/track/wifi-pro", json=payload)
+        assert res.status_code == 200
+        body = res.json()
+        assert body["status"] == "recorded"
+        assert body["recorded"] is True
+        assert body["mac_or_serial"] == "AA:BB:CC:DD:EE:01"
+        assert body["dns_queries_count"] == 3
+        assert body["user_id"] == 1
+        assert body["user_name"] == "김보안 (관리자)"
+
+        # 메인 이벤트 목록이나 KPI 통계, 사용자 보안 점수에는 영향을 주지 않아야 함
+        ov_after = (await ac.get("/api/v1/stats/overview?include_simulation=true")).json()
+        events_after = (await ac.get("/api/v1/stats/events?include_simulation=true&limit=200")).json()
+        user_after = (await ac.get("/api/v1/users/1")).json()["security_score"]
+        assert ov_after["total_events"] == ov_before["total_events"]
+        assert len(events_after) == len(events_before)
+        assert user_after == user_before
+
+        # wifi_connect 이벤트 클릭 시 호출되는 상세 목록 조회 검증
+        pro_res = await ac.get("/api/v1/track/wifi-pro", params={"mac_or_serial": "AA:BB:CC:DD:EE:01"})
+        assert pro_res.status_code == 200
+        pro_logs = pro_res.json()
+        assert len(pro_logs) == 1
+        log = pro_logs[0]
+        assert log["bssid"] == "00:13:37:AA:BB:CC"
+        assert log["ssid"] == "Company_Free_WiFi"
+        assert log["ip"] == "192.168.4.25"
+        assert log["hostname"] == "sec-admin-laptop"
+        assert log["dns_queries"] == ["naver.com", "intranet.company.com", "mail.google.com"]
+        assert log["packets"] == 342
+        assert log["bytes"] == 184520
+        assert log["connected_seconds"] == 48.3
+        assert log["user_id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_form_submit_logs_tracking_and_masking():
+    """
+    폼 전송(/api/v1/track/submit) 상세 입력값 로깅 검증:
+    1. 입력된 이메일(submitted_email_or_id)은 마스킹 없이 원본 그대로 FormSubmitLog에 저장
+    2. 입력된 비밀번호(submitted_password)는 앞 2자리만 남기고 일부 마스킹하여 저장
+    3. 메인 대시보드 EventLog.payload_details에는 입력 계정/패스워드가 직접 노출되지 않고,
+       GET /api/v1/track/submit-logs 를 통해 클릭 시 상세 목록으로 조회 가능
+    4. 동일 토큰으로 여러 번 폼을 제출하더라도 메인 이벤트(EventLog)는 1건으로 유지되지만,
+       상세 입력 로그(FormSubmitLog)에는 각 제출 시도가 모두 기록됨
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        token = "emt_form_detail_test_01"
+        r1 = await ac.post("/api/v1/track/submit", json={
+            "token": token,
+            "submitted_email_or_id": "gildong.hong@company.com",
+            "submitted_password": "MySecretPassword123!",
+            "form_fields": {"keep_login": "on"},
+            "is_simulation": False,
+        })
+        assert r1.status_code == 200
+        b1 = r1.json()
+        assert b1["submitted_email_or_id"] == "gildong.hong@company.com"
+        assert b1["masked_password"] == "My******************"
+
+        # 동일 토큰으로 두 번째 다른 비밀번호 입력 시도
+        r2 = await ac.post("/api/v1/track/submit", json={
+            "token": token,
+            "submitted_email_or_id": "gildong.hong@company.com",
+            "submitted_password": "SecondTry99!",
+            "is_simulation": False,
+        })
+        assert r2.status_code == 200
+
+        # 메인 대시보드 이벤트(EventLog)에는 1건만 존재하며, payload_details에 비밀번호나 입력 계정이 직접 담기지 않음
+        main_events = (await ac.get(f"/api/v1/stats/events?token={token}")).json()
+        form_events = [e for e in main_events if e["event_type"] == "form_submit"]
+        assert len(form_events) == 1
+        assert "masked_password" not in (form_events[0].get("payload_details") or {})
+        assert "submitted_email_or_id" not in (form_events[0].get("payload_details") or {})
+
+        # 폼 전송 이벤트 클릭 시 호출되는 상세 로그 API에서는 2건 모두 조회됨 (이메일 마스킹 없음, 패스워드 일부 마스킹)
+        logs_res = await ac.get("/api/v1/track/submit-logs", params={"token": token})
+        assert logs_res.status_code == 200
+        logs = logs_res.json()
+        assert len(logs) == 2
+        assert logs[0]["submitted_email_or_id"] == "gildong.hong@company.com"
+        assert logs[0]["masked_password"] == "Se**********"
+        assert logs[1]["submitted_email_or_id"] == "gildong.hong@company.com"
+        assert logs[1]["masked_password"] == "My******************"
+        assert logs[1]["form_fields"] == {"keep_login": "on"}
+
+
+@pytest.mark.asyncio
+async def test_wifi_dedicated_page_and_event_type_filter():
+    """
+    피싱 훈련 하위 Wi-Fi 전용 로그 조회 페이지(/wifi) 및 event_type=wifi_connect 필터 검증:
+    1. /wifi 페이지가 관리자 인증 시 정상 렌더링됨
+    2. GET /api/v1/stats/events?event_type=wifi_connect 호출 시 wifi_connect 메인 이벤트만 반환됨 (wifi-pro는 미포함)
+    """
+    email = await _make_admin("wifi_admin@test.local")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        page_res = await ac.get("/wifi", cookies={"rg_login": email})
+        assert page_res.status_code == 200
+        assert "Wi-Fi 접속 로그" in page_res.text
+        assert "wifiEventLogTableBody" in page_res.text
+
+        # wifi_connect 1건 + wifi-pro 1건 추가 전송
+        await ac.post("/api/v1/track/wifi", json={
+            "token": "WP-2026-X",
+            "mac_or_serial": "AA:BB:CC:DD:EE:01",
+            "ssid": "Corp_Guest_WiFi",
+            "bssid": "00:13:37:11:22:33",
+        })
+        await ac.post("/api/v1/track/wifi-pro", json={
+            "bssid": "00:13:37:11:22:33",
+            "mac_or_serial": "AA:BB:CC:DD:EE:01",
+            "ssid": "Corp_Guest_WiFi",
+            "ip": "10.0.0.15",
+            "hostname": "admin-pc",
+            "dns_queries": ["portal.company.com"],
+            "packets": 55,
+            "bytes": 12040,
+            "connected_seconds": 12.4,
+        })
+
+        # event_type=wifi_connect 조회 시 메인 wifi_connect 이벤트만 반환되어야 함
+        ev_res = await ac.get("/api/v1/stats/events", params={"event_type": "wifi_connect", "include_simulation": "true"})
+        assert ev_res.status_code == 200
+        wifi_events = ev_res.json()
+        assert len(wifi_events) >= 2  # 시드 1건 + 방금 전송 1건
+        assert all(e["event_type"] == "wifi_connect" for e in wifi_events)
+
+
+@pytest.mark.asyncio
+async def test_result_view_redirect_and_download_behavior():
+    """
+    result-view 페이지의 redirect_url(또는 redirect) 및 download_notice_file(또는 download) 동작 검증:
+    1. redirect_url만 있을 때 location.replace(redirectUrl) 스크립트가 포함됨
+    2. download_notice_file=true와 redirect_url이 함께 있을 때 downloadLink가 먼저 클릭된 후 location.replace(redirectUrl)로 이동함
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        res1 = await ac.get("/result-view?redirect_url=https://naver.com")
+        assert res1.status_code == 200
+        assert "window.location.replace(redirectUrl)" in res1.text
+        assert 'id="downloadLink"' not in res1.text
+
+        res2 = await ac.get("/result-view?download_notice_file=true&redirect_url=https://naver.com")
+        assert res2.status_code == 200
+        assert 'id="downloadLink"' in res2.text
+        assert "downloadAnchor.click()" in res2.text
+        assert "window.location.replace(redirectUrl)" in res2.text

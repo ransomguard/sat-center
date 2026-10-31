@@ -87,9 +87,15 @@ async def test_landing_form_submit_masks_password_and_scores(mock_smtp):
 
         events = (await ac.get("/api/v1/stats/events", params={"is_simulation": "false", "limit": 200})).json()
         fs = [e for e in events if e["event_type"] == "form_submit" and e["token"] == token][0]
-        masked = fs["payload_details"]["masked_password"]
-        assert masked == "Su" + "*" * (len("SuperSecret123!") - 2)
         assert "SuperSecret123!" not in str(fs["payload_details"])
+        assert "masked_password" not in (fs["payload_details"] or {})
+
+        submit_logs = (await ac.get("/api/v1/track/submit-logs", params={"token": token})).json()
+        assert len(submit_logs) == 1
+        assert submit_logs[0]["submitted_email_or_id"] == "woosung.jung@company.com"
+        masked = submit_logs[0]["masked_password"]
+        assert masked == "Su" + "*" * (len("SuperSecret123!") - 2)
+        assert "SuperSecret123!" not in str(submit_logs[0])
 
 
 @pytest.mark.asyncio

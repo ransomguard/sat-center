@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 
 from app.models.event_log import EventLog
+from app.models.wifi_pro import WifiProLog
+from app.models.form_submit_log import FormSubmitLog
 from app.models.user import User
 from app.models.device import Device
 from app.models.equipment import TrainingEquipment
@@ -50,8 +52,22 @@ async def backfill_events_for_user(db: AsyncSession, user: User) -> int:
         evt.user_id = user.id
         evt.payload_details = details  # JSON 변경 감지를 위해 재할당
 
-    if events:
+    form_stmt = select(FormSubmitLog).where(
+        FormSubmitLog.user_id.is_(None),
+        or_(
+            FormSubmitLog.user_email == email,
+            FormSubmitLog.submitted_email_or_id == email,
+        ),
+    )
+    form_logs = (await db.execute(form_stmt)).scalars().all()
+    for flog in form_logs:
+        flog.user_id = user.id
+        flog.user_name = user.name
+        flog.user_email = email
+
+    if events or form_logs:
         await db.commit()
+    if events:
         await recompute_user_score(db, user.id)
         logger.info(f"[Backfill] User {user.id} ({email}): {len(events)}건의 과거 미등록 이벤트 소급 연동")
 
@@ -75,7 +91,14 @@ async def backfill_events_for_device(db: AsyncSession, device: Device) -> int:
         func.json_extract(EventLog.payload_details, "$.mac_or_serial").in_(identifiers),
     )
     events = (await db.execute(stmt)).scalars().all()
-    if not events:
+
+    pro_stmt = select(WifiProLog).where(
+        WifiProLog.user_id.is_(None),
+        WifiProLog.mac_or_serial.in_(identifiers),
+    )
+    pro_logs = (await db.execute(pro_stmt)).scalars().all()
+
+    if not events and not pro_logs:
         return 0
 
     owner = (await db.execute(select(User).where(User.id == device.user_id))).scalar_one_or_none()
@@ -93,9 +116,17 @@ async def backfill_events_for_device(db: AsyncSession, device: Device) -> int:
         evt.user_id = device.user_id
         evt.payload_details = details  # JSON 변경 감지를 위해 재할당
 
+    for pro in pro_logs:
+        pro.user_id = device.user_id
+        if owner:
+            pro.user_name = owner.name
+            pro.user_email = owner.email
+        pro.detection_method = "target_device_mac"
+
     await db.commit()
-    await recompute_user_score(db, device.user_id)
-    logger.info(f"[Backfill] Device {device.id} -> User {device.user_id}: {len(events)}건의 과거 미등록 기기 이벤트 소급 연동")
+    if events:
+        await recompute_user_score(db, device.user_id)
+    logger.info(f"[Backfill] Device {device.id} -> User {device.user_id}: {len(events)}건의 과거 미등록 기기 이벤트, {len(pro_logs)}건의 Wi-Fi Pro 로그 소급 연동")
 
     return len(events)
 

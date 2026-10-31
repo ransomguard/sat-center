@@ -40,6 +40,8 @@ class Campaign(Base):
     # 사람이 읽기 위한 대상 요약 (예: "전체", "개발1팀, 인사팀", "3명 지정")
     target_department: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     template_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    # 훈련 랜딩 페이지 또는 피싱 성공 후 이동시킬 리다이렉트 URL (선택)
+    redirect_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     status: Mapped[CampaignStatus] = mapped_column(Enum(CampaignStatus), default=CampaignStatus.DRAFT)
     template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("mail_templates.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

@@ -489,6 +489,19 @@ async def get_usb_page(request: Request, db: AsyncSession = Depends(get_db)):
     )
 
 
+@app.get("/wifi", include_in_schema=False)
+async def get_wifi_logs_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """악성/훈련용 Wi-Fi 접속 이벤트 전용 조회 뷰 (클릭 시 연결된 Wi-Fi Pro 상세 로그 조회)"""
+    return await _render_page(
+        request=request,
+        template_name="wifi_logs.html",
+        active_tab="wifi",
+        page_title="Wi-Fi 접속 로그",
+        page_desc="악성/훈련용 Wi-Fi(로그 AP)에 접속한 메인 이벤트를 조회하고, 항목 클릭 시 연결된 상세 트래픽·DNS 로그를 확인합니다.",
+        db=db
+    )
+
+
 def _safe_qr_file(name: str):
     """QR_STORAGE_DIR 내부의 안전한 파일 경로를 반환(경로 탈출 차단). 유효하지 않으면 None."""
     storage = Path(settings.QR_STORAGE_DIR).resolve()
@@ -637,6 +650,15 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
                 creds = {"account": pd.get("submitted_email_or_id"), "password": pd.get("masked_password")}
             if r.event_type == EventType.WIFI_CONNECT:
                 wifi = {"ssid": pd.get("ssid"), "bssid": pd.get("bssid")}
+
+        if creds is None:
+            from app.models.form_submit_log import FormSubmitLog
+            f_stmt = select(FormSubmitLog).where(FormSubmitLog.token == token)
+            if info.get("user_id") is not None:
+                f_stmt = f_stmt.where(FormSubmitLog.user_id == info["user_id"])
+            f_row = (await db.execute(f_stmt.order_by(FormSubmitLog.timestamp.desc(), FormSubmitLog.id.desc()).limit(1))).scalar_one_or_none()
+            if f_row and (f_row.submitted_email_or_id or f_row.masked_password):
+                creds = {"account": f_row.submitted_email_or_id, "password": f_row.masked_password}
 
     victim = {
         "name": info.get("target_name") if info.get("user_id") is not None else None,

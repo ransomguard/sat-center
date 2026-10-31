@@ -54,7 +54,8 @@ async def execute_email_send(payload: Any, db: AsyncSession, campaign_id: Option
         template_id=tmpl_id_val,
         email_token=email_token,
         is_simulation=payload.is_simulation,
-        user_id=user_id
+        user_id=user_id,
+        redirect_url=getattr(payload, "redirect_url", None),
     )
 
     if not res.get("sent"):
