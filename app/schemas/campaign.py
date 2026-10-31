@@ -20,6 +20,7 @@ class CampaignCreate(BaseModel):
     # 이메일 템플릿 ID (예: naver_new_env_login)
     template_code: Optional[str] = Field(None, description="캠페인 메일 전송 시 사용할 훈련용 이메일 템플릿 ID")
     redirect_url: Optional[str] = Field(None, description="피싱 훈련 후 이동시킬 리다이렉트 URL (선택)")
+    error_msg: Optional[str] = Field(None, description="피싱 폼 제출 시 표시할 에러 안내 문구 (선택, 미설정 시 기본값 적용)")
 
 
 class CampaignUpdate(BaseModel):
@@ -30,6 +31,7 @@ class CampaignUpdate(BaseModel):
     target_refs: Optional[List[Union[str, int]]] = Field(None, description="부서명 목록 또는 User.id 목록")
     template_code: Optional[str] = Field(None, description="캠페인 메일 전송 시 사용할 훈련용 이메일 템플릿 ID")
     redirect_url: Optional[str] = Field(None, description="피싱 훈련 후 이동시킬 리다이렉트 URL (선택)")
+    error_msg: Optional[str] = Field(None, description="피싱 폼 제출 시 표시할 에러 안내 문구 (선택, 미설정 시 기본값 적용)")
 
 
 class CampaignStatusUpdate(BaseModel):
@@ -57,6 +59,7 @@ class CampaignResponse(BaseModel):
     target_department: Optional[str]
     template_code: Optional[str]
     redirect_url: Optional[str] = None
+    error_msg: Optional[str] = None
     status: CampaignStatus
     created_at: datetime
     started_at: Optional[datetime]

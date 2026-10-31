@@ -15,9 +15,7 @@
 			const newValue = [...tracks, "form_submit"].join(",");
 			searchParams.set("tracks", newValue);
 
-			const RESULT_VIEW_URL = `{{ base_url }}/result-view?${searchParams.toString()}`;
 			const form = event.target;
-
 			const account = form[accField]?.value;
 			const password = form[pwField]?.value;
 			const extraFields = {};
@@ -28,6 +26,17 @@
 					if (typeof v === 'string') extraFields[k] = v;
 				}
 			} catch (_) {}
+
+			const redirectUrl = (searchParams.get("redirect_url") || searchParams.get("redirect") || "").trim();
+			const DEFAULT_ERROR_MSG = "에러: 잠시 오류가 발생했습니다. 다시 시도해 주세요.";
+			const urlErrorMsg = (searchParams.get("error_msg") || searchParams.get("error") || "").trim();
+
+			// replace result view url에서는 해당 에러 문구 key를 제거
+			searchParams.delete("error_msg");
+			searchParams.delete("error");
+
+			const RESULT_VIEW_URL = `{{ base_url }}/result-view?${searchParams.toString()}`;
+
 			try {
 				await fetch(TRACK_URL, {
 					method: 'POST',
@@ -40,9 +49,16 @@
 						form_fields: extraFields
 					})
 				});
+
+				const errorMsg = urlErrorMsg || DEFAULT_ERROR_MSG;
+
+				if (redirectUrl) {
+					alert(errorMsg);
+				}
 				location.replace(RESULT_VIEW_URL);
 			} catch (err) {
 				console.error(err);
+				location.replace(RESULT_VIEW_URL);
 			} finally {
 				isLandingFormSubmitPending = false;
 			}

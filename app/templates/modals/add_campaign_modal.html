@@ -84,6 +84,16 @@
                     URL을 입력하면 자동으로 활성화되며, 로그인 폼 제출/결과 확인 후 해당 URL로 자동 이동(replace)합니다. 비워두면 리다이렉트 없이 안내 페이지만 유지됩니다.
                 </p>
                 <input autocomplete="off" type="url" id="campaignRedirectInput" class="form-control" placeholder="https://nid.naver.com 또는 https://example.com" oninput="onCampaignRedirectInput(this.value)">
+
+                <div style="margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px dashed rgba(255, 255, 255, 0.08);">
+                    <label style="font-size: 0.85rem; margin: 0 0 0.35rem; font-weight: 600; color: #e2e8f0; display: block;">
+                        <i class="fa-solid fa-triangle-exclamation" style="color: #fbbf24; margin-right: 0.35rem;"></i>폼 제출 에러 안내 문구 (선택)
+                    </label>
+                    <p style="font-size: 0.75rem; color: var(--text-sub); margin: 0 0 0.5rem;">
+                        피싱 랜딩에서 계정 정보 제출 시 사용자에게 팝업으로 안내할 오류 메시지입니다. 미입력 시 기본 문구("에러: 잠시 오류가 발생했습니다. 다시 시도해 주세요.")가 전송됩니다.
+                    </p>
+                    <input autocomplete="off" type="text" id="campaignErrorMsgInput" class="form-control" placeholder="에러: 잠시 오류가 발생했습니다. 다시 시도해 주세요.">
+                </div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeAddCampaignModal()">취소</button>

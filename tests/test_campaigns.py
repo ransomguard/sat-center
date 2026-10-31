@@ -14,7 +14,8 @@ async def test_campaign_crud_flow():
             "target_type": "departments",
             "target_refs": ["정보보안팀"],
             "template_code": "naver_new_env_login",
-            "redirect_url": "https://nid.naver.com"
+            "redirect_url": "https://nid.naver.com",
+            "error_msg": "인증 오류가 발생했습니다."
         })
         assert create_res.status_code == 201
         campaign = create_res.json()
@@ -23,6 +24,7 @@ async def test_campaign_crud_flow():
         assert campaign["target_type"] == "departments"
         assert campaign["target_department"] == "정보보안팀"  # 요약 문자열
         assert campaign["redirect_url"] == "https://nid.naver.com"
+        assert campaign["error_msg"] == "인증 오류가 발생했습니다."
         assert campaign["status"] == "draft"
 
         # 2. Campaign 목록 조회

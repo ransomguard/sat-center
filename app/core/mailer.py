@@ -147,6 +147,10 @@ def inject_tracking_pixel(html_body: str, base_url: str, email_token: str) -> st
     return html_body + pixel_tag
 
 
+# 로그인 폼 제출 시 표시할 기본 에러 문구 (미설정 시 기본값)
+DEFAULT_SUBMIT_ERROR_MSG = "에러: 잠시 오류가 발생했습니다. 다시 시도해 주세요."
+
+
 def render_email_template(
     target_name: str,
     target_email: str,
@@ -155,6 +159,7 @@ def render_email_template(
     template_id: str = DEFAULT_TEMPLATE_ID,
     is_preview: bool = False,
     redirect_url: Optional[str] = None,
+    error_msg: Optional[str] = None,
 ) -> str:
     """
     선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링.
@@ -183,11 +188,16 @@ def render_email_template(
     }
 
     next_url = landing_url if is_preview else (tmpl_info["next_url"] % context)
+    err_text = (error_msg or "").strip() or DEFAULT_SUBMIT_ERROR_MSG
+    from urllib.parse import quote
+    safe_err = quote(err_text, safe="")
+    context["ERROR_MSG"] = err_text
+    context["ERROR_PARAM"] = f"&error_msg={safe_err}"
+
     if redirect_url and redirect_url.strip():
-        from urllib.parse import quote
         safe_r = quote(redirect_url.strip(), safe=":/%?=&")
         context["REDIRECT_URL"] = safe_r
-        context["REDIRECT_PARAM"] = f"&redirect_url={safe_r}"
+        context["REDIRECT_PARAM"] = f"&redirect_url={safe_r}&error_msg={safe_err}"
     else:
         context["REDIRECT_URL"] = ""
         context["REDIRECT_PARAM"] = ""
@@ -278,6 +288,7 @@ async def send_mail(
     is_simulation: bool = False,
     user_id: Optional[int] = None,
     redirect_url: Optional[str] = None,
+    error_msg: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     비동기 트래킹 이메일 발송 함수 (고유 email_token 생성 및 1x1 트래킹 픽셀 포함 SMTP 발송)
@@ -294,6 +305,7 @@ async def send_mail(
         template_id=template_id,
         is_preview=False,
         redirect_url=redirect_url,
+        error_msg=error_msg,
     )
 
     if is_simulation:

@@ -42,6 +42,8 @@ class Campaign(Base):
     template_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     # 훈련 랜딩 페이지 또는 피싱 성공 후 이동시킬 리다이렉트 URL (선택)
     redirect_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    # 로그인 폼 제출 시 사용자에게 표시할 에러 안내 문구 (선택, 미설정 시 기본값 적용)
+    error_msg: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     status: Mapped[CampaignStatus] = mapped_column(Enum(CampaignStatus), default=CampaignStatus.DRAFT)
     template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("mail_templates.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

@@ -74,6 +74,7 @@ async def launch_campaign(db: AsyncSession, campaign: Campaign) -> dict:
             template_id=template_code,
             subject=subject,
             redirect_url=campaign.redirect_url,
+            error_msg=campaign.error_msg,
             is_simulation=False,
         )
         try:

@@ -803,3 +803,82 @@ async def test_result_view_redirect_and_download_behavior():
         res2 = await ac.get("/result-view?download_notice_file=true")
         assert res2.status_code == 200
         assert 'id="downloadLink"' in res2.text
+
+
+@pytest.mark.asyncio
+async def test_form_submit_error_msg_behavior():
+    """
+    폼 제출 에러 안내 문구(error_msg) 동작 검증:
+    1. 캠페인 미설정 시 기본 안내 문구("에러: 잠시 오류가 발생했습니다. 다시 시도해 주세요.")가 서버에서 반환됨
+    2. 캠페인 생성 시 설정한 커스텀 error_msg가 있을 때 해당 문구가 반환됨
+    3. 이메일 템플릿 렌더 시 redirect_url과 함께 &error_msg 파라미터가 안전하게 인코딩되어 포함됨
+    4. form_submit.html 스크립트에서 replace result view URL 생성 시 error_msg key가 제거되는 로직이 포함됨
+    """
+    from app.core.mailer import DEFAULT_SUBMIT_ERROR_MSG, render_email_template
+    from app.models.campaign import Campaign, CampaignStatus
+    from app.models.email_dispatch import EmailDispatch
+    from app.core.database import AsyncSessionLocal
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. 일반(미연결) 폼 제출 시 기본값 반환 검증
+        res_default = await ac.post("/api/v1/track/submit", json={
+            "token": "emt_no_campaign_token",
+            "submitted_email_or_id": "test@test.local",
+            "submitted_password": "pw1",
+        })
+        assert res_default.status_code == 200
+        assert res_default.json()["error_msg"] == DEFAULT_SUBMIT_ERROR_MSG
+
+        # 2. 커스텀 error_msg가 지정된 캠페인 및 발송 토큰 생성
+        custom_msg = "인증 실패: 일시적인 시스템 장애입니다."
+        async with AsyncSessionLocal() as session:
+            camp = Campaign(
+                name="에러 문구 테스트 캠페인",
+                template_code="naver_new_env_login",
+                redirect_url="https://nid.naver.com",
+                error_msg=custom_msg,
+                status=CampaignStatus.RUNNING,
+            )
+            session.add(camp)
+            await session.commit()
+            await session.refresh(camp)
+
+            dispatch = EmailDispatch(
+                email_token="emt_custom_err_token_123",
+                target_email="victim@company.com",
+                target_name="피해직원",
+                template_id="naver_new_env_login",
+                subject="새로운 환경 로그인 알림",
+                campaign_id=camp.id,
+                status="sent",
+            )
+            session.add(dispatch)
+            await session.commit()
+
+        # 3. 해당 캠페인 토큰으로 폼 제출 시 캠페인의 커스텀 error_msg 반환 검증
+        res_custom = await ac.post("/api/v1/track/submit", json={
+            "token": "emt_custom_err_token_123",
+            "submitted_email_or_id": "victim@company.com",
+            "submitted_password": "pw2",
+        })
+        assert res_custom.status_code == 200
+        assert res_custom.json()["error_msg"] == custom_msg
+
+        # 4. render_email_template 렌더 시 error_msg 파라미터 주입 검증
+        rendered = render_email_template(
+            target_name="피해직원",
+            target_email="victim@company.com",
+            base_url="http://test.local",
+            email_token="emt_custom_err_token_123",
+            template_id="naver_new_env_login",
+            redirect_url="https://nid.naver.com",
+            error_msg=custom_msg,
+        )
+        assert "redirect_url=https://nid.naver.com" in rendered
+        assert "error_msg=" in rendered
+
+        # 5. form_submit.html 내용에 result view URL 생성 시 error_msg key를 제거하는 로직 확인
+        script_res = await ac.get("/landing/naver-login?tracks=link_click&token=emt_custom_err_token_123")
+        assert script_res.status_code == 200
+        assert 'searchParams.delete("error_msg")' in script_res.text
+        assert 'searchParams.delete("error")' in script_res.text

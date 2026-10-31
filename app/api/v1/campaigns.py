@@ -52,6 +52,7 @@ async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(ge
     target_type = payload.target_type.value if hasattr(payload.target_type, "value") else payload.target_type
     target_refs = payload.target_refs if target_type != "all" else []
     redirect_url = (payload.redirect_url or "").strip() or None
+    error_msg = (payload.error_msg or "").strip() or None
     campaign = Campaign(
         name=payload.name,
         description=payload.description,
@@ -60,6 +61,7 @@ async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(ge
         target_department=await _build_target_summary(payload, db),
         template_code=payload.template_code,
         redirect_url=redirect_url,
+        error_msg=error_msg,
         status=CampaignStatus.DRAFT,
     )
     db.add(campaign)
@@ -139,6 +141,8 @@ async def update_campaign(
         campaign.template_code = data["template_code"]
     if "redirect_url" in data:
         campaign.redirect_url = (data["redirect_url"] or "").strip() or None
+    if "error_msg" in data:
+        campaign.error_msg = (data["error_msg"] or "").strip() or None
     if "target_type" in data and data["target_type"] is not None:
         tt = data["target_type"]
         campaign.target_type = tt.value if hasattr(tt, "value") else tt

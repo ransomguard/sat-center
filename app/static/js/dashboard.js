@@ -1044,6 +1044,8 @@ function openEditCampaignModal(campaignId) {
   const rInput = document.getElementById('campaignRedirectInput');
   if (rInput) rInput.value = c.redirect_url || '';
   onCampaignRedirectInput(c.redirect_url || '');
+  const errInput = document.getElementById('campaignErrorMsgInput');
+  if (errInput) errInput.value = c.error_msg || '';
   const tmplSel = document.getElementById('campaignTemplateSelect');
   if (tmplSel && c.template_code) tmplSel.value = c.template_code;
 
@@ -1192,6 +1194,7 @@ async function handleAddCampaignSubmit(e) {
   const template_code = document.getElementById('campaignTemplateSelect').value;
   const description = document.getElementById('campaignDescInput').value;
   const redirect_url = (document.getElementById('campaignRedirectInput') ? document.getElementById('campaignRedirectInput').value.trim() : '') || null;
+  const error_msg = (document.getElementById('campaignErrorMsgInput') ? document.getElementById('campaignErrorMsgInput').value.trim() : '') || null;
   const target_type = (document.querySelector('input[name="campaignTargetType"]:checked') || {}).value || 'all';
 
   let target_refs = [];
@@ -1211,7 +1214,7 @@ async function handleAddCampaignSubmit(e) {
     const res = await fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, template_code, description, target_type, target_refs, redirect_url })
+      body: JSON.stringify({ name, template_code, description, target_type, target_refs, redirect_url, error_msg })
     });
 
     if (res.ok) {
@@ -1298,6 +1301,11 @@ async function loadCampaigns() {
               <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed rgba(255,255,255,0.08); padding-top: 0.35rem;">
                 <span style="color: var(--text-sub);">🔗 리다이렉트 URL:</span>
                 <span style="color: #38bdf8; font-weight: 500; font-family: monospace; font-size: 0.78rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${_evtEsc(c.redirect_url)}">${_evtEsc(c.redirect_url)}</span>
+              </div>` : ''}
+              ${c.error_msg ? `
+              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed rgba(255,255,255,0.08); padding-top: 0.35rem;">
+                <span style="color: var(--text-sub);">⚠️ 폼 에러 문구:</span>
+                <span style="color: #fbbf24; font-weight: 500; font-size: 0.78rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${_evtEsc(c.error_msg)}">${_evtEsc(c.error_msg)}</span>
               </div>` : ''}
             </div>
 

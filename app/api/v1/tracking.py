@@ -16,6 +16,9 @@ from app.models.user import User
 from app.models.device import Device
 from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.email_dispatch import EmailDispatch
+from app.models.campaign import Campaign
+from app.core.mailer import DEFAULT_SUBMIT_ERROR_MSG
+from app.services.campaign_service import resolve_campaign_for_token
 from app.schemas.tracking import (
     TrackingPayloadBase,
     FormSubmitPayload,
@@ -321,6 +324,13 @@ async def track_form_submit(
     await db.commit()
     await db.refresh(submit_log)
 
+    # 소속 캠페인 에러 문구 또는 기본 에러 문구
+    camp_id, _ = await resolve_campaign_for_token(db, token)
+    camp = None
+    if camp_id:
+        camp = (await db.execute(select(Campaign).where(Campaign.id == camp_id))).scalar_one_or_none()
+    effective_error_msg = (camp.error_msg if camp and camp.error_msg else None) or DEFAULT_SUBMIT_ERROR_MSG
+
     return {
         "status": "recorded",
         "recorded": True,
@@ -333,6 +343,7 @@ async def track_form_submit(
         "submitted_email_or_id": submitted_account,
         "masked_password": masked_pw,
         "is_simulation": is_simulation,
+        "error_msg": effective_error_msg,
         "message": f"로그인 폼 제출 감지 (사용자 탐지: {detection_method})"
     }
 
