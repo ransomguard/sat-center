@@ -792,17 +792,14 @@ async def test_wifi_dedicated_page_and_event_type_filter():
 async def test_result_view_redirect_and_download_behavior():
     """
     result-view 페이지의 redirect_url(또는 redirect) 및 download_notice_file(또는 download) 동작 검증:
-    1. redirect_url만 있을 때 location.replace(redirectUrl) 스크립트가 포함됨
-    2. download_notice_file=true와 redirect_url이 함께 있을 때 downloadLink가 먼저 클릭된 후 location.replace(redirectUrl)로 이동함
+    1. redirect_url이 있을 때 result-view가 화면 렌더링/깜빡임 없이 즉시 HTTP 303 Redirect로 대상 URL로 이동함
+    2. redirect_url이 없을 때 정상 200 OK로 결과 안내 페이지가 노출됨
     """
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        res1 = await ac.get("/result-view?redirect_url=https://naver.com")
-        assert res1.status_code == 200
-        assert "window.location.replace(redirectUrl)" in res1.text
-        assert 'id="downloadLink"' not in res1.text
+        res1 = await ac.get("/result-view?redirect_url=https://nid.naver.com", follow_redirects=False)
+        assert res1.status_code == 303
+        assert res1.headers["location"] == "https://nid.naver.com"
 
-        res2 = await ac.get("/result-view?download_notice_file=true&redirect_url=https://naver.com")
+        res2 = await ac.get("/result-view?download_notice_file=true")
         assert res2.status_code == 200
         assert 'id="downloadLink"' in res2.text
-        assert "downloadAnchor.click()" in res2.text
-        assert "window.location.replace(redirectUrl)" in res2.text

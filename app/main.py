@@ -619,7 +619,8 @@ track_actions = {
 @app.get("/result-view", response_class=HTMLResponse, include_in_schema=False)
 async def get_result_view(request: Request, token: str = "", email_token: str = "", tracks: str = "", db: AsyncSession = Depends(get_db)):
     """최종 결과 페이지. tracks에 명시된 모든 이벤트(개봉/클릭/QR/러버더키/USB/Wi-Fi/폼제출)를
-    한 번 더(멱등) 기록한다. 로그인 상태면 사용자로 특정, 아니면 기존 로직."""
+    한 번 더(멱등) 기록한다. 로그인 상태면 사용자로 특정, 아니면 기존 로직.
+    redirect_url(또는 redirect)이 전달된 경우, 화면 깜빡임 없이 즉시 리다이렉트(302/303)한다."""
     track_list = [action.strip() for action in (tracks.split(",") if tracks else []) if action.strip()]
     actions = [track_actions[action] for action in track_list if action in track_actions]
 
@@ -630,6 +631,11 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
 
     # 통합 로거로 tracks의 모든 이벤트를 멱등 기록 (로그인 시 사용자 특정, 아니면 토큰 기반)
     info = await record_tracks(db, request, token, track_list, client_ip=client_ip, user_agent=user_agent)
+
+    # redirect_url이 있는 경우: 이벤트 기록 완료 후 화면 렌더링/깜빡임 없이 즉시 HTTP 리다이렉트 이동
+    redirect_url = (request.query_params.get("redirect_url") or request.query_params.get("redirect") or "").strip()
+    if redirect_url:
+        return RedirectResponse(url=redirect_url, status_code=303)
 
     # 이 세션에서 실제로 수집된 데이터를 조회해 "이만큼 탈취됐다"로 보여준다 (교육 효과)
     timeline, creds, wifi = [], None, None

@@ -164,25 +164,15 @@
 
             {% if download_notice_file %}
             <a id="downloadLink" hidden href="/static/ransomguard_security_warning.txt" download>Download</a>
-            {% endif %}
             <script>
                 (function () {
-                    const params = new URLSearchParams(window.location.search);
-                    const redirectUrl = (params.get('redirect_url') || params.get('redirect') || '').trim();
                     const downloadAnchor = document.getElementById('downloadLink');
-
                     if (downloadAnchor) {
                         downloadAnchor.click();
-                        if (redirectUrl) {
-                            setTimeout(() => {
-                                window.location.replace(redirectUrl);
-                            }, 350);
-                        }
-                    } else if (redirectUrl) {
-                        window.location.replace(redirectUrl);
                     }
                 })();
             </script>
+            {% endif %}
         </div>
     </div>
 </body>
