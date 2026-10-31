@@ -150,8 +150,7 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
     'form_submit': { name: '로그인 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
     'usb_drop': { name: 'USB 드롭 열람', icon: 'fa-floppy-disk', badgeClass: 'badge-usb_drop', color: '#e879f9' },
-    'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' },
-    'spam_complaint': { name: '스팸 메일 신고 (우수)', icon: 'fa-shield-heart', badgeClass: 'badge-email_open', color: '#10b981' }
+    'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' }
   };
 
   const allTypes = Array.from(new Set([...Object.keys(typeConfig), ...Object.keys(countsMap)]));
@@ -869,33 +868,17 @@ async function deleteUser(userId) {
 
 /* 5. Beacon Simulator Playground (is_simulation = true) */
 async function simulatePixel() {
-  const token = 'TE-SIM-PIXEL-001';
-  await fetch(`${API_BASE}/webhooks/mailtrap`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      event: 'open',
-      email: 'user1@ransomguard.com',
-      custom_variables: { email_token: token, is_simulation: 'true' }
-    })
-  });
-  alert(`[시뮬레이터] Mailtrap 웹훅 이메일 개봉(Open) 모의 요청이 전송되었습니다.`);
+  const token = `TE-SIM-PIXEL-${Date.now()}`;
+  await fetch(`${API_BASE}/track/pixel?token=${encodeURIComponent(token)}&user_email=${encodeURIComponent('user1@ransomguard.com')}&is_simulation=true`);
+  alert(`[시뮬레이터] 1x1 트래킹 픽셀 이메일 개봉(Open) 모의 요청이 전송되었습니다.`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
 
 async function simulateClick() {
-  const token = 'TE-SIM-CLICK-001';
-  await fetch(`${API_BASE}/webhooks/mailtrap`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      event: 'click',
-      email: 'user2@ransomguard.com',
-      custom_variables: { email_token: token, is_simulation: 'true' }
-    })
-  });
-  alert(`[시뮬레이터] Mailtrap 웹훅 메일 내 링크 클릭(Click) 모의 요청이 전송되었습니다.`);
+  const token = `TE-SIM-CLICK-${Date.now()}`;
+  await fetch(`/result-view?token=${encodeURIComponent(token)}&tracks=link_click&user_email=${encodeURIComponent('user2@ransomguard.com')}&is_simulation=true`);
+  alert(`[시뮬레이터] 메일 내 링크 클릭(Click) 모의 요청이 전송되었습니다.`);
   loadRecentEvents(true);
   loadOverviewStats();
 }
@@ -1289,7 +1272,6 @@ function renderCampaignMetrics(m) {
       ${cell('열람', `${m.opened}<span style="font-size:0.65rem;color:var(--text-sub);"> (${m.open_rate}%)</span>`, '#22d3ee')}
       ${cell('클릭', `${m.clicked}<span style="font-size:0.65rem;color:var(--text-sub);"> (${m.click_rate}%)</span>`, '#fbbf24')}
       ${cell('제출', `${m.submitted}<span style="font-size:0.65rem;color:var(--text-sub);"> (${m.submit_rate}%)</span>`, '#f87171')}
-      ${cell('신고', m.reported, '#10b981')}
     </div>`;
 }
 
@@ -1511,8 +1493,6 @@ const EVENT_LOG_META = {
   ducky_beacon:   { name: 'USB 러버더키 비콘',   icon: 'fa-usb',                color: '#c084fc' },
   usb_drop:       { name: 'USB 드롭 열람',       icon: 'fa-floppy-disk',        color: '#e879f9' },
   wifi_connect:   { name: '악성 Wi-Fi 접속',     icon: 'fa-wifi',               color: '#38bdf8' },
-  spam_complaint: { name: '스팸 메일 신고 (우수)', icon: 'fa-shield-heart',     color: '#10b981' },
-  unsubscribe:    { name: '수신 거부',           icon: 'fa-ban',                color: '#94a3b8' },
 };
 
 /* ducky_beacon로 저장되는 기타/미상 장비 비콘을 장비 유형별로 세분 표시 (usb_drop은 별도 이벤트 타입) */

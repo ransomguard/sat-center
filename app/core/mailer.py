@@ -1,11 +1,17 @@
 import asyncio
 import logging
 import random
+import re
+import smtplib
+import ssl
+import uuid
+from datetime import datetime
+from email.message import EmailMessage
+from email.utils import formataddr
 from pathlib import Path
 from typing import Optional, Dict, Any, List
-import mailtrap as mt
+
 from jinja2 import Environment, FileSystemLoader
-from datetime import datetime
 
 from app.core.config import settings
 from app.core.security import mask_email
@@ -58,18 +64,25 @@ EMAIL_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "em
 email_jinja_env = Environment(loader=FileSystemLoader(EMAIL_TEMPLATES_DIR), autoescape=True)
 
 
-def is_mailtrap_configured(token: Optional[str] = None) -> bool:
-    """
-    실제 Mailtrap 발송이 가능한 유효 토큰이 설정되어 있는지 판별합니다.
-    토큰이 비어있거나 .env 플레이스홀더(your_..._here 등)면 미설정으로 간주하여 모의(simulation) 처리합니다.
-    """
-    token = token if token is not None else settings.MAILTRAP_API_TOKEN
-    if not token or not token.strip():
+def _is_valid_setting(val: Optional[str]) -> bool:
+    if not val or not str(val).strip():
         return False
-    lowered = token.strip().lower()
-    if "your_" in lowered or "_here" in lowered or lowered in {"changeme", "token", "placeholder"}:
+    lowered = str(val).strip().lower()
+    if "your_" in lowered or "_here" in lowered or lowered in {"changeme", "placeholder"}:
         return False
     return True
+
+
+def is_smtp_configured() -> bool:
+    """
+    실제 SMTP 메일 서버 발송이 가능한 설정(SMTP_HOST, SMTP_USER, SMTP_PASS)이 되어 있는지 판별합니다.
+    필수 값이 비어있거나 플레이스홀더면 미설정으로 간주하여 모의(simulation) 처리합니다.
+    """
+    return (
+        _is_valid_setting(settings.SMTP_HOST)
+        and _is_valid_setting(settings.SMTP_USER)
+        and _is_valid_setting(settings.SMTP_PASS)
+    )
 
 
 def get_available_templates() -> List[str]:
@@ -100,6 +113,40 @@ def get_template_path(template_id: str = DEFAULT_TEMPLATE_ID) -> Path:
     return base_dir / "templates" / "emails" / f"{tmpl_id}.html"
 
 
+def inject_tracking_pixel(html_body: str, base_url: str, email_token: str) -> str:
+    """
+    발송용 HTML 본문에 1x1 투명 트래킹 픽셀 <img> 태그를 자동 삽입합니다.
+    템플릿 파일 자체에 픽셀 태그를 넣지 않고, 발송/렌더링 시점에 </body>(또는 </html>) 직전에
+    자동 치환(replace) 방식으로 삽입합니다.
+    """
+    if not email_token:
+        return html_body
+    pixel_url = f"{base_url.rstrip('/')}{settings.API_V1_STR}/track/pixel?token={email_token}"
+    if pixel_url in html_body:
+        return html_body
+    pixel_tag = (
+        f'<img src="{pixel_url}" width="1" height="1" alt="" border="0" '
+        f'style="width:1px;height:1px;border:0;outline:none;text-decoration:none;" />'
+    )
+    if re.search(r"</body\s*>", html_body, flags=re.IGNORECASE):
+        return re.sub(
+            r"(</body\s*>)",
+            f"{pixel_tag}\\1",
+            html_body,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+    if re.search(r"</html\s*>", html_body, flags=re.IGNORECASE):
+        return re.sub(
+            r"(</html\s*>)",
+            f"{pixel_tag}\\1",
+            html_body,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+    return html_body + pixel_tag
+
+
 def render_email_template(
     target_name: str,
     target_email: str,
@@ -109,7 +156,9 @@ def render_email_template(
     is_preview: bool = False,
 ) -> str:
     """
-    선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링 (트래킹 픽셀 <img> 삭제)
+    선택된 이메일 템플릿(templates/emails/*.html)을 Jinja2 context를 활용하여 렌더링.
+    실제 발송(is_preview=False) 시에는 렌더링된 HTML의 </body> 직전에 1x1 트래킹 픽셀 태그를 자동 치환 삽입하며,
+    미리보기(is_preview=True) 시에는 픽셀을 삽입하지 않아 미리보기 열람이 개봉으로 집계되지 않도록 한다.
     """
     base_url = base_url.rstrip("/")
     domain = base_url.split("//")[1].split("/")[0]
@@ -135,70 +184,80 @@ def render_email_template(
     next_url = landing_url if is_preview else (tmpl_info["next_url"] % context)
 
     template = email_jinja_env.get_template(tmpl_filename)
-    return template.render(
+    rendered = template.render(
         **context,
         NEXT_URL=next_url,
     )
+    if not is_preview:
+        rendered = inject_tracking_pixel(rendered, base_url, email_token)
+    return rendered
 
 
-def _send_mailtrap_sdk_sync(
+def _send_smtp_sync(
     to_email: str,
     target_name: str,
     subject: str,
     html_body: str,
-    custom_variables: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
-    Mailtrap 공식 SDK(mailtrap)를 이용한 이메일 동기 발송 유틸리티 (custom_variables 지원)
+    표준 SMTP(SSL/TLS) 서버를 이용한 이메일 동기 발송 유틸리티
+    - SMTP_HOST, SMTP_PORT, SMTP_SECURE(True=SSL/465, False=STARTTLS/587), SMTP_USER, SMTP_PASS 사용
     """
-    token = settings.MAILTRAP_API_TOKEN
-    sender_email = settings.MAILTRAP_SENDER_EMAIL or "hello@demomailtrap.co"
-    sender_name = settings.MAILTRAP_SENDER_NAME or "보안인식훈련센터"
+    if is_smtp_configured():
+        host = (settings.SMTP_HOST or "").strip()
+        port = int(settings.SMTP_PORT or 465)
+        secure = bool(settings.SMTP_SECURE)
+        user = (settings.SMTP_USER or "").strip()
+        password = settings.SMTP_PASS or ""
+        sender_email = (settings.SMTP_SENDER_EMAIL or user).strip()
+        sender_name = settings.SMTP_SENDER_NAME or "보안인식훈련센터"
 
-    if is_mailtrap_configured(token):
         try:
-            mail_kwargs = {
-                "sender": mt.Address(email=sender_email, name=sender_name),
-                "to": [mt.Address(email=to_email, name=target_name)],
-                "subject": subject,
-                "html": html_body,
-                "category": "Security Awareness Training"
-            }
-            if custom_variables:
-                mail_kwargs["custom_variables"] = custom_variables
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = formataddr((sender_name, sender_email))
+            msg["To"] = formataddr((target_name, to_email))
+            msg.set_content("HTML을 지원하는 메일 클라이언트에서 확인해 주세요.")
+            msg.add_alternative(html_body, subtype="html")
 
-            mail = mt.Mail(**mail_kwargs)
-            client = mt.MailtrapClient(token=token)
-            response = client.send(mail)
+            if secure:
+                context = ssl.create_default_context()
+                with smtplib.SMTP_SSL(host, port, timeout=15, context=context) as server:
+                    server.login(user, password)
+                    server.send_message(msg)
+            else:
+                with smtplib.SMTP(host, port, timeout=15) as server:
+                    server.ehlo()
+                    if server.has_extn("starttls"):
+                        server.starttls(context=ssl.create_default_context())
+                        server.ehlo()
+                    server.login(user, password)
+                    server.send_message(msg)
 
-            logger.info(f"[Mailtrap SDK] 이메일 발송 성공: {to_email}, CustomVars: {custom_variables}, Response: {response}")
+            logger.info(f"[SMTP] 이메일 발송 성공: {to_email} (host={host}:{port}, secure={secure})")
             return {
                 "sent": True,
-                "method": "mailtrap_sdk",
+                "method": "smtp",
                 "to": to_email,
-                "response": str(response),
-                "message": f"Mailtrap 공식 SDK를 통해 [{to_email}]로 훈련 이메일이 전송되었습니다."
+                "message": f"SMTP 메일 서버를 통해 [{to_email}]로 훈련 이메일이 전송되었습니다."
             }
         except Exception as e:
-            logger.error(f"[Mailtrap SDK] 전송 실패: {str(e)}")
+            logger.error(f"[SMTP] 전송 실패: {str(e)}")
             return {
                 "sent": False,
-                "method": "mailtrap_sdk",
+                "method": "smtp",
                 "error": str(e),
-                "message": f"Mailtrap SDK 전송 중 오류 발생: {str(e)}"
+                "message": f"SMTP 전송 중 오류 발생: {str(e)}"
             }
 
-    # API 토큰 미설정 시 모의 발송 (Simulation mode)
-    logger.info(f"[Mailer Simulation] MAILTRAP_API_TOKEN 미설정 모의 이메일 처리: {to_email}")
+    # SMTP 미설정 시 모의 발송 (Simulation mode)
+    logger.info(f"[Mailer Simulation] SMTP 설정 미완료로 모의 이메일 처리: {to_email}")
     return {
         "sent": True,
         "method": "simulation_mode",
         "to": to_email,
-        "message": f"[모의 전송] MAILTRAP_API_TOKEN 미설정으로 모의 전송 처리되었습니다. (수신자: {to_email})"
+        "message": f"[모의 전송] SMTP 서버 미설정으로 모의 전송 처리되었습니다. (수신자: {to_email})"
     }
-
-
-import uuid
 
 
 async def send_mail(
@@ -208,29 +267,23 @@ async def send_mail(
     template_id: str = DEFAULT_TEMPLATE_ID,
     email_token: Optional[str] = None,
     is_simulation: bool = False,
-    user_id: Optional[int] = None
+    user_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    비동기 트래킹 이메일 발송 함수 (고유 email_token 생성 및 Mailtrap SDK custom_variables 지원)
+    비동기 트래킹 이메일 발송 함수 (고유 email_token 생성 및 1x1 트래킹 픽셀 포함 SMTP 발송)
     """
     base_url = settings.BASE_URL.rstrip("/")
     if not email_token:
         email_token = f"emt_{uuid.uuid4().hex}"
-    
+
     html_body = render_email_template(
         target_name=target_name,
         target_email=to_email,
         base_url=base_url,
         email_token=email_token,
-        template_id=template_id
+        template_id=template_id,
+        is_preview=False,
     )
-
-    custom_vars = {
-        "email_token": email_token,
-        "template_id": template_id,
-        "target_name": target_name,
-        "user_id": str(user_id) if user_id else ""
-    }
 
     if is_simulation:
         return {
@@ -243,8 +296,8 @@ async def send_mail(
             "message": f"[시뮬레이션] 모의 이메일 전송이 완결되었습니다. (수신자: {to_email}, email_token: {email_token})"
         }
 
-    # asyncio.to_thread로 Mailtrap SDK 발송 함수 실행
-    result = await asyncio.to_thread(_send_mailtrap_sdk_sync, to_email, target_name, subject, html_body, custom_vars)
+    # asyncio.to_thread로 SMTP 동기 발송 함수 실행
+    result = await asyncio.to_thread(_send_smtp_sync, to_email, target_name, subject, html_body)
     result["domain"] = base_url
     result["email_token"] = email_token
     result["template_id"] = template_id

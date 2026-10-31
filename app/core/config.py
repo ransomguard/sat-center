@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
 from typing import Optional
 from pathlib import Path
 
@@ -34,12 +35,36 @@ class Settings(BaseSettings):
     # 관리자가 직접 올린 QR 코드 이미지 저장 경로 (app 외부, 볼륨 마운트 권장)
     QR_STORAGE_DIR: str = str(BASE_DIR / "data" / "qrcodes")
 
-    # Mailtrap SDK Settings
-    MAILTRAP_API_TOKEN: Optional[str] = None
-    MAILTRAP_SENDER_EMAIL: str = "ransomguard@demomailtrap.co"
-    MAILTRAP_SENDER_NAME: str = "보안인식훈련센터"
+    # SMTP Mail Server Settings
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 465
+    SMTP_SECURE: bool = True
+    SMTP_USER: Optional[str] = None
+    SMTP_PASS: Optional[str] = None
+    SMTP_SENDER_EMAIL: Optional[str] = None
+    SMTP_SENDER_NAME: str = "보안인식훈련센터"
 
     TRUSTED_IPS: str = "127.0.0.0/8"  # 쉼표 또는 공백으로 구분된 IP 목록 (ex: "127.0.0.1 192.168.0.0/24")
+
+    @field_validator("TRUSTED_IPS", mode="before")
+    @classmethod
+    def parse_trusted_ips(cls, v):
+        if not v or not str(v).strip():
+            return "127.0.0.0/8"
+        return v
+
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def parse_debug(cls, v):
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            val = v.strip().lower()
+            if val in ("true", "1", "t", "yes", "y", "debug", "development", "dev"):
+                return True
+            if val in ("false", "0", "f", "no", "n", "release", "production", "prod"):
+                return False
+        return True
 
     model_config = SettingsConfigDict(
         env_file=".env",

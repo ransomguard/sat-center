@@ -3,6 +3,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from types import SimpleNamespace
 from typing import Optional, Tuple, Dict, Any
 
 from app.core.database import get_db
@@ -22,6 +23,13 @@ from app.core.config import settings
 from app.services.tracking import record_tracks
 
 router = APIRouter(prefix="/track", tags=["Tracking & Beacons"])
+
+# 1x1 투명 GIF 바이너리 (43 bytes)
+TRANSPARENT_GIF_BYTES = (
+    b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff"
+    b"\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00"
+    b"\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+)
 
 
 async def get_registered_equipment(token: str, db: AsyncSession) -> Tuple[bool, Optional[Any], Optional[str]]:
@@ -59,19 +67,12 @@ async def resolve_target_user(
 ) -> Tuple[Optional[int], str, Optional[str], str, Dict[str, Any]]:
     """
     훈련 요청 및 Body/QueryParam에서 대상 사용자(임직원)를 탐지/조율합니다.
-    0. 로그인 신원 쿠키(rg_login) 기반 — 로그인만 되어 있으면 유형 불문 사용자 특정
-    1. email_token 기반 DB EmailDispatch 검색 (unique 토큰 매핑)
-    2. Body 또는 Query의 user_email 기반 검색 (미등록 이메일 시 user_status='unregistered' 기록)
-    3. Body의 mac_or_serial 기반 타깃 기기(Device) 검색
-    4. Request Header (X-User-Email, X-Target-User-Id) 기반 사용자 검색
+    1. email_token 기반 DB EmailDispatch 검색 (unique 토큰 매핑 최우선)
+    2. 로그인 신원 쿠키(rg_login) 기반
+    3. Body 또는 Query의 user_email 기반 검색 (미등록 이메일 시 user_status='unregistered' 기록)
+    4. Body의 mac_or_serial 기반 타깃 기기(Device) 검색
+    5. Request Header (X-User-Email, X-Target-User-Id) 기반 사용자 검색
     """
-    # 0. 로그인 신원 쿠키 우선 (로그인된 사용자가 곧 대상)
-    login_email = request.cookies.get(settings.LOGIN_COOKIE_NAME)
-    if login_email:
-        lu = (await db.execute(select(User).where(User.email == login_email))).scalar_one_or_none()
-        if lu:
-            return lu.id, lu.name, lu.email, "login_cookie", {"user_status": "registered", "user_position": lu.position}
-
     # 1. 고유 트래킹 토큰(email_token 또는 token) 기반 EmailDispatch 검색
     target_token = (
         getattr(payload, "email_token", None) or
@@ -93,12 +94,29 @@ async def resolve_target_user(
                         "email_token": target_token,
                         "template_id": dispatch.template_id
                     }
+            if dispatch.target_email:
+                u_res = await db.execute(select(User).where(User.email == dispatch.target_email))
+                u = u_res.scalar_one_or_none()
+                if u:
+                    return u.id, u.name, u.email, "email_token_dispatch_tracking", {
+                        "user_status": "registered",
+                        "user_position": u.position,
+                        "email_token": target_token,
+                        "template_id": dispatch.template_id
+                    }
             return None, f"미등록 계정 ({dispatch.target_email})", dispatch.target_email, "email_token_dispatch_tracking", {
                 "user_status": "unregistered",
                 "raw_email": dispatch.target_email,
                 "email_token": target_token,
                 "template_id": dispatch.template_id
             }
+
+    # 2. 로그인 신원 쿠키 기반
+    login_email = request.cookies.get(settings.LOGIN_COOKIE_NAME)
+    if login_email:
+        lu = (await db.execute(select(User).where(User.email == login_email))).scalar_one_or_none()
+        if lu:
+            return lu.id, lu.name, lu.email, "login_cookie", {"user_status": "registered", "user_position": lu.position}
 
     user_email = (
         getattr(payload, "user_email", None)
@@ -107,7 +125,7 @@ async def resolve_target_user(
     )
     mac_or_serial = getattr(payload, "mac_or_serial", None) or request.query_params.get("mac_or_serial")
 
-    # 2. user_email 탐지
+    # 3. user_email 탐지
     if user_email:
         u_res = await db.execute(select(User).where(User.email == user_email))
         u = u_res.scalar_one_or_none()
@@ -119,7 +137,7 @@ async def resolve_target_user(
                 "raw_email": user_email
             }
 
-    # 3. mac_or_serial 기반 타깃 기기(Device) 소유자 매핑
+    # 4. mac_or_serial 기반 타깃 기기(Device) 소유자 매핑
     if mac_or_serial:
         dev_res = await db.execute(
             select(Device).options(selectinload(Device.user)).where(
@@ -153,7 +171,7 @@ async def resolve_target_user(
                 }
             )
 
-    # 4. Request Header 기반 사용자 탐지
+    # 5. Request Header 기반 사용자 탐지
     hdr_email = request.headers.get("x-user-email") or request.headers.get("x-target-user-email")
     if hdr_email:
         u_res = await db.execute(select(User).where(User.email == hdr_email))
@@ -174,6 +192,65 @@ async def resolve_target_user(
             return u.id, u.name, u.email, "request_header_user_id", {"user_status": "registered", "user_position": u.position}
 
     return None, "미지정 사용자", None, "unresolved", {"user_status": "unidentified"}
+
+
+@router.get("/pixel")
+@router.get("/pixel/{path_token}")
+async def track_email_pixel(
+    request: Request,
+    path_token: Optional[str] = None,
+    token: Optional[str] = None,
+    email_token: Optional[str] = None,
+    user_email: Optional[str] = None,
+    is_simulation: Optional[bool] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    1. 이메일 개봉(Open) 1x1 트래킹 픽셀 수신 API
+    - 이메일 본문 내 1x1 투명 GIF 요청이 들어오면 메일을 오픈한 것으로 감지
+    - token(email_token) 기반으로 대상 사용자를 탐지하여 EMAIL_OPEN 기록 및 보안 점수(-10) 반영
+    """
+    client_ip = get_client_ip(request) or "0.0.0.0"
+    user_agent = request.headers.get("user-agent", "Unknown")
+    target_token = (token or email_token or path_token or "").strip() or None
+
+    is_registered, eq_obj, eq_name = await get_registered_equipment(target_token, db)
+    user_id, user_name, resolved_email, detection_method, user_extra = await resolve_target_user(
+        request,
+        SimpleNamespace(
+            token=target_token,
+            email_token=target_token,
+            user_email=user_email,
+            is_simulation=is_simulation,
+        ),
+        db,
+    )
+
+    if is_registered or user_id is not None or user_email or is_simulation:
+        await record_tracks(
+            db,
+            request,
+            target_token,
+            ["email_open"],
+            client_ip=client_ip,
+            user_agent=user_agent,
+            resolved_user=(user_id, user_name, resolved_email, detection_method, user_extra),
+            is_simulation=is_simulation,
+            equipment_name=eq_name or ("Test Simulation Equipment" if is_simulation else None),
+            common_extra={
+                "action": "pixel_opened",
+            },
+        )
+
+    return Response(
+        content=TRANSPARENT_GIF_BYTES,
+        media_type="image/gif",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 
 

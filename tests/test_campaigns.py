@@ -49,14 +49,18 @@ async def test_campaign_crud_flow():
 
 
 @pytest.fixture
-def mock_mailtrap_sdk(monkeypatch):
-    # 유효 토큰 설정 (캠페인 실행 전 is_mailtrap_configured 통과) + 실제 SDK 호출 차단
+def mock_smtp(monkeypatch):
+    # 유효 SMTP 설정 (캠페인 실행 전 is_smtp_configured 통과) + 실제 SMTP 호출 차단
     from app.core.config import settings
-    monkeypatch.setattr(settings, "MAILTRAP_API_TOKEN", "test_valid_token_abc123")
+    monkeypatch.setattr(settings, "SMTP_HOST", "mail.test.local")
+    monkeypatch.setattr(settings, "SMTP_PORT", 465)
+    monkeypatch.setattr(settings, "SMTP_SECURE", True)
+    monkeypatch.setattr(settings, "SMTP_USER", "admin@test.local")
+    monkeypatch.setattr(settings, "SMTP_PASS", "test_password_123")
 
-    def fake_send(to_email, target_name, subject, html_body, custom_variables=None):
-        return {"sent": True, "method": "mailtrap_sdk", "to": to_email, "message": "mocked"}
-    monkeypatch.setattr("app.core.mailer._send_mailtrap_sdk_sync", fake_send)
+    def fake_send(to_email, target_name, subject, html_body):
+        return {"sent": True, "method": "smtp", "to": to_email, "message": "mocked"}
+    monkeypatch.setattr("app.core.mailer._send_smtp_sync", fake_send)
 
 
 async def _create_campaign(ac, department="인사팀", template="naver_new_env_login"):
@@ -72,7 +76,7 @@ async def _create_campaign(ac, department="인사팀", template="naver_new_env_l
 
 
 @pytest.mark.asyncio
-async def test_campaign_uses_phishing_template_and_metrics_shape(mock_mailtrap_sdk):
+async def test_campaign_uses_phishing_template_and_metrics_shape(mock_smtp):
     """캠페인은 피싱 템플릿을 미끼로 사용하고, 목록 조회 시 집계 지표(metrics)를 포함한다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
@@ -83,7 +87,7 @@ async def test_campaign_uses_phishing_template_and_metrics_shape(mock_mailtrap_s
 
 
 @pytest.mark.asyncio
-async def test_campaign_launch_fans_out_to_department(mock_mailtrap_sdk):
+async def test_campaign_launch_fans_out_to_department(mock_smtp):
     """캠페인 실행 시 대상 부서 임직원 수만큼 피싱 메일(EmailDispatch)이 발송되고 RUNNING 전환"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
@@ -105,8 +109,8 @@ async def test_campaign_launch_fans_out_to_department(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_campaign_events_linked_and_rates(mock_mailtrap_sdk):
-    """실행된 캠페인의 토큰으로 클릭/제출 발생 시 캠페인 지표(열람/클릭/제출)에 집계된다"""
+async def test_campaign_events_linked_and_rates(mock_smtp):
+    """실행된 캠페인의 토큰으로 1x1 픽셀 개봉/클릭/제출 발생 시 캠페인 지표(열람/클릭/제출)에 집계된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         await ac.post(f"/api/v1/campaigns/{cid}/launch")
@@ -114,19 +118,22 @@ async def test_campaign_events_linked_and_rates(mock_mailtrap_sdk):
         dispatches = (await ac.get("/api/v1/emails/dispatches")).json()
         token = next(d["email_token"] for d in dispatches if d["target_email"] == "younghee.lee@company.com")
 
-        # 랜딩 클릭 + 폼 제출
+        # 1x1 픽셀 개봉 + 랜딩 클릭 + 폼 제출
+        await ac.get(f"/api/v1/track/pixel?token={token}")
         await ac.get(f"/landing/naver-login?tracks=email_open,link_click&token={token}")
         await ac.post("/api/v1/track/submit", json={"token": token, "is_simulation": False, "submitted_password": "pw12345"})
 
         stats = (await ac.get(f"/api/v1/campaigns/{cid}/stats")).json()
+        assert stats["opened"] == 1
         assert stats["clicked"] == 1
         assert stats["submitted"] == 1
+        assert stats["open_rate"] == 100.0
         assert stats["click_rate"] == 100.0
         assert stats["submit_rate"] == 100.0
 
 
 @pytest.mark.asyncio
-async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
+async def test_completed_campaign_ignores_late_events(mock_smtp):
     """종료된 캠페인의 지각 이벤트는 점수에 반영되지 않고 캠페인 클릭 집계에서도 제외된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
@@ -148,7 +155,7 @@ async def test_completed_campaign_ignores_late_events(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_campaign_target_modes(mock_mailtrap_sdk):
+async def test_campaign_target_modes(mock_smtp):
     """전체/특정 부서/특정 직원 3가지 대상 지정 방식의 발송 대상 수 검증"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 전체 직원 (시드 10명)
@@ -173,7 +180,7 @@ async def test_campaign_target_modes(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_campaign_only_dispatch_listing_excludes_sandbox(mock_mailtrap_sdk):
+async def test_campaign_only_dispatch_listing_excludes_sandbox(mock_smtp):
     """캠페인 발송 메일 목록(campaign_only)은 단건 테스트(샌드박스) 발송을 제외한다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
@@ -190,12 +197,14 @@ async def test_campaign_only_dispatch_listing_excludes_sandbox(mock_mailtrap_sdk
 
 
 @pytest.mark.asyncio
-async def test_launch_blocked_when_mailtrap_unconfigured(monkeypatch):
-    """MAILTRAP_API_TOKEN 미설정 시 캠페인 실행이 400으로 차단된다"""
+async def test_launch_blocked_when_smtp_unconfigured(monkeypatch):
+    """SMTP 설정 미완료 시 캠페인 실행이 400으로 차단된다"""
     from app.core.config import settings
-    monkeypatch.setattr(settings, "MAILTRAP_API_TOKEN", "your_mailtrap_token_here")
+    monkeypatch.setattr(settings, "SMTP_HOST", "")
+    monkeypatch.setattr(settings, "SMTP_USER", "")
+    monkeypatch.setattr(settings, "SMTP_PASS", "")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         cid = await _create_campaign(ac, "인사팀", "naver_new_env_login")
         res = await ac.post(f"/api/v1/campaigns/{cid}/launch")
         assert res.status_code == 400
-        assert "MAILTRAP_API_TOKEN" in res.json()["detail"]
+        assert "SMTP" in res.json()["detail"]

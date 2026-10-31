@@ -7,7 +7,7 @@
 ## 1. 프로젝트 개요 (Overview)
 
 RansomGuard SAT Center는 사내 임직원의 보안 인식 훈련을 종합 관리하고 수집하는 플랫폼입니다.
-이메일 개봉(`email_open`), 메일 내 링크 클릭(`link_click`), QR 코드 스캔(`qr_scan`), 로그인 폼 제출(`form_submit`), USB 러버더키 비콘(`ducky_beacon`), USB 드롭 파일 열람(`usb_drop`), 악성 Wi-Fi 접속(`wifi_connect`), 스팸 신고(`spam_complaint`) 등 다각도의 위험/대응 행위를 수집하는 백엔드(FastAPI)와 글래스모피즘 모던 대시보드 UI를 제공합니다.
+이메일 개봉(`email_open`), 메일 내 링크 클릭(`link_click`), QR 코드 스캔(`qr_scan`), 로그인 폼 제출(`form_submit`), USB 러버더키 비콘(`ducky_beacon`), USB 드롭 파일 열람(`usb_drop`), 악성 Wi-Fi 접속(`wifi_connect`) 등 다각도의 위험 행위를 수집하는 백엔드(FastAPI)와 글래스모피즘 모던 대시보드 UI를 제공합니다.
 
 ---
 
@@ -32,11 +32,10 @@ center/
 │   │       ├── users.py        # 사용자(직원) CRUD & 1:N 개인기기 연결 API
 │   │       ├── devices.py      # 사용자 개인기기 관리 API
 │   │       ├── equipments.py   # 최상위 공유 훈련 전용 장비 API (device_token 자동 발급)
-│   │       ├── tracking.py     # 위험 행위 트래킹 API (/submit, /beacon, /wifi)
+│   │       ├── tracking.py     # 위험 행위 트래킹 API (/pixel, /submit, /beacon, /wifi)
 │   │       ├── stats.py        # KPI 통계 + 이벤트 피드 조회 (user_id/campaign_id/token/equipment_id 필터, before_id 커서)
 │   │       ├── campaigns.py    # 훈련 캠페인 관리 API
 │   │       ├── emails.py       # 이메일 템플릿 미리보기/발송 이력(dispatches, before_id 커서)
-│   │       ├── webhooks.py     # Mailtrap 웹훅 (spam/unsubscribe/배송상태만 기록; open/click은 무시)
 │   │       ├── qr.py           # QR 포스터/랜딩 토큰 발급·로그 API
 │   │       ├── usb.py          # USB 드롭 단일 HTML 미리보기/다운로드 API
 │   │       └── router.py       # API v1 통합 라우터
@@ -78,7 +77,7 @@ center/
 │   │   ├── usb/                    # USB 드롭 배포용 단일 HTML (usb_drop.html)
 │   │   └── result_view.html        # 최종 결과(훈련 안내) 페이지
 │   └── main.py             # FastAPI App 엔트리포인트 및 페이지 라우트
-├── tests/                  # pytest (test_tracking.py, test_campaigns.py, test_webhooks.py 등)
+├── tests/                  # pytest (test_tracking.py, test_campaigns.py, test_email.py 등)
 ├── AGENTS.md               # 에이전트 개발 가이드 문서
 ├── README.md               # 프로젝트 기본 안내
 └── requirements.txt        # 의존성 목록
@@ -114,11 +113,11 @@ center/
 
 ### 4) HTTP 트래킹 비콘 및 유형별 전용 Body 규정
 
-- **POST 전용 트래킹 엔드포인트 (3종)** — 공통 Base DTO(`TrackingPayloadBase`: `token`, `is_simulation`) 상속:
+- **트래킹 엔드포인트**:
+  - `GET /api/v1/track/pixel`: 이메일 본문 내 1x1 투명 GIF 픽셀 요청 수신 (`token` 기반 `EmailDispatch` 및 대상 사용자 탐지 → `EMAIL_OPEN`)
   - `POST /api/v1/track/submit`: `FormSubmitPayload` (`token`, `is_simulation`, 선택적 `user_email`, `submitted_email_or_id`, `submitted_password`) → `FORM_SUBMIT`
   - `POST /api/v1/track/beacon`: `DuckyBeaconPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, `user_email`) → 장비 유형에 따라 `DUCKY_BEACON`(러버더키) 또는 `USB_DROP`(USB 드롭)
   - `POST /api/v1/track/wifi`: `WifiConnectPayload` (`token`, `is_simulation`, 선택적 `mac_or_serial`, `user_email`, `ssid`, `bssid`) → `WIFI_CONNECT`
-  - 개봉/클릭은 별도 track 엔드포인트가 없습니다. **개봉·클릭·QR 스캔은 landing/result-view 접속으로만** 집계합니다(아래 7항).
 - **러버더키/USB 비콘은 "등록된 훈련 장비"만 수집**:
   - `/track/beacon`은 `token`이 등록된 `TrainingEquipment`(`device_token` 또는 `serial_number`)와 일치할 때만 기록합니다. 미등록/토큰 없음 → `{"status":"ignored","recorded":false,"reason":"unregistered_equipment"}` 반환(기록 안 함). **단, 시뮬레이터 핑(`is_simulation=True`)은 예외로 허용**합니다.
   - 장비 유형별 이벤트 타입 분리: `equipment_type == usb_drop` → `USB_DROP`, 그 외(러버더키/기타) → `DUCKY_BEACON`. `payload_details.equipment_type`에 실제 유형을 기록합니다.
@@ -136,7 +135,7 @@ center/
 - **캠페인은 개별 메일이 아니라, 메일들을 지휘·통제하는 컨테이너(작전)**입니다. 이메일 템플릿 + 대상 부서를 묶어 생성하고, 실행(Launch) 시 대상 임직원 전원에게 토큰 포함 훈련용 이메일을 일괄 발송합니다.
 - **이메일 템플릿**: 캠페인의 `template_code`는 이메일 템플릿 ID입니다. 현재 `naver_new_env_login`(네이버 새 환경 로그인), `kakao_password_changed`(카카오 비밀번호 변경) 2종이 있으며 `app.core.mailer.AVAILABLE_TEMPLATES`로 관리됩니다. 렌더 시 수신자명·시각(`TIME`)과 함께 **위치(`LOCATION`)가 렌더마다 랜덤 주입**됩니다.
 - **대상 지정(target_type)**: 캠페인 생성 시 `target_type`으로 대상을 지정합니다 — `all`(전 직원) / `departments`(부서명 다중, `target_refs`) / `users`(User.id 다중, `target_refs`). 실행 시 해당 대상에게만 발송됩니다. `target_department`는 사람이 읽는 요약 문자열입니다.
-- **실제 발송은 캠페인에서만**: 임직원 대상 실제 발송은 캠페인 실행으로만 수행합니다. `MAILTRAP_API_TOKEN` 미설정 시 캠페인 실행은 400으로 **차단**됩니다(`is_mailtrap_configured`).
+- **실제 발송은 캠페인에서만**: 임직원 대상 실제 발송은 캠페인 실행으로만 수행합니다. SMTP 설정(`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) 미완료 시 캠페인 실행은 400으로 **차단**됩니다(`is_smtp_configured`).
 - **이메일 템플릿 미리보기**: `/emails/preview`는 **실제 발송 없는 미리보기 전용**입니다. 작성된 템플릿을 실제 메일로 전송했을 때 어떤 화면으로 보이는지 미리 확인하기 위해 사용됩니다.
 - **발송 메일 목록**: 캠페인으로 발송된 메일은 `/campaigns/sent` 탭에서 조회합니다 — `GET /api/v1/emails/dispatches?campaign_only=true` (무한 스크롤 `before_id` 커서). 메일 토큰 클릭 시 해당 메일의 관련 이벤트 로그 모달이 열립니다.
 - **실시간 수집 이벤트**: 과거 전용 터미널은 제거되었고, **종합 현황(`/dashboard`)의 "최근 감지 이벤트 피드"**가 SSE(`/api/v1/stats/stream`) 실시간 수신 + 아래로 스크롤 시 과거 이력 무한 로드(`before_id`)를 담당합니다.
@@ -148,17 +147,17 @@ center/
 
 ### 6) 이벤트 타입(`EventType`) 및 점수 모델
 
-- **이벤트 타입**: `email_open`, `link_click`, `qr_scan`, `form_submit`, `ducky_beacon`, `usb_drop`, `wifi_connect`, `spam_complaint`, `unsubscribe`.
-- **점수 모델** (`app.core`/`app.services.score_service`): 기준 점수 `BASE_SCORE = 0`(중립), **상·하한 없음**. 부호가 성향을 나타냄(음수=위험, 양수=우수). `(token, event_type)`별 **최초 1회만** 반영, 시뮬레이션·지각(`late_event`) 이벤트는 제외.
-  - 가·감점: `email_open -10`, `link_click -25`, `qr_scan -25`, `wifi_connect -30`, `ducky_beacon -40`, `usb_drop -40`, `form_submit -50`, `spam_complaint +20`, `unsubscribe 0`.
+- **이벤트 타입**: `email_open`, `link_click`, `qr_scan`, `form_submit`, `ducky_beacon`, `usb_drop`, `wifi_connect`.
+- **점수 모델** (`app.core`/`app.services.score_service`): 기준 점수 `BASE_SCORE = 0`(중립), **상·하한 없음**. 부호가 성향을 나타냄(음수=위험). `(token, event_type)`별 **최초 1회만** 반영, 시뮬레이션·지각(`late_event`) 이벤트는 제외.
+  - 감점: `email_open -10`, `link_click -25`, `qr_scan -25`, `wifi_connect -30`, `ducky_beacon -40`, `usb_drop -40`, `form_submit -50`.
 - **중복 누적 방지(멱등)**: `email_open`/`link_click`/`form_submit`은 `(token[, user_id])` 기준으로 **최초 1건만** 기록합니다. 러버더키/USB 비콘은 "등록 장비만" 수집으로 노이즈를 차단합니다.
 - **타임스탬프**: 모든 `EventLog.timestamp`는 **서버 로컬 시각**(`datetime.now`, 운영 `TZ=Asia/Seoul`) 기준입니다(UTC 혼용 제거). 한 흐름 내 순서는 **개봉 < 클릭 < 폼제출**이 되도록 명시 타임스탬프로 보정합니다.
 
-### 7) 개봉/클릭/QR 스캔 탐지 (웹훅 미사용)
+### 7) 개봉/클릭/QR 스캔 탐지
 
-- **개봉(`email_open`)·클릭(`link_click`)은 landing/result-view 실제 접속으로만 집계**합니다. Gmail 등 메일 제공자의 사전 프리페치로 거짓 개봉이 들어오는 것을 막기 위해 **Mailtrap open/click 웹훅은 무시**합니다(웹훅은 `spam`/`unsubscribe`/배송상태만 처리).
-- **클릭은 개봉을 전제**하므로 landing 접속 시 `LINK_CLICK` + `EMAIL_OPEN`을 함께(멱등) 기록합니다.
-- **result-view 직접 접근**: 메일이 landing을 거치지 않고 `/result-view?email_token=...&tracks=...`로 올 경우, result-view가 `tracks`(mail_open/mail_click/form_submit)의 미기록 이벤트를 해당 사용자로 멱등 기록합니다.
+- **개봉(`email_open`)**: 메일 본문 하단에 삽입된 1x1 투명 GIF 픽셀(`GET /api/v1/track/pixel?token=<email_token>`)이 로드될 때 `token`으로 대상 사용자를 탐지하여 기록합니다(미리보기 `/emails/preview`에서는 픽셀을 삽입하지 않아 미리보기가 개봉으로 집계되지 않음).
+- **클릭(`link_click`)**: 메일 내 링크 클릭으로 landing/result-view 접속 시 기록하며, 메일 클라이언트가 이미지를 차단한 상태에서 링크를 클릭한 경우에도 개봉(`EMAIL_OPEN`)과 클릭(`LINK_CLICK`)을 함께(멱등) 기록합니다.
+- **result-view 직접 접근**: 메일이 landing을 거치지 않고 `/result-view?email_token=...&tracks=...`로 올 경우, result-view가 `tracks`의 미기록 이벤트를 해당 사용자로 멱등 기록합니다.
 - **QR 스캔(`qr_scan`)**: QR은 포스터 공유 토큰(`qr_...`)이라 scan 시점엔 사용자 특정 불가 → landing 접속 시 `QR_SCAN`(user_id=None)으로 기록하고, 이후 같은 토큰으로 폼 제출이 들어와 사용자가 식별되면 **동일 IP의 미귀속 QR_SCAN**을 그 사용자에게 소급 귀속합니다(`app.services.qr_service.attribute_qr_scan_to_user`).
 
 ### 8) QR 포스터 · USB 드롭 · 이벤트 로그 모달 · 무한 스크롤

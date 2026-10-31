@@ -4,11 +4,11 @@ from app.main import app
 
 
 @pytest.fixture
-def mock_mailtrap_sdk(monkeypatch):
-    """실제 Mailtrap 발송을 차단"""
-    def fake_send(to_email, target_name, subject, html_body, custom_variables=None):
-        return {"sent": True, "method": "mailtrap_sdk", "to": to_email, "message": "mocked"}
-    monkeypatch.setattr("app.core.mailer._send_mailtrap_sdk_sync", fake_send)
+def mock_smtp(monkeypatch):
+    """실제 SMTP 발송을 차단"""
+    def fake_send(to_email, target_name, subject, html_body):
+        return {"sent": True, "method": "smtp", "to": to_email, "message": "mocked"}
+    monkeypatch.setattr("app.core.mailer._send_smtp_sync", fake_send)
 
 
 async def _send(ac, user_id: int) -> str:
@@ -35,7 +35,7 @@ async def test_seed_scores_reflect_events():
 
 
 @pytest.mark.asyncio
-async def test_landing_page_renders_and_scores_click(mock_mailtrap_sdk):
+async def test_landing_page_renders_and_scores_click(mock_smtp):
     """피싱 이메일 링크 랜딩 페이지가 로그인 폼을 렌더링하고, 진입(클릭) 시 사용자가 감점된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
@@ -52,7 +52,7 @@ async def test_landing_page_renders_and_scores_click(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_landing_click_is_idempotent_per_token(mock_mailtrap_sdk):
+async def test_landing_click_is_idempotent_per_token(mock_smtp):
     """동일 email_token으로 랜딩 페이지를 여러 번 열어도 클릭·개봉 감점은 각 1회만 적용된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
@@ -67,7 +67,7 @@ async def test_landing_click_is_idempotent_per_token(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_landing_form_submit_masks_password_and_scores(mock_mailtrap_sdk):
+async def test_landing_form_submit_masks_password_and_scores(mock_smtp):
     """랜딩 로그인 폼 제출 시 비밀번호가 마스킹 저장되고, 토큰으로 사용자가 탐지되어 감점된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
@@ -93,7 +93,7 @@ async def test_landing_form_submit_masks_password_and_scores(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_form_submit_idempotent_per_token(mock_mailtrap_sdk):
+async def test_form_submit_idempotent_per_token(mock_smtp):
     """동일 email_token으로 폼을 여러 번 제출해도 감점은 1회만 적용된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
@@ -109,7 +109,7 @@ async def test_form_submit_idempotent_per_token(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_landing_unregistered_token_not_scored(mock_mailtrap_sdk):
+async def test_landing_unregistered_token_not_scored(mock_smtp):
     """등록되지 않은 토큰으로 랜딩 진입 시 이벤트 기록 및 감점에서 제외된다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")
@@ -122,7 +122,7 @@ async def test_landing_unregistered_token_not_scored(mock_mailtrap_sdk):
 
 
 @pytest.mark.asyncio
-async def test_simulation_form_submit_not_scored(mock_mailtrap_sdk):
+async def test_simulation_form_submit_not_scored(mock_smtp):
     """시뮬레이터 폼 제출(is_simulation=true)은 실제 사용자 점수에 반영되지 않는다"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         await ac.post("/api/v1/users/seed")

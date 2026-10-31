@@ -41,7 +41,6 @@ class CampaignMetrics(BaseModel):
     opened: int = 0
     clicked: int = 0
     submitted: int = 0
-    reported: int = 0
     open_rate: float = 0.0
     click_rate: float = 0.0
     submit_rate: float = 0.0

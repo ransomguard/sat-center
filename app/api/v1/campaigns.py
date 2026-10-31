@@ -17,7 +17,7 @@ from app.schemas.campaign import (
     CampaignLaunchResult,
 )
 from app.services.campaign_service import launch_campaign, compute_campaign_metrics
-from app.core.mailer import is_mailtrap_configured
+from app.core.mailer import is_smtp_configured
 from app.core.events import stats_broadcaster
 
 
@@ -95,11 +95,11 @@ async def launch_campaign_endpoint(campaign_id: int, db: AsyncSession = Depends(
     if campaign.status == CampaignStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="이미 종료된 캠페인은 실행할 수 없습니다.")
 
-    # MAILTRAP_API_TOKEN 미설정 시 실제 발송이 불가하므로 실행을 중단
-    if not is_mailtrap_configured():
+    # SMTP 설정 미완료 시 실제 발송이 불가하므로 실행을 중단
+    if not is_smtp_configured():
         raise HTTPException(
             status_code=400,
-            detail="MAILTRAP_API_TOKEN이 설정되지 않아 캠페인을 실행할 수 없습니다. .env에 유효한 Mailtrap API 토큰을 설정한 뒤 다시 시도하세요."
+            detail="SMTP 메일 서버 설정(SMTP_HOST, SMTP_USER, SMTP_PASS)이 완료되지 않아 캠페인을 실행할 수 없습니다. .env에 유효한 SMTP 설정을 입력한 뒤 다시 시도하세요."
         )
 
     summary = await launch_campaign(db, campaign)

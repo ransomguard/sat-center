@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.database import init_db, get_db, AsyncSessionLocal
 from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
-from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_mailtrap_configured
+from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_smtp_configured
 from app.core.qr import qr_target_url, qr_connection_options
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password, normalize_email, default_email_domain
 from app.core.landing import landing_page_slugs, landing_brand_name
@@ -357,7 +357,7 @@ async def _render_page(
             # 시드 버튼 노출 판단용: 관리자 제외 일반 사용자(임직원) 존재 여부
             "has_members": any(not u.is_admin for u in users),
             "departments": departments,
-            "mailtrap_configured": is_mailtrap_configured(),
+            "smtp_configured": is_smtp_configured(),
             "email_templates": get_available_templates(),
             "default_template_id": DEFAULT_TEMPLATE_ID,
             "landing_pages": qr_connection_options(),

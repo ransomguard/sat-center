@@ -12,15 +12,13 @@ BASE_SCORE = 0
 
 # 이벤트 유형(EventType.value)별 가점/감점 규칙
 SCORE_RULES = {
-    "email_open": -10,       # 이메일 오픈
+    "email_open": -10,       # 이메일 오픈 (1x1 픽셀 또는 링크 클릭)
     "link_click": -25,       # 메일 내 링크 클릭
     "qr_scan": -25,          # QR 코드 스캔 (링크 클릭과 동급의 위험 유입)
     "form_submit": -50,      # 로그인 폼 제출 (계정 유출 위험)
     "ducky_beacon": -40,     # USB 러버더키 비콘 실행
     "usb_drop": -40,         # USB 드롭 파일 열람 (출처 불명 USB 연결·실행)
     "wifi_connect": -30,     # 악성 Wi-Fi 접속
-    "spam_complaint": 20,    # 스팸 메일 신고 (우수 대응)
-    "unsubscribe": 0,        # 수신 거부 (기록만, 점수 영향 없음)
 }
 
 

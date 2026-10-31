@@ -14,8 +14,6 @@ class EventType(str, enum.Enum):
     DUCKY_BEACON = "ducky_beacon"
     USB_DROP = "usb_drop"
     WIFI_CONNECT = "wifi_connect"
-    SPAM_COMPLAINT = "spam_complaint"
-    UNSUBSCRIBE = "unsubscribe"
 
 
 class EventLog(Base):

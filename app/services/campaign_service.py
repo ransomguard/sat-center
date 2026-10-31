@@ -153,7 +153,6 @@ async def compute_campaign_metrics(db: AsyncSession, campaign_id: int) -> Campai
     opened = await _distinct_targets(EventType.EMAIL_OPEN)
     clicked = await _distinct_targets(EventType.LINK_CLICK)
     submitted = await _distinct_targets(EventType.FORM_SUBMIT)
-    reported = await _distinct_targets(EventType.SPAM_COMPLAINT)
 
     def _rate(n: int) -> float:
         return round(n / total_targets * 100, 1) if total_targets else 0.0
@@ -164,7 +163,6 @@ async def compute_campaign_metrics(db: AsyncSession, campaign_id: int) -> Campai
         opened=opened,
         clicked=clicked,
         submitted=submitted,
-        reported=reported,
         open_rate=_rate(opened),
         click_rate=_rate(clicked),
         submit_rate=_rate(submitted),

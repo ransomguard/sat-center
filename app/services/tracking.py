@@ -21,7 +21,7 @@ from app.services.qr_service import (
 # tracks(액션 문자열) -> EventType. track 문자열은 EventType 값과 동일하게 사용한다.
 # (예: "email_open" -> EMAIL_OPEN, "link_click" -> LINK_CLICK)
 _TRACK_TO_EVENT = {e.value: e for e in EventType}
-# 타임스탬프 정렬용 표준 순서 (개봉 < 스캔/장치 < 클릭 < 폼제출 < 신고/구독취소)
+# 타임스탬프 정렬용 표준 순서 (개봉 < 스캔/장치 < 클릭 < 폼제출)
 _TRACK_ORDER = [
     EventType.EMAIL_OPEN.value,
     EventType.QR_SCAN.value,
@@ -30,8 +30,6 @@ _TRACK_ORDER = [
     EventType.WIFI_CONNECT.value,
     EventType.LINK_CLICK.value,
     EventType.FORM_SUBMIT.value,
-    EventType.SPAM_COMPLAINT.value,
-    EventType.UNSUBSCRIBE.value,
 ]
 
 # 사용자 탐지 결과 튜플: (user_id, user_name, user_email, detection_method, user_extra)
@@ -67,20 +65,19 @@ async def record_tracks(
     """
     모든 이벤트 로깅을 담당하는 단일 통합 함수.
 
-    landing/result-view는 물론 `/track/submit`·`/track/beacon`·`/track/wifi`,
-    Mailtrap 웹훅까지 모든 엔드포인트의 EventLog 기록이 이 함수를 거친다.
+    landing/result-view는 물론 `/track/pixel`·`/track/submit`·`/track/beacon`·`/track/wifi`까지
+    모든 엔드포인트의 EventLog 기록이 이 함수를 거친다.
     사용처는 "토큰 + 처리할 tracks(+엔드포인트별 옵션)"만 넘기면 된다.
 
     - 대상 사용자 탐지:
-        * ``resolved_user``가 주어지면 그대로 사용(트래킹/웹훅 엔드포인트의 다중 탐지 체인 결과).
-        * 없으면 내부 탐지: ① 로그인 신원 쿠키(rg_login) → ② email_token(EmailDispatch) → ③ 미식별.
+        * ``resolved_user``가 주어지면 그대로 사용(트래킹 엔드포인트의 다중 탐지 체인 결과).
+        * 없으면 내부 탐지: ① email_token(EmailDispatch) → ② 로그인 신원 쿠키(rg_login) → ③ 미식별.
     - 시뮬레이션 여부: ``is_simulation`` 지정 시 그 값(미리보기 토큰이면 항상 True),
       미지정 시 미리보기/발송(EmailDispatch) 정보로 자동 판정.
     - 캠페인 연동·지각 이벤트 판별·QR 유입 태그를 자동 반영.
     - 멱등 기록(``dedup``):
-        * ``user_ip``  — (token, type, user_id) / 익명은 (token, type, IP) 기준 1회 (landing·result-view)
+        * ``user_ip``  — (token, type, user_id) / 익명은 (token, type, IP) 기준 1회 (픽셀·landing·result-view)
         * ``user``     — (token, type, user_id) 기준 1회, 토큰 없으면 매번 기록 (폼 제출)
-        * ``event_id`` — (type, payload.event_id) 기준 1회 (웹훅 재전송 방지)
         * ``none``     — 중복 검사 없이 항상 기록 (러버더키/USB/Wi-Fi 비콘)
     - 실제(비시뮬·비지각) 이벤트가 사용자에게 기록되면 점수를 재계산한다.
     - ``attribute_qr=True``면 식별된 사용자로 같은 IP의 미귀속 QR_SCAN을 소급 귀속한다(폼 제출).
@@ -101,32 +98,50 @@ async def record_tracks(
     user_extra: Dict[str, Any] = {}
     dispatch: Optional[EmailDispatch] = None
 
+    if token:
+        dispatch = (await db.execute(
+            select(EmailDispatch).where(EmailDispatch.email_token == token)
+        )).scalar_one_or_none()
+
     if resolved_user is not None:
         user_id, user_name, user_email, method, user_extra = resolved_user
         user_extra = dict(user_extra or {})
     else:
-        login_email = _logged_in_email(request)
-        if login_email:
-            u = (await db.execute(select(User).where(User.email == login_email))).scalar_one_or_none()
-            if u:
-                user_id, user_name, user_email, method = u.id, u.name, u.email, "login_cookie"
-        if user_id is None and token:
-            dispatch = (await db.execute(
-                select(EmailDispatch).where(EmailDispatch.email_token == token)
-            )).scalar_one_or_none()
-            if dispatch:
-                user_id, user_name, user_email = dispatch.user_id, dispatch.target_name, dispatch.target_email
-                method = "email_landing"
+        if dispatch:
+            user_id, user_name, user_email = dispatch.user_id, dispatch.target_name, dispatch.target_email
+            if user_id is None and user_email:
+                u = (await db.execute(select(User).where(User.email == user_email))).scalar_one_or_none()
+                if u:
+                    user_id, user_name = u.id, u.name
+            method = "email_landing"
+        if user_id is None:
+            login_email = _logged_in_email(request)
+            if login_email:
+                u = (await db.execute(select(User).where(User.email == login_email))).scalar_one_or_none()
+                if u:
+                    user_id, user_name, user_email, method = u.id, u.name, u.email, "login_cookie"
+        if user_id is None and not user_email and request and hasattr(request, "query_params"):
+            q_email = request.query_params.get("user_email")
+            if q_email:
+                u = (await db.execute(select(User).where(User.email == q_email))).scalar_one_or_none()
+                if u:
+                    user_id, user_name, user_email, method = u.id, u.name, u.email, "query_user_email"
+                else:
+                    user_name, user_email, method = f"미등록 계정 ({q_email})", q_email, "unregistered_query_email"
 
     qr = await resolve_qr_for_token(db, token)
     is_preview = token == PREVIEW_EMAIL_TOKEN
     if method == "tracks":
         method = "qr_landing_scan" if qr else ("email_preview" if is_preview else "tracks")
 
+    req_sim = False
+    if request and hasattr(request, "query_params"):
+        req_sim = str(request.query_params.get("is_simulation") or "").strip().lower() in ("true", "1", "yes")
+
     if is_simulation is not None:
         is_sim = bool(is_simulation) or is_preview
     else:
-        is_sim = is_preview or (dispatch.is_simulation if dispatch else False)
+        is_sim = is_preview or req_sim or (dispatch.is_simulation if dispatch else False)
 
     campaign_id, is_late = await resolve_campaign_for_token(db, token)
     tmpl = (dispatch.template_id if dispatch else None) or template_id

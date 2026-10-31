@@ -115,29 +115,54 @@ async def test_include_simulation_toggle_query():
 
 
 @pytest.mark.asyncio
-async def test_mailtrap_open_webhook_tracking():
+async def test_pixel_open_tracking():
+    """1x1 트래킹 픽셀 요청 시 GIF 바이너리를 반환하고 token으로 사용자를 탐지하여 EMAIL_OPEN을 기록한다"""
+    from app.models.email_dispatch import EmailDispatch
+    from app.api.v1.tracking import TRANSPARENT_GIF_BYTES
+
+    token = "emt_pixel_open_test_123"
+    async with AsyncSessionLocal() as session:
+        session.add(EmailDispatch(
+            email_token=token,
+            user_id=2,
+            target_email="gildong.hong@company.com",
+            target_name="홍길동",
+            template_id="naver_new_env_login",
+            subject="[보안] 새 환경 로그인 알림",
+            is_simulation=False,
+            status="sent",
+        ))
+        await session.commit()
+
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # Mailtrap open 웹훅 수신 테스트
-        res_open = await ac.post("/api/v1/webhooks/mailtrap", json={
-            "event": "open",
-            "email": "admin.kim@company.com",
-            "custom_variables": {"email_token": "emt_sim_test_123"}
-        })
+        before = (await ac.get("/api/v1/users/2")).json()["security_score"]
+        res_open = await ac.get(f"/api/v1/track/pixel?token={token}")
         assert res_open.status_code == 200
-        assert res_open.json()["status"] == "success"
+        assert res_open.headers["content-type"] == "image/gif"
+        assert res_open.content == TRANSPARENT_GIF_BYTES
+
+        events = [e for e in (await ac.get(f"/api/v1/stats/events?token={token}")).json()
+                  if e["event_type"] == "email_open"]
+        assert len(events) == 1
+        assert events[0]["user_id"] == 2
+        assert (await ac.get("/api/v1/users/2")).json()["security_score"] == before - 10
 
 
 @pytest.mark.asyncio
-async def test_mailtrap_click_webhook_tracking():
+async def test_simulator_pixel_and_click_tracking():
+    """시뮬레이터 모의 1x1 픽셀 오픈 및 링크 클릭 트래킹 검증 (is_simulation=true)"""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        # Mailtrap click 웹훅 수신 테스트
-        res_click = await ac.post("/api/v1/webhooks/mailtrap", json={
-            "event": "click",
-            "email": "admin.kim@company.com",
-            "custom_variables": {"email_token": "emt_sim_test_click_123"}
-        })
+        res_open = await ac.get("/api/v1/track/pixel?token=emt_sim_test_123&user_email=admin.kim@company.com&is_simulation=true")
+        assert res_open.status_code == 200
+        assert res_open.headers["content-type"] == "image/gif"
+
+        res_click = await ac.get("/result-view?token=emt_sim_test_click_123&tracks=link_click&user_email=admin.kim@company.com&is_simulation=true")
         assert res_click.status_code == 200
-        assert res_click.json()["status"] == "success"
+
+        sim_events = (await ac.get("/api/v1/stats/events?is_simulation=true")).json()
+        tokens = {(e["token"], e["event_type"]) for e in sim_events}
+        assert ("emt_sim_test_123", "email_open") in tokens
+        assert ("emt_sim_test_click_123", "link_click") in tokens
 
 
 @pytest.mark.asyncio
