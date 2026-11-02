@@ -4,75 +4,475 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}홍보 포스터{% endblock %}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif;
             background: #eef2f7;
             display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 0;
+        }
+
+        /* 상단 심플 툴바 (iframe에서는 자동 숨김, 화면 인쇄 시 숨김) */
+        .poster-toolbar {
+            width: 100%;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .toolbar-info {
+            font-size: 0.88rem;
+            color: #94a3b8;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .toolbar-info strong {
+            color: #38bdf8;
+            font-weight: 700;
+        }
+        .btn-tb-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #0284c7;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            padding: 7px 18px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-tb-primary:hover {
+            background: #0369a1;
+        }
+
+        /* 화면 표시용 포스터 뷰 (가장 안정적인 520px A규격 비율) */
+        .poster-wrap {
+            display: flex;
             justify-content: center;
-            padding: 24px;
+            align-items: center;
+            width: 100%;
+            padding: 32px 16px;
+            flex: 1;
         }
         .poster {
             width: 100%;
             max-width: 520px;
+            min-height: 720px;
             background: {% block poster_bg %}linear-gradient(160deg, #00a000 0%, #005000 100%){% endblock %};
             color: #fff;
             border-radius: 20px;
-            overflow: hidden;
             box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
-        .poster__head { padding: 40px 36px 20px; text-align: center; }
+        .poster__head {
+            padding: 30px 32px 10px;
+            text-align: center;
+        }
         .poster__badge {
             display: inline-block; font-size: 0.85rem; font-weight: 700;
-            background: rgba(255, 255, 255, 0.2); padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+            background: rgba(255, 255, 255, 0.2); padding: 5px 14px; border-radius: 999px; margin-bottom: 12px;
         }
-        .poster__title { font-size: 2.1rem; font-weight: 800; line-height: 1.25; }
-        .poster__sub { margin-top: 14px; font-size: 1rem; opacity: 0.92; line-height: 1.5; }
+        .poster__title {
+            font-size: 2.2rem;
+            font-weight: 800;
+            line-height: 1.25;
+            letter-spacing: -0.02em;
+        }
+        .poster__sub {
+            margin-top: 10px;
+            font-size: 1.02rem;
+            opacity: 0.92;
+            line-height: 1.5;
+        }
         .poster__qr {
-            margin: 24px 36px; background: #fff; border-radius: 16px; padding: 24px;
-            display: flex; flex-direction: column; align-items: center; gap: 12px;
+            margin: 10px 24px;
+            background: #fff;
+            border-radius: 20px;
+            padding: 24px 24px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 12px 32px rgba(0,0,0,0.15);
         }
-        .poster__qr img { width: 240px; height: 240px; display: block; }
-        .poster__qr p { color: #0f172a; font-weight: 700; font-size: 1.05rem; }
+        .poster__qr img {
+            width: 310px;
+            height: 310px;
+            max-width: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .poster__qr p {
+            color: #0f172a;
+            font-weight: 800;
+            font-size: 1.15rem;
+            margin-top: 2px;
+        }
         .poster__foot {
-            padding: 16px 36px 30px; text-align: center; font-size: 0.82rem; opacity: 0.85;
+            padding: 10px 32px 24px;
+            text-align: center;
+            font-size: 0.86rem;
+            opacity: 0.88;
+        }
+
+        /* 인쇄 (Print) 규격 - A4, A3, B4 등 어떠한 용지로 출력하더라도 완벽한 비례로 100% 꽉 채움 */
+        @media print {
+            @page {
+                margin: 0 !important;
+            }
+            *, *::before, *::after {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+                width: 100% !important;
+                height: 100% !important;
+            }
+            .poster-toolbar, .no-print {
+                display: none !important;
+            }
+            .poster-wrap {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100vw !important;
+                height: 100vh !important;
+                min-height: 100vh !important;
+                display: flex !important;
+                align-items: stretch !important;
+                justify-content: stretch !important;
+            }
+            .poster {
+                width: 100vw !important;
+                height: 100vh !important;
+                max-width: none !important;
+                aspect-ratio: auto !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                margin: 0 !important;
+                padding: 4.5vh 5vw 3.8vh !important;
+                box-sizing: border-box !important;
+                page-break-inside: avoid !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                align-items: center !important;
+                text-align: center !important;
+            }
+            .poster__head {
+                padding: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+            }
+            .poster__badge {
+                font-size: min(2vh, 1.8vw) !important;
+                padding: 0.7vh 2.4vw !important;
+                margin-bottom: 1.5vh !important;
+            }
+            .poster__title {
+                font-size: min(4.8vh, 5.5vw) !important;
+                line-height: 1.25 !important;
+            }
+            .poster__sub {
+                font-size: min(2.1vh, 2.4vw) !important;
+                margin-top: 1.2vh !important;
+                line-height: 1.45 !important;
+            }
+            .poster__qr {
+                margin: auto 0 !important;
+                padding: min(2.8vh, 3.2vw) !important;
+                border-radius: min(2.4vh, 2.6vw) !important;
+                box-shadow: none !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+            }
+            .poster__qr img {
+                width: min(42vh, 60vw) !important;
+                height: min(42vh, 60vw) !important;
+                object-fit: contain !important;
+            }
+            .poster__qr p {
+                font-size: min(2.6vh, 2.8vw) !important;
+                margin-top: 1.4vh !important;
+                font-weight: 800 !important;
+            }
+            .poster__foot {
+                padding: 0 !important;
+                font-size: min(1.8vh, 1.9vw) !important;
+                opacity: 0.88 !important;
+            }
         }
     </style>
+    <div style="display:none;">{% block qr_logo_type %}security{% endblock %}</div>
     {% block extra_head %}{% endblock %}
 </head>
 <body>
-    <div class="poster">
-        <div class="poster__head">
-            <div class="poster__badge">{% block badge %}{% endblock %}</div>
-            <div class="poster__title">{% block poster_title %}{% endblock %}</div>
-            <p class="poster__sub">{% block sub %}{% endblock %}</p>
+    <div class="poster-toolbar no-print" id="posterToolbar">
+        <div class="toolbar-info">
+            <i class="fa-solid fa-print" style="color:#38bdf8;"></i>
+            <span><strong>포스터 출력 안내</strong> · A4, A3, B4 등 선택하신 모든 용지에 맞춰 여백 없이 최적 비율로 자동 출력됩니다.</span>
         </div>
-        <div class="poster__qr">
-            <img id="posterQr" alt="{% block qr_alt %}QR 코드{% endblock %}">
-            <p>{% block qr_caption %}QR 스캔 후 로그인{% endblock %}</p>
+        <button type="button" class="btn-tb-primary" onclick="printPoster()">
+            <i class="fa-solid fa-print"></i> 포스터 인쇄 (여백 없음)
+        </button>
+    </div>
+
+    <div class="poster-wrap">
+        <div class="poster" id="posterBox">
+            <div class="poster__head">
+                <div class="poster__badge">{% block badge %}{% endblock %}</div>
+                <div class="poster__title">{% block poster_title %}{% endblock %}</div>
+                <p class="poster__sub">{% block sub %}{% endblock %}</p>
+            </div>
+            <div class="poster__qr">
+                <img id="posterQr" alt="{% block qr_alt %}QR 코드{% endblock %}">
+                <p>{% block qr_caption %}QR 스캔 후 로그인{% endblock %}</p>
+            </div>
+            <div class="poster__foot">{% block foot %}{% endblock %}</div>
         </div>
-        <div class="poster__foot">{% block foot %}{% endblock %}</div>
     </div>
 
     <div id="qrTmp" style="display:none;"></div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
+        // iframe 내부 임베드 여부 확인 (대시보드 미리보기 등)
+        var isEmbedded = (window.self !== window.top);
+        if (isEmbedded) {
+            var tb = document.getElementById('posterToolbar');
+            if (tb) tb.style.display = 'none';
+            document.body.style.minHeight = 'auto';
+        }
+
+        // 인쇄 트리거 (중복 방지 락 적용)
+        var _posterIsPrinting = false;
+        function printPoster() {
+            if (_posterIsPrinting) return;
+            _posterIsPrinting = true;
+            setTimeout(function() { _posterIsPrinting = false; }, 1200);
+            window.print();
+        }
+
+        // 부모 창(대시보드)으로부터 인쇄 메시지 수신
+        window.addEventListener('message', function(ev) {
+            if (!ev.data) return;
+            if (ev.data.type === 'PRINT_POSTER') {
+                printPoster();
+            }
+        });
+
+        // 초고해상도 브랜디드 QR 생성 (800x800 + CorrectLevel.H + 중앙 맞춤 로고)
         (function () {
             var qrImg = {{ (qr_img or '') | tojson }};
             var url = {{ (url or '') | tojson }};
+            var brandType = {{ (self.qr_logo_type() if self.qr_logo_type is defined else 'security') | trim | tojson }};
             var target = document.getElementById('posterQr');
             if (qrImg) { target.src = qrImg; return; }   // 저장된 QR 이미지 직접 삽입
             if (!url) return;
             var tmp = document.getElementById('qrTmp');
-            new QRCode(tmp, { text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+
+            // High(H) 레벨 적용: 데이터 영역의 최대 30%까지 로고가 차지해도 스캔 100% 정상 인식
+            new QRCode(tmp, { text: url, width: 800, height: 800, correctLevel: QRCode.CorrectLevel.H });
+
             setTimeout(function () {
                 var canvas = tmp.querySelector('canvas');
-                var img = tmp.querySelector('img');
-                var src = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
-                if (src) target.src = src;
-            }, 150);
+                if (canvas) {
+                    drawQrCenterLogo(canvas, brandType);
+                    target.src = canvas.toDataURL('image/png');
+                } else {
+                    var img = tmp.querySelector('img');
+                    if (img) target.src = img.src;
+                }
+                if (isEmbedded) {
+                    try { window.parent.postMessage({ type: 'POSTER_LOADED' }, '*'); } catch (e) {}
+                }
+            }, 160);
         })();
+
+        // QR 중앙에 브랜드 맞춤 로고를 합성하는 렌더러
+        function drawQrCenterLogo(canvas, brandType) {
+            var ctx = canvas.getContext('2d');
+            var w = canvas.width;
+            var h = canvas.height;
+            var size = Math.round(w * 0.22); // 800px 기준 176px (가장 안정적인 22% 비율)
+            var x = (w - size) / 2;
+            var y = (h - size) / 2;
+            var r = Math.round(size * 0.24);
+
+            // 1. 외곽 흰색 보호 패딩 (QR 코드 데이터 패턴과의 안전 간격 확보)
+            var pad = Math.round(size * 0.12);
+            var bgSize = size + pad * 2;
+            var bgX = x - pad;
+            var bgY = y - pad;
+            var bgR = r + Math.round(pad * 0.5);
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = '#ffffff';
+            _roundRect(ctx, bgX, bgY, bgSize, bgSize, bgR);
+            ctx.fill();
+            ctx.restore();
+
+            // 2. 브랜드별 배경 및 심볼 벡터 드로잉
+            if (brandType === 'naver') {
+                // 네이버 시그니처 그린
+                ctx.fillStyle = '#03C75A';
+                _roundRect(ctx, x, y, size, size, r);
+                ctx.fill();
+
+                // 네이버 화이트 'N'
+                ctx.fillStyle = '#ffffff';
+                var nW = size * 0.52;
+                var nH = size * 0.58;
+                var nX = x + (size - nW) / 2;
+                var nY = y + (size - nH) / 2;
+                var barW = nW * 0.28;
+
+                ctx.beginPath();
+                ctx.moveTo(nX, nY);
+                ctx.lineTo(nX + barW, nY);
+                ctx.lineTo(nX + nW - barW, nY + nH - barW * 1.1);
+                ctx.lineTo(nX + nW - barW, nY);
+                ctx.lineTo(nX + nW, nY);
+                ctx.lineTo(nX + nW, nY + nH);
+                ctx.lineTo(nX + nW - barW, nY + nH);
+                ctx.lineTo(nX + barW, nY + barW * 1.1);
+                ctx.lineTo(nX + barW, nY + nH);
+                ctx.lineTo(nX, nY + nH);
+                ctx.closePath();
+                ctx.fill();
+            } else if (brandType === 'kakao') {
+                // 카카오 옐로우
+                ctx.fillStyle = '#FEE500';
+                _roundRect(ctx, x, y, size, size, r);
+                ctx.fill();
+
+                // 카카오 말풍선 심볼 (#3C1E1E)
+                ctx.fillStyle = '#3C1E1E';
+                var cx = x + size / 2;
+                var cy = y + size * 0.46;
+                var rx = size * 0.32;
+                var ry = size * 0.26;
+
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 말풍선 꼬리
+                ctx.beginPath();
+                ctx.moveTo(cx - rx * 0.4, cy + ry * 0.7);
+                ctx.lineTo(cx - rx * 0.75, cy + ry * 1.45);
+                ctx.lineTo(cx - rx * 0.05, cy + ry * 0.95);
+                ctx.closePath();
+                ctx.fill();
+            } else if (brandType === 'wifi') {
+                // 블루 그라데이션
+                var grad = ctx.createLinearGradient(x, y, x + size, y + size);
+                grad.addColorStop(0, '#0ea5e9');
+                grad.addColorStop(1, '#2563eb');
+                ctx.fillStyle = grad;
+                _roundRect(ctx, x, y, size, size, r);
+                ctx.fill();
+
+                // Wi-Fi 전파 부채꼴 아크 (화이트)
+                ctx.strokeStyle = '#ffffff';
+                ctx.fillStyle = '#ffffff';
+                ctx.lineWidth = Math.round(size * 0.08);
+                ctx.lineCap = 'round';
+                var wcx = x + size / 2;
+                var wcy = y + size * 0.72;
+
+                // 외부 아크
+                ctx.beginPath();
+                ctx.arc(wcx, wcy, size * 0.42, Math.PI * 1.25, Math.PI * 1.75);
+                ctx.stroke();
+
+                // 중간 아크
+                ctx.beginPath();
+                ctx.arc(wcx, wcy, size * 0.27, Math.PI * 1.25, Math.PI * 1.75);
+                ctx.stroke();
+
+                // 중심 점 (Dot)
+                ctx.beginPath();
+                ctx.arc(wcx, wcy - size * 0.02, size * 0.08, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // 기본 보안 방패 로고
+                var sGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+                sGrad.addColorStop(0, '#0284c7');
+                sGrad.addColorStop(1, '#0369a1');
+                ctx.fillStyle = sGrad;
+                _roundRect(ctx, x, y, size, size, r);
+                ctx.fill();
+
+                // 방패 아웃라인
+                ctx.strokeStyle = '#ffffff';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+                ctx.lineWidth = Math.round(size * 0.07);
+                ctx.lineJoin = 'round';
+                var sx = x + size / 2;
+                var sy = y + size * 0.22;
+                var sw = size * 0.30;
+                var sh = size * 0.56;
+
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(sx + sw, sy + sh * 0.15);
+                ctx.lineTo(sx + sw, sy + sh * 0.55);
+                ctx.quadraticCurveTo(sx + sw * 0.8, sy + sh, sx, sy + sh * 1.05);
+                ctx.quadraticCurveTo(sx - sw * 0.8, sy + sh, sx - sw, sy + sh * 0.55);
+                ctx.lineTo(sx - sw, sy + sh * 0.15);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // 체크 심볼
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = Math.round(size * 0.07);
+                ctx.beginPath();
+                ctx.moveTo(sx - sw * 0.35, sy + sh * 0.5);
+                ctx.lineTo(sx - sw * 0.05, sy + sh * 0.7);
+                ctx.lineTo(sx + sw * 0.45, sy + sh * 0.35);
+                ctx.stroke();
+            }
+        }
+
+        function _roundRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
     </script>
 </body>
 </html>

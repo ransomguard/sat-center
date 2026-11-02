@@ -31,4 +31,5 @@ def qr_target_url(page_slug: str, token: str) -> str:
         base = settings.BASE_URL.rstrip("/")
         return f"{base}/result-view?tracks=qr_scan&download_notice_file=true&token={token}"
     landing_base = lookalike_base_for_landing(page_slug)
-    return f"{landing_base}?tracks=qr_scan&token={token}"
+    sep = "&" if "?" in landing_base else "?"
+    return f"{landing_base}{sep}tracks=qr_scan&token={token}"

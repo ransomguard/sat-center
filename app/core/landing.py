@@ -11,6 +11,11 @@ from typing import List, Dict, Optional
 _LANDING_PAGES: Dict[str, str] = {
     "naver-login": "네이버 로그인",
     "kakao-login": "카카오 로그인",
+    "wifi-register": "무료 Wi-Fi 회원가입",
+}
+
+_BRAND_OVERRIDE: Dict[str, str] = {
+    "wifi-register": "무료 Wi-Fi",
 }
 
 
@@ -19,7 +24,9 @@ def landing_page_slugs() -> List[str]:
 
 
 def landing_brand_name(slug: str) -> Optional[str]:
-    """slug에 대응하는 사칭 브랜드 표시명(예: 네이버/카카오) 반환. 없으면 None."""
+    """slug에 대응하는 사칭 브랜드 표시명(예: 네이버/카카오/무료 Wi-Fi) 반환. 없으면 None."""
+    if slug in _BRAND_OVERRIDE:
+        return _BRAND_OVERRIDE[slug]
     parts = (_LANDING_PAGES.get(slug) or "").split()  # "네이버 로그인" -> ["네이버", "로그인"]
     return parts[0] if parts else None
 

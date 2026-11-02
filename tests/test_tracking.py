@@ -48,7 +48,8 @@ async def test_dashboard_requires_admin_login():
 
         # 관리자 쿠키 → 정상 접근
         email = await _make_admin()
-        res2 = await ac.get("/dashboard", cookies={"rg_login": email})
+        ac.cookies.set("rg_login", email)
+        res2 = await ac.get("/dashboard")
         assert res2.status_code == 200
         assert "RansomGuard" in res2.text
 
@@ -61,7 +62,8 @@ async def test_scalar_and_swagger_require_admin():
         assert (await ac.get("/swagger")).status_code == 302
 
         email = await _make_admin()
-        scalar_res = await ac.get("/scalar", cookies={"rg_login": email})
+        ac.cookies.set("rg_login", email)
+        scalar_res = await ac.get("/scalar")
         assert scalar_res.status_code == 200
         assert "scalar" in scalar_res.text.lower()
 
@@ -756,7 +758,8 @@ async def test_wifi_dedicated_page_and_event_type_filter():
     """
     email = await _make_admin("wifi_admin@test.local")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        page_res = await ac.get("/wifi", cookies={"rg_login": email})
+        ac.cookies.set("rg_login", email)
+        page_res = await ac.get("/wifi")
         assert page_res.status_code == 200
         assert "Wi-Fi 접속 로그" in page_res.text
         assert "wifiEventLogTableBody" in page_res.text
@@ -882,3 +885,23 @@ async def test_form_submit_error_msg_behavior():
         assert script_res.status_code == 200
         assert 'searchParams.delete("error_msg")' in script_res.text
         assert 'searchParams.delete("error")' in script_res.text
+
+
+@pytest.mark.asyncio
+async def test_poster_paper_sizes_and_print_toolbar():
+    """포스터 페이지(/poster/{slug})에서 여백 없는 인쇄(@page margin: 0), 반응형 비례 단위, 고해상도 QR 생성이 정상 렌더링된다."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        res = await ac.get("/poster/naver-sso")
+        assert res.status_code == 200
+        html = res.text
+        assert "포스터 출력 안내" in html
+        assert "포스터 인쇄 (여백 없음)" in html
+        assert "margin: 0 !important" in html
+        assert "min(" in html
+        assert "vh" in html
+        assert "800" in html  # 초고해상도 QR 생성 (width: 800)
+
+        # wifi-event 포스터도 확인
+        res_wifi = await ac.get("/poster/wifi-event")
+        assert res_wifi.status_code == 200
+        assert "고속 무료 Wi-Fi" in res_wifi.text

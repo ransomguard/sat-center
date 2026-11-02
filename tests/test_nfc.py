@@ -195,7 +195,8 @@ async def test_nfc_dashboard_page():
         assert res_guest.headers["location"] == "/login"
 
         # 관리자 인증 시 200 OK 및 템플릿 렌더링
-        res_admin = await ac.get("/nfc", cookies={"rg_login": admin_email})
+        ac.cookies.set("rg_login", admin_email)
+        res_admin = await ac.get("/nfc")
         assert res_admin.status_code == 200
         assert "NFC 디지털 명함" in res_admin.text
         assert "nfcCardSelector" in res_admin.text

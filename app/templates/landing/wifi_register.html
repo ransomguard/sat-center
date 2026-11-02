@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="robots" content="noindex, nofollow"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>고속 무료 Wi-Fi 인증 센터</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        :root {
+            --primary: #0284c7;
+            --primary-hover: #0369a1;
+            --primary-light: #e0f2fe;
+            --bg-page: #0f172a;
+            --bg-card: #1e293b;
+            --bg-input: #0f172a;
+            --border-color: #334155;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+            --text-muted: #64748b;
+            --accent-green: #10b981;
+            --radius: 12px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-page);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(14, 165, 233, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(37, 99, 235, 0.12) 0px, transparent 50%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .portal-container {
+            width: 100%;
+            max-width: 440px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+            overflow: hidden;
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .portal-header {
+            padding: 1.75rem 1.5rem 1.25rem;
+            text-align: center;
+            background: linear-gradient(180deg, rgba(14, 165, 233, 0.08) 0%, transparent 100%);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .wifi-icon-badge {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 0.9rem;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 1.75rem;
+            box-shadow: 0 0 20px rgba(14, 165, 233, 0.4);
+            position: relative;
+        }
+
+        .wifi-icon-badge::after {
+            content: '';
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: var(--accent-green);
+            border: 2px solid var(--bg-card);
+            border-radius: 50%;
+            bottom: 2px;
+            right: 2px;
+        }
+
+        .portal-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 0.3rem;
+            letter-spacing: -0.02em;
+        }
+
+        .portal-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 0.2rem 0.65rem;
+            border-radius: 999px;
+            background: rgba(14, 165, 233, 0.15);
+            color: #38bdf8;
+            border: 1px solid rgba(14, 165, 233, 0.3);
+            margin-bottom: 0.6rem;
+        }
+
+        .portal-notice-box {
+            margin: 1.1rem 1.25rem 0;
+            padding: 0.85rem 1rem;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(14, 165, 233, 0.25);
+            border-left: 4px solid #0ea5e9;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            line-height: 1.45;
+            color: #e2e8f0;
+            text-align: left;
+        }
+
+        .portal-notice-box strong {
+            color: #38bdf8;
+        }
+
+        /* Tabs */
+        .portal-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(15, 23, 42, 0.4);
+            margin-top: 1rem;
+        }
+
+        .portal-tab-btn {
+            flex: 1;
+            padding: 0.85rem 0.5rem;
+            background: transparent;
+            border: none;
+            color: var(--text-sub);
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            outline: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+        }
+
+        .portal-tab-btn:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .portal-tab-btn.active {
+            color: #38bdf8;
+            background: var(--bg-card);
+        }
+
+        .portal-tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: #0ea5e9;
+            box-shadow: 0 0 8px #0ea5e9;
+        }
+
+        .tab-panel {
+            padding: 1.5rem;
+            display: none;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        /* Form elements */
+        .form-group {
+            margin-bottom: 1rem;
+            text-align: left;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 0.35rem;
+        }
+
+        .form-label .required {
+            color: #f87171;
+            margin-left: 2px;
+        }
+
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 0.85rem;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            pointer-events: none;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 0.72rem 0.85rem 0.72rem 2.4rem;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-main);
+            font-size: 0.9rem;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            outline: none;
+        }
+
+        .form-input:focus {
+            border-color: #0ea5e9;
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2);
+        }
+
+        .form-input::placeholder {
+            color: var(--text-muted);
+            font-size: 0.84rem;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        .form-checkbox-label {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+            color: var(--text-sub);
+            cursor: pointer;
+            margin: 1.1rem 0;
+            line-height: 1.4;
+            user-select: none;
+        }
+
+        .form-checkbox-label input[type="checkbox"] {
+            margin-top: 0.15rem;
+            accent-color: #0ea5e9;
+            cursor: pointer;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 0.85rem;
+            border-radius: 8px;
+            border: none;
+            background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: transform 0.15s, box-shadow 0.2s, opacity 0.2s;
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+        }
+
+        .submit-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(14, 165, 233, 0.45);
+        }
+
+        .submit-btn:active {
+            transform: translateY(0);
+        }
+
+        .portal-footer {
+            padding: 1rem 1.5rem;
+            background: rgba(15, 23, 42, 0.5);
+            border-top: 1px solid var(--border-color);
+            text-align: center;
+            font-size: 0.74rem;
+            color: var(--text-muted);
+        }
+
+        .security-tags {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            margin-bottom: 0.4rem;
+            color: #94a3b8;
+        }
+
+        .security-tags span {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="portal-container">
+        <!-- Portal Header -->
+        <header class="portal-header">
+            <div class="wifi-icon-badge">
+                <i class="fa-solid fa-wifi"></i>
+            </div>
+            <div class="portal-badge">
+                <i class="fa-solid fa-shield-halved"></i> 고속 Wi-Fi 인증 포털
+            </div>
+            <h1 class="portal-title">Enterprise Guest Wi-Fi</h1>
+            <p style="font-size: 0.82rem; color: var(--text-sub);">고속 무선 인터넷 접속 센터</p>
+        </header>
+
+        <!-- 핵심 안내 문구 -->
+        <div class="portal-notice-box">
+            <i class="fa-solid fa-circle-exclamation" style="color: #38bdf8; margin-right: 0.35rem;"></i>
+            <strong>와이파이를 이용하시려면 로그인이 필요합니다.</strong>
+            <div style="margin-top: 0.25rem; color: #cbd5e1;">
+                계정이 없으신 경우 <strong>간편 회원가입</strong>을 완료하시면 인증 후 즉시 무료 Wi-Fi에 연결됩니다.
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="portal-tabs">
+            <button type="button" class="portal-tab-btn active" id="btnTabRegister" onclick="switchPortalTab('register')">
+                <i class="fa-solid fa-user-plus"></i> 신규 회원가입
+            </button>
+            <button type="button" class="portal-tab-btn" id="btnTabLogin" onclick="switchPortalTab('login')">
+                <i class="fa-solid fa-arrow-right-to-bracket"></i> 기존 계정 로그인
+            </button>
+        </div>
+
+        <!-- Tab 1: 회원가입 (기본 활성) -->
+        <div class="tab-panel active" id="panelRegister">
+            <form id="frmWifiRegister" autocomplete="off" onsubmit="handleLandingFormSubmit(event, 'email', 'password')">
+                <div class="form-group">
+                    <label class="form-label" for="reg_email">이메일 또는 계정 ID<span class="required">*</span></label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-envelope input-icon"></i>
+                        <input type="text" id="reg_email" name="email" class="form-input" placeholder="user@company.com" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="reg_password">비밀번호<span class="required">*</span></label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-lock input-icon"></i>
+                            <input type="password" id="reg_password" name="password" class="form-input" placeholder="8자 이상" minlength="4" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="reg_confirm_pw">비밀번호 확인<span class="required">*</span></label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-check-double input-icon"></i>
+                            <input type="password" id="reg_confirm_pw" name="password_confirm" class="form-input" placeholder="재입력" required>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="reg_phone">휴대폰 번호</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-mobile-screen input-icon"></i>
+                        <input type="tel" id="reg_phone" name="phone" class="form-input" placeholder="010-1234-5678">
+                    </div>
+                </div>
+
+                <label class="form-checkbox-label">
+                    <input type="checkbox" id="reg_terms" name="agree_terms" required checked>
+                    <span>무선 Wi-Fi 보안 운영 규정 및 개인정보 수집·이용에 동의합니다. (필수)</span>
+                </label>
+
+                <button type="submit" class="submit-btn" id="btnSubmitRegister">
+                    <i class="fa-solid fa-wifi"></i> 회원가입 및 Wi-Fi 즉시 연결
+                </button>
+            </form>
+        </div>
+
+        <!-- Tab 2: 기존 로그인 -->
+        <div class="tab-panel" id="panelLogin">
+            <form id="frmWifiLogin" autocomplete="off" onsubmit="handleLandingFormSubmit(event, 'login_id', 'login_pw')">
+                <div class="form-group">
+                    <label class="form-label" for="login_id">등록된 이메일 또는 사번 ID<span class="required">*</span></label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-user-check input-icon"></i>
+                        <input type="text" id="login_id" name="login_id" class="form-input" placeholder="user@company.com" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="login_pw">비밀번호<span class="required">*</span></label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-lock input-icon"></i>
+                        <input type="password" id="login_pw" name="login_pw" class="form-input" placeholder="비밀번호 입력" required>
+                    </div>
+                </div>
+
+                <label class="form-checkbox-label">
+                    <input type="checkbox" id="login_stay" name="remember_login" checked>
+                    <span>이 단말기에서 자동 접속 인증 유지</span>
+                </label>
+
+                <button type="submit" class="submit-btn" id="btnSubmitLogin">
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Wi-Fi 로그인 및 접속
+                </button>
+            </form>
+        </div>
+
+        <!-- Footer -->
+        <footer class="portal-footer">
+            <div class="security-tags">
+                <span><i class="fa-solid fa-lock"></i> WPA3-Enterprise</span>
+                <span>•</span>
+                <span><i class="fa-solid fa-shield-virus"></i> 안전한 네트워크</span>
+            </div>
+            <div>정보보안팀 네트워크 관제센터 · 문의: security@company.com</div>
+        </footer>
+    </div>
+
+    <script>
+        function switchPortalTab(tabName) {
+            const isReg = tabName === 'register';
+            document.getElementById('panelRegister').classList.toggle('active', isReg);
+            document.getElementById('panelLogin').classList.toggle('active', !isReg);
+            document.getElementById('btnTabRegister').classList.toggle('active', isReg);
+            document.getElementById('btnTabLogin').classList.toggle('active', !isReg);
+        }
+    </script>
+    {% include "scripts/form_submit.html" %}
+</body>
+</html>
+

@@ -15,7 +15,7 @@ from typing import List, Dict
 POSTERS: Dict[str, str] = {
     "naver-sso": "네이버 간편로그인 전환 포스터",
     "kakao-sso": "카카오 간편로그인 전환 포스터",
-    "wifi-event": "사내 무료 Wi-Fi 이벤트 포스터",
+    "wifi-event": "무료 Wi-Fi 이벤트 포스터",
 }
 
 

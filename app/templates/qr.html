@@ -96,13 +96,25 @@
 
     <!-- 하단: 결과 / 미리보기 -->
     <div class="glass-card" style="display:flex; flex-direction:column;">
-        <h4 style="font-size:1rem; margin-bottom:1rem;"><i class="fa-solid fa-image" style="color: var(--secondary); margin-right: 0.5rem;"></i>생성 결과</h4>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+            <div>
+                <h4 style="font-size:1rem; margin:0;"><i class="fa-solid fa-image" style="color: var(--secondary); margin-right: 0.5rem;"></i>포스터 미리보기 & 인쇄</h4>
+                <p style="font-size:0.78rem; color:var(--text-sub); margin:0.25rem 0 0;">인쇄 시 A4·A3·B4 등 어떤 용지든 자동으로 용지 비율에 맞춰 여백 없이 출력됩니다.</p>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <a id="qrPosterLink" class="btn btn-secondary btn-sm" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> 포스터 새 탭</a>
+                <button type="button" class="btn btn-primary btn-sm" onclick="printPosterFromDashboard()"><i class="fa-solid fa-print"></i> 포스터 인쇄 (여백 없음)</button>
+            </div>
+        </div>
 
         <div id="qrResult" style="display:none;">
             <!-- 랜딩 모드 전용: 원본 QR + 토큰 + URL -->
             <div id="qrLandingExtra">
                 <div style="display:flex; gap:1.25rem; align-items:flex-start; flex-wrap:wrap; margin-bottom:1rem;">
-                    <div id="qrImageBox" style="width:180px; height:180px; flex-shrink:0; background:#fff; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:10px;"></div>
+                    <div id="qrImageBox" style="width:180px; height:180px; flex-shrink:0; background:#fff; border-radius:12px; display:flex; align-items:center; justify-content:center; padding:10px; box-shadow:0 4px 16px rgba(0,0,0,0.15); overflow:hidden;">
+                        <img id="qrMainImg" alt="QR 코드" style="width:160px; height:160px; object-fit:contain; display:block;">
+                    </div>
                     <div style="flex:1; min-width:240px;">
                         <div style="font-size:0.75rem; color:var(--text-sub); margin-bottom:0.25rem;">QR 전용 토큰</div>
                         <div id="qrTokenText" style="font-family:monospace; font-size:0.82rem; color:#fff; word-break:break-all; margin-bottom:0.9rem;">-</div>
@@ -119,10 +131,7 @@
 
             <!-- 공통: 포스터(QR 삽입됨) -->
             <div id="qrResultInfo" style="font-size:0.82rem; color:var(--text-sub); margin-bottom:0.5rem;"></div>
-            <div style="margin-bottom:0.6rem;">
-                <a id="qrPosterLink" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-image"></i> 포스터 열기</a>
-            </div>
-            <iframe id="qrPosterPreview" title="포스터(QR 삽입)" scrolling="no" onload="resizePosterIframe(this)" style="width:100%; height:460px; border:1px solid var(--border-color); border-radius:10px; background:#fff; overflow:hidden;"></iframe>
+            <iframe id="qrPosterPreview" title="포스터(QR 삽입)" scrolling="no" onload="resizePosterIframe(this)" style="width:100%; min-height:820px; height:820px; border:1px solid var(--border-color); border-radius:10px; background:#fff; display:block;"></iframe>
         </div>
 
         <!-- 생성 전: 선택한 포스터 미리보기 -->
@@ -131,7 +140,7 @@
                 포스터 미리보기 <span id="qrPreviewHint" style="opacity:0.75;">(QR 코드는 <b>생성</b> 시 삽입됩니다)</span>
             </div>
             <iframe id="qrPreviewIframe" title="포스터 미리보기" scrolling="no" onload="resizePosterIframe(this)"
-                    style="width:100%; height:460px; border:1px solid var(--border-color); border-radius:10px; background:#fff; overflow:hidden;"></iframe>
+                    style="width:100%; min-height:820px; height:820px; border:1px solid var(--border-color); border-radius:10px; background:#fff; display:block;"></iframe>
         </div>
     </div>
 </div>
@@ -173,6 +182,7 @@
 {% endblock %}
 
 {% block scripts %}
+<div id="qrTmpGen" style="display:none;"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
   function switchQrTab(tabName) {
@@ -222,6 +232,34 @@
     if (token) q.set('token', token);
     const qs = q.toString();
     return `/poster/${encodeURIComponent(poster)}${qs ? '?' + qs : ''}`;
+  }
+
+  let _isPrinting = false;
+  function printPosterFromDashboard() {
+    if (_isPrinting) return;
+    _isPrinting = true;
+    setTimeout(() => { _isPrinting = false; }, 1200);
+
+    const isResult = (document.getElementById('qrResult').style.display !== 'none');
+    const targetIframe = isResult
+      ? document.getElementById('qrPosterPreview')
+      : document.getElementById('qrPreviewIframe');
+
+    if (!targetIframe || !targetIframe.contentWindow) return;
+
+    try {
+      targetIframe.contentWindow.focus();
+      // postMessage 하나로만 iframe 인쇄를 트리거하여 2회 중복 호출 방지
+      targetIframe.contentWindow.postMessage({ type: 'PRINT_POSTER' }, '*');
+    } catch (e) {
+      console.error('인쇄 트리거:', e);
+      try {
+        targetIframe.contentWindow.print();
+      } catch (err) {
+        const posterUrl = targetIframe.src;
+        if (posterUrl) window.open(posterUrl, '_blank');
+      }
+    }
   }
 
   function onQrModeChange() {
@@ -317,6 +355,14 @@
     }
   }
 
+  function _detectBrandType(page, poster) {
+    const s = `${page || ''} ${poster || ''}`.toLowerCase();
+    if (s.includes('naver')) return 'naver';
+    if (s.includes('kakao')) return 'kakao';
+    if (s.includes('wifi')) return 'wifi';
+    return 'security';
+  }
+
   function renderLandingResult(data) {
     _lastQrUrl = data.url;
     document.getElementById('qrLandingExtra').style.display = 'block';
@@ -324,16 +370,26 @@
     document.getElementById('qrUrlText').textContent = data.url;
     document.getElementById('qrOpenLink').href = data.url;
 
-    const box = document.getElementById('qrImageBox');
-    box.innerHTML = '';
-    new QRCode(box, { text: data.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
+    const brandType = _detectBrandType(data.page, data.poster);
+    const tmp = document.getElementById('qrTmpGen');
+    tmp.innerHTML = '';
+    // 고해상도 800x800 + 오류복구 H레벨로 임시 div에 생성 후 canvas에 로고 합성
+    new QRCode(tmp, { text: data.url, width: 800, height: 800, correctLevel: QRCode.CorrectLevel.H });
+
     setTimeout(() => {
-      const canvas = box.querySelector('canvas');
-      const img = box.querySelector('img');
-      const src = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
-      const dl = document.getElementById('qrDownloadLink');
-      if (src) { dl.href = src; dl.download = `qr_${data.page}.png`; }
-    }, 150);
+      const canvas = tmp.querySelector('canvas');
+      if (canvas) {
+        drawQrCenterLogo(canvas, brandType);
+        const dataUrl = canvas.toDataURL('image/png');
+        const imgEl = document.getElementById('qrMainImg');
+        if (imgEl) imgEl.src = dataUrl;
+        const dl = document.getElementById('qrDownloadLink');
+        if (dl) {
+          dl.href = dataUrl;
+          dl.download = `qr_${data.page || 'code'}.png`;
+        }
+      }
+    }, 160);
 
     const posterUrl = data.poster_url || _posterUrl({ page: data.page, token: data.token });
     document.getElementById('qrResultInfo').innerHTML = `랜딩 연결: <b>${_esc(data.label)}</b> (${_esc(data.page)}) · 포스터: <b>${_esc(data.poster_label)}</b>`;
@@ -342,6 +398,9 @@
 
     document.getElementById('qrPreview').style.display = 'none';
     document.getElementById('qrResult').style.display = 'block';
+    setTimeout(() => {
+      resizePosterIframe(document.getElementById('qrPosterPreview'));
+    }, 50);
   }
 
   function renderSavedResult(data) {
@@ -357,6 +416,9 @@
 
     document.getElementById('qrPreview').style.display = 'none';
     document.getElementById('qrResult').style.display = 'block';
+    setTimeout(() => {
+      resizePosterIframe(document.getElementById('qrPosterPreview'));
+    }, 50);
   }
 
   // 생성 전: 선택 상태 기반 포스터 미리보기 (랜딩=QR 자리 비움 / 저장QR=실제 이미지 표시)
@@ -379,29 +441,55 @@
     }
     document.getElementById('qrResult').style.display = 'none';
     document.getElementById('qrPreview').style.display = 'block';
+    setTimeout(() => {
+      resizePosterIframe(document.getElementById('qrPreviewIframe'));
+    }, 50);
   }
 
   // 포스터 iframe 높이를 내용에 맞춰 자동 조절 (동일 출처라 contentDocument 접근 가능)
   function resizePosterIframe(iframe) {
+    if (!iframe) return;
     try {
       const doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
       if (!doc || !doc.body) return;
       const measure = () => {
-        iframe.style.height = '0px';  // 먼저 줄여 '내용' 높이를 정확히 측정 (더 짧은 포스터로 바뀌어도 축소됨)
-        const h = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+        const wrap = doc.querySelector('.poster-wrap');
+        const box = doc.querySelector('.poster');
+        let h = 0;
+        if (wrap && wrap.offsetHeight > 0) {
+          h = wrap.offsetHeight + 16;
+        } else if (box && box.offsetHeight > 0) {
+          h = box.offsetHeight + 80;
+        } else {
+          h = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+        }
+        // 포스터 최소 높이 820px 보장 (잘림 완전 방지)
+        if (h < 800) h = 820;
         iframe.style.height = (h + 4) + 'px';
       };
       measure();
-      // 내부 QR/업로드 이미지는 늦게 로드되므로 로드 완료 후 + 약간의 지연 후 재측정
       doc.querySelectorAll('img').forEach(img => {
         if (!img.complete) img.addEventListener('load', measure, { once: true });
       });
-      setTimeout(measure, 300);
-      setTimeout(measure, 800);
+      setTimeout(measure, 150);
+      setTimeout(measure, 400);
+      setTimeout(measure, 900);
     } catch (e) {
-      // 교차 출처 등 접근 불가 시 기본 높이 유지
+      iframe.style.height = '820px';
     }
   }
+
+  // 포스터 내부 로드 완료 알림 수신 시 리사이즈 동기화
+  window.addEventListener('message', function(ev) {
+    if (!ev.data) return;
+    if (ev.data.type === 'POSTER_LOADED') {
+      const isResult = (document.getElementById('qrResult').style.display !== 'none');
+      const targetIframe = isResult
+        ? document.getElementById('qrPosterPreview')
+        : document.getElementById('qrPreviewIframe');
+      if (targetIframe) resizePosterIframe(targetIframe);
+    }
+  });
 
   function copyQrUrl() {
     if (!_lastQrUrl) return;
@@ -460,6 +548,154 @@
       renderRow: _qrRowHTML,
     });
     if (_qrLogList) _qrLogList.reset();
+  }
+
+  // QR 중앙에 브랜드 맞춤 로고를 합성하는 렌더러
+  function drawQrCenterLogo(canvas, brandType) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const size = Math.round(w * 0.22);
+    const x = (w - size) / 2;
+    const y = (h - size) / 2;
+    const r = Math.round(size * 0.24);
+
+    const pad = Math.round(size * 0.12);
+    const bgSize = size + pad * 2;
+    const bgX = x - pad;
+    const bgY = y - pad;
+    const bgR = r + Math.round(pad * 0.5);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#ffffff';
+    _roundRect(ctx, bgX, bgY, bgSize, bgSize, bgR);
+    ctx.fill();
+    ctx.restore();
+
+    if (brandType === 'naver') {
+      ctx.fillStyle = '#03C75A';
+      _roundRect(ctx, x, y, size, size, r);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      const nW = size * 0.52;
+      const nH = size * 0.58;
+      const nX = x + (size - nW) / 2;
+      const nY = y + (size - nH) / 2;
+      const barW = nW * 0.28;
+
+      ctx.beginPath();
+      ctx.moveTo(nX, nY);
+      ctx.lineTo(nX + barW, nY);
+      ctx.lineTo(nX + nW - barW, nY + nH - barW * 1.1);
+      ctx.lineTo(nX + nW - barW, nY);
+      ctx.lineTo(nX + nW, nY);
+      ctx.lineTo(nX + nW, nY + nH);
+      ctx.lineTo(nX + nW - barW, nY + nH);
+      ctx.lineTo(nX + barW, nY + barW * 1.1);
+      ctx.lineTo(nX + barW, nY + nH);
+      ctx.lineTo(nX, nY + nH);
+      ctx.closePath();
+      ctx.fill();
+    } else if (brandType === 'kakao') {
+      ctx.fillStyle = '#FEE500';
+      _roundRect(ctx, x, y, size, size, r);
+      ctx.fill();
+
+      ctx.fillStyle = '#3C1E1E';
+      const cx = x + size / 2;
+      const cy = y + size * 0.46;
+      const rx = size * 0.32;
+      const ry = size * 0.26;
+
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 0.4, cy + ry * 0.7);
+      ctx.lineTo(cx - rx * 0.75, cy + ry * 1.45);
+      ctx.lineTo(cx - rx * 0.05, cy + ry * 0.95);
+      ctx.closePath();
+      ctx.fill();
+    } else if (brandType === 'wifi') {
+      const grad = ctx.createLinearGradient(x, y, x + size, y + size);
+      grad.addColorStop(0, '#0ea5e9');
+      grad.addColorStop(1, '#2563eb');
+      ctx.fillStyle = grad;
+      _roundRect(ctx, x, y, size, size, r);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = Math.round(size * 0.08);
+      ctx.lineCap = 'round';
+      const wcx = x + size / 2;
+      const wcy = y + size * 0.72;
+
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, size * 0.42, Math.PI * 1.25, Math.PI * 1.75);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, size * 0.27, Math.PI * 1.25, Math.PI * 1.75);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(wcx, wcy - size * 0.02, size * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const sGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+      sGrad.addColorStop(0, '#0284c7');
+      sGrad.addColorStop(1, '#0369a1');
+      ctx.fillStyle = sGrad;
+      _roundRect(ctx, x, y, size, size, r);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = Math.round(size * 0.07);
+      ctx.lineJoin = 'round';
+      const sx = x + size / 2;
+      const sy = y + size * 0.22;
+      const sw = size * 0.30;
+      const sh = size * 0.56;
+
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + sw, sy + sh * 0.15);
+      ctx.lineTo(sx + sw, sy + sh * 0.55);
+      ctx.quadraticCurveTo(sx + sw * 0.8, sy + sh, sx, sy + sh * 1.05);
+      ctx.quadraticCurveTo(sx - sw * 0.8, sy + sh, sx - sw, sy + sh * 0.55);
+      ctx.lineTo(sx - sw, sy + sh * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.round(size * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(sx - sw * 0.35, sy + sh * 0.5);
+      ctx.lineTo(sx - sw * 0.05, sy + sh * 0.7);
+      ctx.lineTo(sx + sw * 0.45, sy + sh * 0.35);
+      ctx.stroke();
+    }
+  }
+
+  function _roundRect(ctx, x, y, width, height, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + width - radius, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+    ctx.lineTo(x + width, y + height - radius);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+    ctx.lineTo(x + radius, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
   }
 
   // 페이지 접속 시: 저장 QR 목록 미리 로드 + 포스터 미리보기 + 생성 로그
