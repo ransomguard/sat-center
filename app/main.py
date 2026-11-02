@@ -22,6 +22,7 @@ from app.core.qr import qr_target_url, qr_connection_options
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password, normalize_email, default_email_domain
 from app.core.landing import landing_page_slugs, landing_brand_name
 from app.core.posters import POSTERS, poster_options
+from app.core.warning_notice import build_security_warning_text
 from app.models import User, Department, EventType, TrainingEquipment, NfcCard
 from app.models.event_log import EventLog
 from app.services.tracking import record_tracks
@@ -112,7 +113,7 @@ if os.path.exists(static_dir):
 #   - /login, /static, /landing, /result-view, /poster, /qr-files, /card (로그인·피해자/비콘/디지털 명함 대상)
 #   - /api/v1/* (트래킹/웹훅 등) — 단, 문서 스키마 /api/v1/openapi.json 은 보호
 _PUBLIC_EXACT = {"/"}
-_PUBLIC_PREFIXES = ("/login", "/static", "/landing", "/result-view", "/poster", "/qr-files", "/card")
+_PUBLIC_PREFIXES = ("/login", "/static", "/landing", "/result-view", "/poster", "/qr-files", "/card", "/download")
 
 
 def _is_public_path(path: str) -> bool:
@@ -723,6 +724,8 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
             "target_masked_email": masked_email,
             "is_wifi": (request.query_params.get("is_wifi") or "").lower() == "true",
             "ssid": ssid,
+            "security_email": settings.security_contact_email,
+            "company_domain": settings.company_domain,
         },
     )
 
@@ -798,6 +801,9 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
     }
 
     download_notice_file = (request.query_params.get("download_notice_file") or "").lower() == "true"
+    tracks_param = request.query_params.get("tracks", "")
+    token_param = token or request.query_params.get("token", "")
+    download_url = f"/download/ransomguard_security_warning.txt?tracks={tracks_param}&token={token_param}"
 
     return templates.TemplateResponse(
         request=request,
@@ -810,7 +816,24 @@ async def get_result_view(request: Request, token: str = "", email_token: str = 
             "wifi": wifi,
             "meta": {"ip": client_ip, "user_agent": user_agent},
             "download_notice_file": download_notice_file,
+            "download_url": download_url,
             "current_time": current_time,
+        },
+    )
+
+
+@app.get("/download/ransomguard_security_warning.txt", include_in_schema=False)
+async def download_security_warning(tracks: str = "", token: str = ""):
+    """
+    훈련 대상자가 result-view 등에서 다운로드받는 맞춤형 보안 경고문 파일 (.txt).
+    tracks 및 token에 따라 해당 임직원이 노출된 위험 행위만 동적으로 맞춤 구성됩니다.
+    """
+    content = build_security_warning_text(tracks=tracks, token=token)
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="ransomguard_security_warning.txt"'
         },
     )
 

@@ -21,6 +21,35 @@ class Settings(BaseSettings):
     DOMAIN: str = "localhost:8000"
     BASE_URL: str = "http://localhost:8000"
     BEACON_SECRET_TOKEN: str = "rg_ducky_secret_beacon_2026"
+    COMPANY_DOMAIN: Optional[str] = None
+    SECURITY_EMAIL: Optional[str] = None
+
+    @property
+    def company_domain(self) -> str:
+        """사내 대표 도메인 추출 (COMPANY_DOMAIN > DOMAIN > SMTP_SENDER_EMAIL > ADMIN_EMAIL 순)"""
+        if self.COMPANY_DOMAIN and self.COMPANY_DOMAIN.strip():
+            return self.COMPANY_DOMAIN.strip()
+        
+        # DOMAIN에서 포트(:8000 등) 제거
+        domain = (self.DOMAIN or "").split(":")[0].strip()
+        if domain and domain not in ("localhost", "127.0.0.1"):
+            return domain
+            
+        # 이메일 설정들에서 도메인 추출
+        for email in (self.SMTP_SENDER_EMAIL, self.ADMIN_EMAIL):
+            if email and "@" in email:
+                mail_domain = email.split("@", 1)[1].strip()
+                if mail_domain and mail_domain not in ("local", "ransomguard.local"):
+                    return mail_domain
+                    
+        return domain or "company.com"
+
+    @property
+    def security_contact_email(self) -> str:
+        """사내 정보보안팀 대표/문의 이메일 주소"""
+        if self.SECURITY_EMAIL and self.SECURITY_EMAIL.strip():
+            return self.SECURITY_EMAIL.strip()
+        return f"security@{self.company_domain}"
 
     # 사용자 탐지/로그인 쿠키. 쿠키 Domain은 settings.DOMAIN 앞에 "."을 붙여 유도한다
     # (메인 도메인 + 모든 서브도메인 공유). localhost/IP는 host-only로 처리됨.

@@ -146,24 +146,25 @@
                     <div class="kv"><span class="k">브라우저</span><span class="v">{{ meta.user_agent or '-' }}</span></div>
 
                     {% if timeline %}
-                    <div class="section-title">탐지된 행위 기록</div>
+                    <div class="section-title">탐지된 행위</div>
                     <ul class="timeline">
                         {% for e in timeline %}
                         <li><span>{{ e.label }}</span><span class="t">{{ e.time }}</span></li>
                         {% endfor %}
                         {% if download_notice_file %}
-                        <li><span>파일 다운로드</span><span class="t">{{ current_time }}</span></li>
+                        <li><span>파일 다운로드 (자동)</span><span class="t">{{ current_time }}</span></li>
                         {% endif %}
                     </ul>
                     {% endif %}
                 </div>
             </div>
 
-            <p class="footnote">비밀번호는 훈련을 위해 앞 2자리만 남기고 가렸습니다. 실제 공격에서는 평문 그대로 탈취됩니다.</p>
-            <p>출처가 불분명한 링크·첨부·Wi-Fi는 항상 의심하세요.</p>
+            {% if creds %}
+            <p class="footnote">실제 상황인 경우 비밀번호는 평문 그대로 탈취됩니다.</p>
+            {% endif %}
 
             {% if download_notice_file %}
-            <a id="downloadLink" hidden href="/static/ransomguard_security_warning.txt" download>Download</a>
+            <a id="downloadLink" hidden href="{{ download_url or '/download/ransomguard_security_warning.txt' }}" download="ransomguard_security_warning.txt">Download</a>
             <script>
                 (function () {
                     const downloadAnchor = document.getElementById('downloadLink');

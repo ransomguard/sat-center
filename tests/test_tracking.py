@@ -905,3 +905,80 @@ async def test_poster_paper_sizes_and_print_toolbar():
         res_wifi = await ac.get("/poster/wifi-event")
         assert res_wifi.status_code == 200
         assert "고속 무료 Wi-Fi" in res_wifi.text
+
+
+@pytest.mark.asyncio
+async def test_dynamic_security_warning_download():
+    """tracks에 따라 맞춤형 보안 경고문이 동적으로 생성되고, 파일명이 ransomguard_security_warning.txt로 유지된다."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1. QR 스캔 경로: 큐싱/QR 관련 내용만 생성되고 USB/Wi-Fi/이메일 내용은 노출되지 않음
+        qr_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=qr_scan&token=qr_sample_123")
+        assert qr_res.status_code == 200
+        assert 'filename="ransomguard_security_warning.txt"' in qr_res.headers["content-disposition"]
+        qr_text = qr_res.text
+        assert "큐싱" in qr_text or "QR 코드" in qr_text
+        assert "USB" not in qr_text
+        assert "무선 네트워크" not in qr_text
+
+        # 2. USB 드롭 경로: BadUSB/분실 매체 관련 내용만 생성
+        usb_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=usb_drop&token=tr_eq_usb_1")
+        assert usb_res.status_code == 200
+        usb_text = usb_res.text
+        assert "USB" in usb_text
+        assert "BadUSB" in usb_text
+        assert "큐싱" not in usb_text
+        assert "무선 네트워크" not in usb_text
+
+        # 3. Wi-Fi 경로: 비인가 무선 네트워크 관련 내용만 생성
+        wifi_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=wifi_connect&token=WP-2026-X")
+        assert wifi_res.status_code == 200
+        wifi_text = wifi_res.text
+        assert "무선 네트워크" in wifi_text or "Wi-Fi" in wifi_text
+        assert "USB" not in wifi_text
+        assert "큐싱" not in wifi_text
+
+        # 4. 피싱 메일 경로: 이메일 피싱 및 계정 탈취 관련 내용만 생성
+        email_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=email_open,link_click&token=emt_sample_123")
+        assert email_res.status_code == 200
+        email_text = email_res.text
+        assert "스피어피싱" in email_text or "이메일" in email_text
+        assert "USB" not in email_text
+        assert "무선 네트워크" not in email_text
+
+        # 5. 다중 트랙 (QR 스캔 + 폼 제출): QR/큐싱과 자격증명/비밀번호 탈취가 모두 포함되고, 다른 훈련(USB, Wi-Fi)은 노출되지 않음
+        multi_qr_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=qr_scan,form_submit&token=qr_sample_123")
+        assert multi_qr_res.status_code == 200
+        multi_qr_text = multi_qr_res.text
+        assert "큐싱" in multi_qr_text or "QR 코드" in multi_qr_text
+        assert "자격증명" in multi_qr_text or "비밀번호" in multi_qr_text or "계정 정보" in multi_qr_text
+        assert "USB" not in multi_qr_text
+        assert "무선 네트워크" not in multi_qr_text
+
+        # 6. 다중 트랙 (이메일 개봉 + 링크 클릭 + 폼 제출): 이메일/피싱 링크 및 자격증명 탈취가 모두 포함
+        multi_email_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=email_open,link_click,form_submit&token=emt_sample_123")
+        assert multi_email_res.status_code == 200
+        multi_email_text = multi_email_res.text
+        assert "이메일" in multi_email_text or "스피어피싱" in multi_email_text
+        assert "자격증명" in multi_email_text or "비밀번호" in multi_email_text
+        assert "USB" not in multi_email_text
+        assert "무선 네트워크" not in multi_email_text
+
+        # 7. Wi-Fi + 폼 제출: 사칭 사이트로 한정하지 않고 자체/연결 웹페이지 인증 폼 제출 표현 포함
+        wifi_submit_res = await ac.get("/download/ransomguard_security_warning.txt?tracks=wifi_connect,form_submit&token=WP-2026-X")
+        assert wifi_submit_res.status_code == 200
+        wifi_submit_text = wifi_submit_res.text
+        assert "무선 네트워크" in wifi_submit_text
+        assert "자격증명" in wifi_submit_text or "비밀번호" in wifi_submit_text
+        assert "사칭 웹페이지" not in wifi_submit_text
+
+        # 8. 사내 보안팀 문의 이메일이 settings 동적 구성(security_contact_email)으로 주입되는지 확인
+        assert settings.security_contact_email in multi_email_text
+        assert "security@company.com" not in multi_email_text or settings.security_contact_email == "security@company.com"
+
+        # 9. result-view 페이지에서 download_url이 올바른 tracks와 함께 렌더링되는지 확인
+        rv_res = await ac.get("/result-view?tracks=qr_scan,form_submit&download_notice_file=true&token=qr_sample_123")
+        assert rv_res.status_code == 200
+        assert "/download/ransomguard_security_warning.txt?tracks=qr_scan%2Cform_submit" in rv_res.text or \
+               "/download/ransomguard_security_warning.txt?tracks=qr_scan,form_submit" in rv_res.text
+        assert "token=qr_sample_123" in rv_res.text
+        assert 'download="ransomguard_security_warning.txt"' in rv_res.text
