@@ -1,7 +1,18 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div style="display: flex; flex-direction: column; gap: 1.5rem;">
+<div class="page-tabs-bar">
+    <button type="button" class="page-tab-btn active" id="btnNfcTabEditor" onclick="switchNfcTab('editor')">
+        <i class="fa-solid fa-id-card"></i> 디지털 명함 제작 및 편집
+    </button>
+    <button type="button" class="page-tab-btn" id="btnNfcTabLogs" onclick="switchNfcTab('logs')">
+        <i class="fa-solid fa-clock-rotate-left"></i> NFC 태깅 접속 로그
+        <span class="page-tab-badge">실시간</span>
+    </button>
+</div>
+
+<!-- Tab 1: 명함 제작 및 실시간 미리보기 -->
+<div id="nfcTabEditor" class="tab-content active" style="display: flex; flex-direction: column; gap: 1.5rem;">
 
     <!-- Top Control Bar -->
     <div class="glass-card" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem;">
@@ -222,17 +233,19 @@
         </div>
 
     </div>
+</div>
 
-    <!-- Bottom: NFC Tagging Event Log Feed -->
-    <div class="glass-card" style="padding: 1.5rem; margin-top: 0.5rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+<!-- Tab 2: 실시간 태깅 접속 로그 -->
+<div id="nfcTabLogs" class="tab-content" style="display: none;">
+    <div class="glass-card" style="padding: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
             <div>
                 <h4 style="font-size: 1.1rem; color: #fff; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-                    <i class="fa-solid fa-rss" style="color: #38bdf8;"></i>
+                    <i class="fa-solid fa-rss" style="color: #34d399;"></i>
                     <span>NFC 디지털 명함 실시간 태깅 접속 로그</span>
                 </h4>
-                <p style="font-size: 0.8rem; color: var(--text-sub); margin-top: 0.25rem;">
-                    불특정 다수가 스마트폰으로 해당 NFC 카드를 태깅했을 때 수집되는 실시간 접속 이력(`nfc_tag`)입니다.
+                <p style="font-size: 0.82rem; color: var(--text-sub); margin-top: 0.25rem;">
+                    스마트폰으로 NFC 스마트 카드를 태깅했을 때 수집되는 실시간 접속 이력(<code>nfc_tag</code>) 목록입니다.
                 </p>
             </div>
             <button class="btn btn-secondary btn-sm" onclick="loadNfcTagEvents()">
@@ -262,12 +275,40 @@
             </table>
         </div>
     </div>
-
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+function switchNfcTab(tabName) {
+    const isEditor = tabName === 'editor';
+    const editorTab = document.getElementById('nfcTabEditor');
+    const logsTab = document.getElementById('nfcTabLogs');
+    const btnEditor = document.getElementById('btnNfcTabEditor');
+    const btnLogs = document.getElementById('btnNfcTabLogs');
+
+    if (editorTab && logsTab && btnEditor && btnLogs) {
+        if (isEditor) {
+            editorTab.style.display = 'flex';
+            editorTab.classList.add('active');
+            logsTab.style.display = 'none';
+            logsTab.classList.remove('active');
+            btnEditor.classList.add('active');
+            btnLogs.classList.remove('active');
+        } else {
+            editorTab.style.display = 'none';
+            editorTab.classList.remove('active');
+            logsTab.style.display = 'block';
+            logsTab.classList.add('active');
+            btnEditor.classList.remove('active');
+            btnLogs.classList.add('active');
+            if (typeof window.loadNfcTagEvents === 'function') {
+                window.loadNfcTagEvents();
+            }
+        }
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.initNfcCardManager === 'function') {
         window.initNfcCardManager();

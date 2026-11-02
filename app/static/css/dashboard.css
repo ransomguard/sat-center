@@ -294,6 +294,68 @@ body {
 }
 
 /* Tab Views */
+.page-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 1.5rem;
+  padding-bottom: 0;
+}
+
+.page-tab-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-sub);
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 0.75rem 1.25rem;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 0.2s ease;
+  position: relative;
+  outline: none;
+}
+
+.page-tab-btn:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.page-tab-btn.active {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.page-tab-btn.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--primary);
+  box-shadow: 0 0 10px var(--primary);
+}
+
+.page-tab-badge {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-sub);
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.page-tab-btn.active .page-tab-badge {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
 .tab-content {
   display: none;
   animation: fadeIn 0.3s ease-in-out forwards;

@@ -1,7 +1,18 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div style="display: flex; flex-direction: column; gap: 1.5rem;">
+<div class="page-tabs-bar">
+    <button type="button" class="page-tab-btn active" id="btnQrTabGenerator" onclick="switchQrTab('generator')">
+        <i class="fa-solid fa-qrcode"></i> QR 코드 생성 및 포스터
+    </button>
+    <button type="button" class="page-tab-btn" id="btnQrTabLogs" onclick="switchQrTab('logs')">
+        <i class="fa-solid fa-clock-rotate-left"></i> QR 발급 및 스캔 로그
+        <span class="page-tab-badge">발급 이력</span>
+    </button>
+</div>
+
+<!-- Tab 1: QR 코드 생성 및 포스터 미리보기 -->
+<div id="qrTabGenerator" class="tab-content active" style="display: flex; flex-direction: column; gap: 1.5rem;">
     <!-- 상단: 생성 폼 -->
     <div class="glass-card">
         <div class="section-title" style="margin-bottom: 1rem;">
@@ -125,28 +136,38 @@
     </div>
 </div>
 
-<!-- 하단: QR 생성 로그 (랜딩 모드로 생성된 발급 내역) -->
-<div class="glass-card" style="margin-top: 1.5rem;">
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
-        <h4 style="font-size:1rem; color:#fff;"><i class="fa-solid fa-clock-rotate-left" style="color: var(--secondary); margin-right:0.5rem;"></i>QR 생성 로그 <span style="font-size:0.75rem; color:var(--text-sub); font-weight:normal;">(랜딩 연결로 발급된 건)</span></h4>
-        <button class="btn btn-secondary btn-sm" onclick="loadQrLogs()"><i class="fa-solid fa-rotate-right"></i> 새로고침</button>
-    </div>
-    <div style="overflow-x:auto;">
-        <table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
-            <thead>
-                <tr style="text-align:left; color:var(--text-sub); border-bottom:1px solid var(--border-color);">
-                    <th style="padding:0.5rem 0.6rem;">생성 시각</th>
-                    <th style="padding:0.5rem 0.6rem;">포스터</th>
-                    <th style="padding:0.5rem 0.6rem;">연결 랜딩</th>
-                    <th style="padding:0.5rem 0.6rem;">토큰</th>
-                    <th style="padding:0.5rem 0.6rem;">접속 URL</th>
-                    <th style="padding:0.5rem 0.6rem; white-space:nowrap;">동작</th>
-                </tr>
-            </thead>
-            <tbody id="qrLogBody">
-                <tr><td colspan="6" style="padding:1.5rem; text-align:center; color:var(--text-sub);">불러오는 중...</td></tr>
-            </tbody>
-        </table>
+<!-- Tab 2: QR 생성 및 발급 로그 (랜딩 모드로 생성된 발급 내역) -->
+<div id="qrTabLogs" class="tab-content" style="display: none;">
+    <div class="glass-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem;">
+            <div>
+                <h4 style="font-size:1.1rem; color:#fff; margin:0; display:flex; align-items:center; gap:0.5rem;">
+                    <i class="fa-solid fa-clock-rotate-left" style="color: var(--secondary);"></i>
+                    <span>QR 코드 발급 및 스캔 관리 로그</span>
+                </h4>
+                <p style="font-size:0.82rem; color:var(--text-sub); margin-top:0.25rem;">
+                    랜딩 페이지 연결 및 포스터로 발급된 QR 토큰별 접속 URL과 수집 이력 목록입니다.
+                </p>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadQrLogs()"><i class="fa-solid fa-rotate-right"></i> 새로고침</button>
+        </div>
+        <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
+                <thead>
+                    <tr style="text-align:left; color:var(--text-sub); border-bottom:1px solid var(--border-color);">
+                        <th style="padding:0.75rem 0.6rem;">생성 시각</th>
+                        <th style="padding:0.75rem 0.6rem;">포스터</th>
+                        <th style="padding:0.75rem 0.6rem;">연결 랜딩</th>
+                        <th style="padding:0.75rem 0.6rem;">토큰</th>
+                        <th style="padding:0.75rem 0.6rem;">접속 URL</th>
+                        <th style="padding:0.75rem 0.6rem; white-space:nowrap;">동작</th>
+                    </tr>
+                </thead>
+                <tbody id="qrLogBody">
+                    <tr><td colspan="6" style="padding:1.5rem; text-align:center; color:var(--text-sub);">불러오는 중...</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 {% endblock %}
@@ -154,6 +175,35 @@
 {% block scripts %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
+  function switchQrTab(tabName) {
+    const isGen = tabName === 'generator';
+    const genTab = document.getElementById('qrTabGenerator');
+    const logsTab = document.getElementById('qrTabLogs');
+    const btnGen = document.getElementById('btnQrTabGenerator');
+    const btnLogs = document.getElementById('btnQrTabLogs');
+
+    if (genTab && logsTab && btnGen && btnLogs) {
+      if (isGen) {
+        genTab.style.display = 'flex';
+        genTab.classList.add('active');
+        logsTab.style.display = 'none';
+        logsTab.classList.remove('active');
+        btnGen.classList.add('active');
+        btnLogs.classList.remove('active');
+      } else {
+        genTab.style.display = 'none';
+        genTab.classList.remove('active');
+        logsTab.style.display = 'block';
+        logsTab.classList.add('active');
+        btnGen.classList.remove('active');
+        btnLogs.classList.add('active');
+        if (typeof window.loadQrLogs === 'function') {
+          window.loadQrLogs();
+        }
+      }
+    }
+  }
+
   let _lastQrUrl = '';
 
   function _qrMode() {
