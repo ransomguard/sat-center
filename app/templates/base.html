@@ -48,7 +48,7 @@
                     </a>
                 </li>
                 <li class="nav-group">
-                    <div class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' or active_tab == 'usb' or active_tab == 'wifi' %}active{% endif %}">
+                    <div class="nav-item nav-dropdown-btn {% if active_tab.startswith('campaigns') or active_tab.startswith('email') or active_tab == 'qr' or active_tab == 'usb' or active_tab == 'wifi' or active_tab == 'nfc' %}active{% endif %}">
                         <i class="fa-solid fa-flag"></i>
                         <span>피싱 훈련</span>
                     </div>
@@ -87,6 +87,12 @@
                             <a href="/wifi" class="nav-sub-item {% if active_tab == 'wifi' %}active{% endif %}">
                                 <i class="fa-solid fa-wifi"></i>
                                 <span>Wi-Fi 접속 로그</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/nfc" class="nav-sub-item {% if active_tab == 'nfc' %}active{% endif %}">
+                                <i class="fa-solid fa-id-card"></i>
+                                <span>NFC 디지털 명함</span>
                             </a>
                         </li>
                     </ul>

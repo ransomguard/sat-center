@@ -25,6 +25,7 @@ _TRACK_TO_EVENT = {e.value: e for e in EventType}
 _TRACK_ORDER = [
     EventType.EMAIL_OPEN.value,
     EventType.QR_SCAN.value,
+    EventType.NFC_TAG.value,
     EventType.DUCKY_BEACON.value,
     EventType.USB_DROP.value,
     EventType.WIFI_CONNECT.value,

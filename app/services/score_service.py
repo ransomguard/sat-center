@@ -19,6 +19,7 @@ SCORE_RULES = {
     "ducky_beacon": -40,     # USB 러버더키 비콘 실행
     "usb_drop": -40,         # USB 드롭 파일 열람 (출처 불명 USB 연결·실행)
     "wifi_connect": -30,     # 악성 Wi-Fi 접속
+    "nfc_tag": -25,          # NFC 디지털 명함 태깅
 }
 
 

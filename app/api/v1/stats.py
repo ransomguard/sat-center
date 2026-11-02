@@ -61,6 +61,7 @@ async def get_stats_overview(
     ducky_count = event_type_counts.get("ducky_beacon", 0)
     usb_drop_count = event_type_counts.get("usb_drop", 0)
     wifi_count = event_type_counts.get("wifi_connect", 0)
+    nfc_count = event_type_counts.get("nfc_tag", 0)
 
     return StatsOverview(
         total_campaigns=total_campaigns,
@@ -74,6 +75,7 @@ async def get_stats_overview(
         ducky_beacon_count=ducky_count,
         usb_drop_count=usb_drop_count,
         wifi_connect_count=wifi_count,
+        nfc_tag_count=nfc_count,
         unregistered_events_count=unregistered_events_count,
         event_type_counts=event_type_counts
     )

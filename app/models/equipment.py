@@ -10,6 +10,7 @@ class EquipmentType(str, enum.Enum):
     RUBBER_DUCKY = "rubber_ducky"
     USB_DROP = "usb_drop"
     WIFI_PINEAPPLE = "wifi_pineapple"
+    NFC_CARD = "nfc_card"
     OTHER = "other"
 
 

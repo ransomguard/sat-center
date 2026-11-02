@@ -6,6 +6,7 @@ from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.campaign import MailTemplate
 from app.models.event_log import EventLog, EventType
 from app.models.form_submit_log import FormSubmitLog
+from app.models.nfc_card import NfcCard
 from app.core.security import generate_tracking_token, mask_sensitive_data, hash_password
 from datetime import datetime, timedelta
 
@@ -127,10 +128,43 @@ async def seed_initial_data(db: AsyncSession):
             description="관리자(김보안) 등록 - 사내 무선 AP 보안 인식 점검 훈련 장비",
             created_by_user_id=admin_user.id,
             device_token=f"eq_{generate_tracking_token(16)}"
+        ),
+        TrainingEquipment(
+            equipment_name="임원 사원증 (NFC 디지털 명함)",
+            equipment_type=EquipmentType.NFC_CARD,
+            serial_number="NFC-2026-CARD",
+            description="관리자(김보안) 등록 - 사내 임직원 및 외부 미팅용 모던 NFC 디지털 명함",
+            created_by_user_id=admin_user.id,
+            device_token="eq_nfc_sample_card"
         )
     ]
     for eq in equipments:
         db.add(eq)
+    await db.flush()
+
+    # 5-1. 초기 샘플 NFC 디지털 명함 프로필 등록
+    sample_nfc_card = NfcCard(
+        card_title="김보안 팀장 공식 디지털 명함",
+        equipment_id=equipments[4].id,
+        device_token="eq_nfc_sample_card",
+        name="김보안",
+        english_name="Boan Kim",
+        company="RansomGuard",
+        department="사이버보안연구소 / 침해대응팀",
+        position="정보보안 팀장 / CISO",
+        phone="010-9876-5432",
+        email="admin.kim@company.com",
+        address="서울특별시 강남구 테헤란로 123 15층",
+        photo_url="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80",
+        bio="선제적 보안 인식 혁신과 능동형 위협 대응 체계를 구축합니다.",
+        theme_color="#38bdf8",
+        custom_links=[
+            {"label": "GitHub", "icon": "fa-brands fa-github", "url": "https://github.com"},
+            {"label": "LinkedIn", "icon": "fa-brands fa-linkedin", "url": "https://linkedin.com"},
+            {"label": "회사 웹사이트", "icon": "fa-solid fa-globe", "url": "http://localhost:8000"}
+        ]
+    )
+    db.add(sample_nfc_card)
 
     # 6. 이메일 템플릿 (관리자 등록)
     mail_templates = [

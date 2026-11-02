@@ -437,6 +437,8 @@ body {
 .badge-form_submit { background: rgba(239, 68, 68, 0.15); color: #f87171; }
 .badge-ducky_beacon { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
 .badge-usb_drop { background: rgba(232, 121, 249, 0.15); color: #e879f9; }
+.badge-wifi_connect { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
+.badge-nfc_tag { background: rgba(52, 211, 153, 0.15); color: #34d399; }
 
 /* Buttons & Inputs */
 .btn {

@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>{{ card.name }} | {{ card.company or '디지털 명함' }}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: {{ card.theme_color or '#38bdf8' }};
+            --bg-void: #09090b;
+            --bg-card: #111114;
+            --bg-card-sub: #17171c;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-hover: rgba(255, 255, 255, 0.18);
+            --text-pure: #ffffff;
+            --text-sub: #d4d4d8;
+            --text-muted: #71717a;
+            --shadow-card: 0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 1px 1px rgba(255, 255, 255, 0.06);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: var(--bg-void);
+            color: var(--text-pure);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.25rem;
+            position: relative;
+            overflow-x: hidden;
+            background-image: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.03) 0%, transparent 60%);
+        }
+
+        /* Subtle luxury background grid */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-size: 32px 32px;
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .card-container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* Business Card Base */
+        .business-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            box-shadow: var(--shadow-card);
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        /* -------------------------------------------------------------------------
+           DESKTOP / WIDE SCREEN (>= 768px):
+           현실의 프리미엄 가로형 비즈니스 카드 (약 90mm x 54mm 비율)
+           ------------------------------------------------------------------------- */
+        @media (min-width: 768px) {
+            .business-card {
+                width: 720px;
+                min-height: 410px;
+                border-radius: 18px;
+                display: flex;
+                flex-direction: row;
+                overflow: hidden;
+                position: relative;
+            }
+
+            .card-photo-side {
+                width: 280px;
+                position: relative;
+                flex-shrink: 0;
+                background: #0d0d10;
+                overflow: hidden;
+                border-right: 1px solid var(--border-subtle);
+            }
+
+            .card-photo-side img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                object-position: center 20%;
+                display: block;
+                filter: contrast(1.05);
+            }
+
+            .card-photo-fallback {
+                width: 100%;
+                height: 100%;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                background: linear-gradient(145deg, #16161c, #0c0c0f);
+                color: var(--text-muted);
+            }
+
+            .card-photo-fallback i {
+                font-size: 3.5rem;
+                color: rgba(255, 255, 255, 0.15);
+                margin-bottom: 0.5rem;
+            }
+
+            .photo-side-overlay {
+                position: absolute;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                padding: 1.25rem;
+                background: linear-gradient(to top, rgba(9, 9, 11, 0.85) 0%, transparent 100%);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
+
+            .nfc-tag-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+                font-size: 0.72rem;
+                font-weight: 600;
+                letter-spacing: 0.08em;
+                color: var(--text-muted);
+                text-transform: uppercase;
+                background: rgba(0, 0, 0, 0.5);
+                backdrop-filter: blur(8px);
+                padding: 0.25rem 0.55rem;
+                border-radius: 6px;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+            }
+
+            .nfc-tag-badge i {
+                color: var(--accent);
+                font-size: 0.75rem;
+                animation: pulse-dot 2s infinite;
+            }
+
+            .card-content-side {
+                flex: 1;
+                padding: 2.25rem 2.25rem 2rem;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                position: relative;
+            }
+
+            .card-header-meta {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                margin-bottom: 1.25rem;
+            }
+
+            .company-brand {
+                font-size: 0.85rem;
+                font-weight: 700;
+                letter-spacing: 0.14em;
+                text-transform: uppercase;
+                color: var(--text-muted);
+                display: flex;
+                align-items: center;
+                gap: 0.45rem;
+            }
+
+            .company-brand::before {
+                content: '';
+                display: inline-block;
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: var(--accent);
+            }
+
+            .vcard-btn {
+                background: rgba(255, 255, 255, 0.04);
+                color: var(--text-sub);
+                border: 1px solid var(--border-subtle);
+                padding: 0.4rem 0.8rem;
+                border-radius: 8px;
+                font-size: 0.78rem;
+                font-weight: 500;
+                text-decoration: none;
+                display: inline-flex;
+                align-items: center;
+                gap: 0.4rem;
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+
+            .vcard-btn:hover {
+                background: rgba(255, 255, 255, 0.1);
+                color: #fff;
+                border-color: rgba(255, 255, 255, 0.25);
+            }
+
+            .person-info {
+                margin-bottom: 1.25rem;
+            }
+
+            .person-name-row {
+                display: flex;
+                align-items: baseline;
+                gap: 0.65rem;
+                flex-wrap: wrap;
+            }
+
+            .person-name {
+                font-size: 1.85rem;
+                font-weight: 700;
+                color: #fff;
+                letter-spacing: -0.02em;
+            }
+
+            .person-en-name {
+                font-size: 0.88rem;
+                color: var(--text-muted);
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                font-weight: 400;
+            }
+
+            .role-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.45rem;
+                margin-top: 0.45rem;
+                font-size: 0.88rem;
+                font-weight: 600;
+                color: var(--accent);
+            }
+
+            .department-text {
+                font-size: 0.85rem;
+                color: var(--text-muted);
+                margin-top: 0.2rem;
+            }
+
+            .bio-quote {
+                font-size: 0.82rem;
+                color: #a1a1aa;
+                line-height: 1.45;
+                margin-top: 0.5rem;
+                border-left: 2px solid var(--border-subtle);
+                padding-left: 0.65rem;
+            }
+
+            .contact-list {
+                display: flex;
+                flex-direction: column;
+                gap: 0.45rem;
+                font-size: 0.84rem;
+                margin-bottom: 1.25rem;
+            }
+
+            .contact-item {
+                display: flex;
+                align-items: center;
+                gap: 0.65rem;
+                color: var(--text-sub);
+                text-decoration: none;
+                transition: color 0.2s ease;
+            }
+
+            .contact-item:hover {
+                color: #fff;
+            }
+
+            .contact-item i {
+                width: 16px;
+                color: var(--text-muted);
+                font-size: 0.82rem;
+            }
+
+            .contact-item:hover i {
+                color: var(--accent);
+            }
+
+            .links-container {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.45rem;
+                padding-top: 0.85rem;
+                border-top: 1px dashed var(--border-subtle);
+            }
+        }
+
+        /* -------------------------------------------------------------------------
+           MOBILE (< 768px):
+           상단 사진(블로그 헤더처럼 width 100%, 적당한 높이) + 하단 정보 및 링크 칩
+           ------------------------------------------------------------------------- */
+        @media (max-width: 767px) {
+            .business-card {
+                width: 100%;
+                max-width: 440px;
+                border-radius: 20px;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+
+            .card-photo-side {
+                width: 100%;
+                height: 210px; /* 블로그 헤더와 같이 가로 풀 너비, 적당한 높이 */
+                position: relative;
+                background: #0d0d10;
+                overflow: hidden;
+            }
+
+            .card-photo-side img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                object-position: center 25%;
+                display: block;
+            }
+
+            .card-photo-fallback {
+                width: 100%;
+                height: 100%;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                background: linear-gradient(160deg, #181820, #0c0c0f);
+            }
+
+            .card-photo-fallback i {
+                font-size: 3.2rem;
+                color: rgba(255, 255, 255, 0.15);
+                margin-bottom: 0.35rem;
+            }
+
+            .photo-side-overlay {
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(to bottom, rgba(0,0,0,0.1) 0%, rgba(9, 9, 11, 0.8) 100%);
+                display: flex;
+                align-items: flex-end;
+                justify-content: space-between;
+                padding: 1rem 1.25rem;
+            }
+
+            .nfc-tag-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+                font-size: 0.7rem;
+                font-weight: 600;
+                letter-spacing: 0.08em;
+                color: #e4e4e7;
+                background: rgba(0, 0, 0, 0.55);
+                backdrop-filter: blur(8px);
+                padding: 0.25rem 0.5rem;
+                border-radius: 6px;
+                border: 1px solid rgba(255, 255, 255, 0.15);
+            }
+
+            .nfc-tag-badge i {
+                color: var(--accent);
+                font-size: 0.72rem;
+                animation: pulse-dot 2s infinite;
+            }
+
+            .card-content-side {
+                padding: 1.5rem 1.35rem 1.75rem;
+                display: flex;
+                flex-direction: column;
+                gap: 1.25rem;
+            }
+
+            .card-header-meta {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+
+            .company-brand {
+                font-size: 0.8rem;
+                font-weight: 700;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+                color: var(--text-muted);
+                display: flex;
+                align-items: center;
+                gap: 0.4rem;
+            }
+
+            .company-brand::before {
+                content: '';
+                display: inline-block;
+                width: 5px;
+                height: 5px;
+                border-radius: 50%;
+                background: var(--accent);
+            }
+
+            .vcard-btn {
+                background: rgba(255, 255, 255, 0.05);
+                color: var(--text-sub);
+                border: 1px solid var(--border-subtle);
+                padding: 0.35rem 0.65rem;
+                border-radius: 6px;
+                font-size: 0.75rem;
+                font-weight: 500;
+                text-decoration: none;
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+            }
+
+            .person-info {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .person-name-row {
+                display: flex;
+                align-items: baseline;
+                gap: 0.5rem;
+                flex-wrap: wrap;
+            }
+
+            .person-name {
+                font-size: 1.55rem;
+                font-weight: 700;
+                color: #fff;
+                letter-spacing: -0.02em;
+            }
+
+            .person-en-name {
+                font-size: 0.82rem;
+                color: var(--text-muted);
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+            }
+
+            .role-badge {
+                display: inline-flex;
+                align-items: center;
+                margin-top: 0.35rem;
+                font-size: 0.85rem;
+                font-weight: 600;
+                color: var(--accent);
+            }
+
+            .department-text {
+                font-size: 0.82rem;
+                color: var(--text-muted);
+                margin-top: 0.15rem;
+            }
+
+            .bio-quote {
+                font-size: 0.82rem;
+                color: #a1a1aa;
+                line-height: 1.45;
+                margin-top: 0.45rem;
+                border-left: 2px solid var(--border-subtle);
+                padding-left: 0.6rem;
+            }
+
+            /* Quick Action Buttons on Mobile */
+            .quick-action-grid {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 0.5rem;
+            }
+
+            .action-btn {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border-subtle);
+                border-radius: 10px;
+                padding: 0.65rem 0.5rem;
+                color: #fff;
+                text-decoration: none;
+                font-size: 0.82rem;
+                font-weight: 500;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.45rem;
+                transition: all 0.2s ease;
+            }
+
+            .action-btn:active {
+                background: rgba(255, 255, 255, 0.08);
+                transform: scale(0.98);
+            }
+
+            .action-btn i {
+                color: var(--accent);
+                font-size: 0.85rem;
+            }
+
+            .contact-list {
+                display: flex;
+                flex-direction: column;
+                gap: 0.5rem;
+                font-size: 0.82rem;
+            }
+
+            .contact-item {
+                display: flex;
+                align-items: center;
+                gap: 0.6rem;
+                color: var(--text-sub);
+                text-decoration: none;
+            }
+
+            .contact-item i {
+                width: 15px;
+                color: var(--text-muted);
+            }
+
+            .links-container {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.45rem;
+                padding-top: 0.75rem;
+                border-top: 1px dashed var(--border-subtle);
+            }
+        }
+
+        /* -------------------------------------------------------------------------
+           LINK CHIPS (공통 규정):
+           "full url이 아닌 icon 또는 label만 띄우게"
+           ------------------------------------------------------------------------- */
+        .link-chip {
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-sub);
+            padding: 0.4rem 0.75rem;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            max-width: 100%;
+        }
+
+        .link-chip:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .link-chip:active {
+            transform: translateY(0);
+        }
+
+        .link-chip i {
+            font-size: 0.85rem;
+            color: var(--accent);
+            flex-shrink: 0;
+        }
+
+        .link-chip span {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .link-chip .chip-arrow {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            margin-left: 0.15rem;
+            opacity: 0.6;
+        }
+
+        .link-chip:hover .chip-arrow {
+            color: #fff;
+            opacity: 1;
+        }
+
+        /* Keyframes */
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 0.7; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.15); }
+        }
+
+        /* Minimal Footer Copyright */
+        .card-footer-notice {
+            text-align: center;
+            margin-top: 1.5rem;
+            font-size: 0.72rem;
+            color: rgba(255, 255, 255, 0.25);
+            letter-spacing: 0.05em;
+        }
+    </style>
+</head>
+<body>
+    <div class="card-container">
+        <main class="business-card" role="article" aria-label="{{ card.name }} 디지털 명함">
+            
+            <!-- Card Photo / Visual Section -->
+            <div class="card-photo-side">
+                {% if card.photo_url %}
+                <img src="{{ card.photo_url }}" alt="{{ card.name }} 사진" onerror="this.style.display='none'; document.getElementById('photoFallback').style.display='flex';">
+                <div id="photoFallback" class="card-photo-fallback" style="display: none;">
+                    <i class="fa-solid fa-user-tie"></i>
+                    <span style="font-size: 0.78rem; letter-spacing: 0.05em;">{{ card.name }}</span>
+                </div>
+                {% else %}
+                <div class="card-photo-fallback">
+                    <i class="fa-solid fa-user-tie"></i>
+                    <span style="font-size: 0.78rem; letter-spacing: 0.05em; color: #a1a1aa;">{{ card.company or 'RansomGuard' }}</span>
+                </div>
+                {% endif %}
+
+                <div class="photo-side-overlay">
+                    <div class="nfc-tag-badge">
+                        <i class="fa-solid fa-rss"></i>
+                        <span>NFC Verified</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card Content / Information Section -->
+            <div class="card-content-side">
+                
+                <!-- Header Meta: Company & vCard Download -->
+                <div class="card-header-meta">
+                    <div class="company-brand">
+                        <span>{{ card.company or 'RANSOMGUARD' }}</span>
+                    </div>
+                    <a href="/card/{{ card.device_token }}/vcard" class="vcard-btn" title="스마트폰 주소록에 연락처 저장">
+                        <i class="fa-solid fa-address-card" style="color: var(--accent);"></i>
+                        <span>연락처 저장</span>
+                    </a>
+                </div>
+
+                <!-- Person Profile -->
+                <div class="person-info">
+                    <div class="person-name-row">
+                        <h1 class="person-name">{{ card.name }}</h1>
+                        {% if card.english_name %}
+                        <span class="person-en-name">{{ card.english_name }}</span>
+                        {% endif %}
+                    </div>
+                    
+                    {% if card.position %}
+                    <div class="role-badge">
+                        <span>{{ card.position }}</span>
+                    </div>
+                    {% endif %}
+
+                    {% if card.department %}
+                    <div class="department-text">{{ card.department }}</div>
+                    {% endif %}
+
+                    {% if card.bio %}
+                    <p class="bio-quote">"{{ card.bio }}"</p>
+                    {% endif %}
+                </div>
+
+                <!-- Quick Action Buttons (Phone & Mail) -->
+                {% if card.phone or card.email %}
+                <div class="contact-list">
+                    {% if card.phone %}
+                    <a href="tel:{{ card.phone }}" class="contact-item">
+                        <i class="fa-solid fa-phone"></i>
+                        <span>{{ card.phone }}</span>
+                    </a>
+                    {% endif %}
+
+                    {% if card.email %}
+                    <a href="mailto:{{ card.email }}" class="contact-item">
+                        <i class="fa-solid fa-envelope"></i>
+                        <span>{{ card.email }}</span>
+                    </a>
+                    {% endif %}
+
+                    {% if card.address %}
+                    <div class="contact-item">
+                        <i class="fa-solid fa-location-dot"></i>
+                        <span>{{ card.address }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <!-- Custom Links Section: Icon / Label Only (No raw URLs) -->
+                {% if card.custom_links and card.custom_links|length > 0 %}
+                <div class="links-container" aria-label="관련 링크 목록">
+                    {% for item in card.custom_links %}
+                    {% if item.url %}
+                    <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer" class="link-chip" title="{{ item.label }}">
+                        <i class="{{ item.icon or 'fa-solid fa-link' }}"></i>
+                        <span>{{ item.label or '링크' }}</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square chip-arrow"></i>
+                    </a>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+            </div>
+        </main>
+    </div>
+</body>
+</html>
+

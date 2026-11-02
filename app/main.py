@@ -9,6 +9,7 @@ from sqlalchemy import select
 from starlette.routing import Match
 from pathlib import Path
 from datetime import datetime
+from types import SimpleNamespace
 import os
 
 from app.middlewares.landing import LandingIPRestrict
@@ -21,7 +22,7 @@ from app.core.qr import qr_target_url, qr_connection_options
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password, normalize_email, default_email_domain
 from app.core.landing import landing_page_slugs, landing_brand_name
 from app.core.posters import POSTERS, poster_options
-from app.models import User, Department, EventType
+from app.models import User, Department, EventType, TrainingEquipment, NfcCard
 from app.models.event_log import EventLog
 from app.services.tracking import record_tracks
 
@@ -108,10 +109,10 @@ if os.path.exists(static_dir):
 # 이렇게 하면 새 관리자 페이지를 추가해도 자동으로 보호된다(명시적으로 공개 등록하지 않는 한).
 # 공개(인증 불필요) 경로:
 #   - "/" (루트 리다이렉트)
-#   - /login, /static, /landing, /result-view, /poster, /qr-files (로그인·피해자/비콘 대상)
+#   - /login, /static, /landing, /result-view, /poster, /qr-files, /card (로그인·피해자/비콘/디지털 명함 대상)
 #   - /api/v1/* (트래킹/웹훅 등) — 단, 문서 스키마 /api/v1/openapi.json 은 보호
 _PUBLIC_EXACT = {"/"}
-_PUBLIC_PREFIXES = ("/login", "/static", "/landing", "/result-view", "/poster", "/qr-files")
+_PUBLIC_PREFIXES = ("/login", "/static", "/landing", "/result-view", "/poster", "/qr-files", "/card")
 
 
 def _is_public_path(path: str) -> bool:
@@ -502,6 +503,130 @@ async def get_wifi_logs_page(request: Request, db: AsyncSession = Depends(get_db
     )
 
 
+@app.get("/nfc", include_in_schema=False)
+async def get_nfc_card_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """NFC 디지털 명함 관리 및 커스터마이징 뷰"""
+    return await _render_page(
+        request=request,
+        template_name="nfc_card.html",
+        active_tab="nfc",
+        page_title="NFC 디지털 명함",
+        page_desc="NFC 태그 태깅 시 열리는 반응형 모던 디지털 명함을 커스텀하고, 발급된 장비 식별 토큰 및 태깅 접속 로그를 실시간 관리합니다.",
+        db=db
+    )
+
+
+@app.get("/card/{token}", response_class=HTMLResponse, include_in_schema=False)
+async def view_digital_card(token: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """
+    NFC 디지털 명함 공개 뷰 (스마트폰 NFC 태깅 시 진입)
+    - 장비 토큰으로 기기를 식별하고, 방문자 접속 이벤트를 EventLog(NFC_TAG)에 기록합니다.
+    - 해당 카드의 커스텀 명함 프로필을 모던 다크 미니멀리즘 템플릿으로 렌더링합니다.
+    """
+    client_ip = get_client_ip(request) or "0.0.0.0"
+    user_agent = request.headers.get("user-agent", "Unknown")
+
+    # 1. NfcCard 조회 (없으면 기본값 또는 TrainingEquipment 매핑)
+    stmt = select(NfcCard).where(NfcCard.device_token == token)
+    card = (await db.execute(stmt)).scalar_one_or_none()
+
+    # 장비 식별
+    eq_stmt = select(TrainingEquipment).where(
+        (TrainingEquipment.device_token == token) | (TrainingEquipment.serial_number == token)
+    )
+    equipment = (await db.execute(eq_stmt)).scalar_one_or_none()
+    eq_name = equipment.equipment_name if equipment else "NFC 디지털 명함"
+
+    if not card:
+        # 장비는 있으나 카드가 등록 안된 경우 또는 샘플 카드 기본 렌더링
+        card = SimpleNamespace(
+            device_token=token,
+            name=equipment.equipment_name if equipment else "사내 보안 담당자",
+            english_name="Security Specialist",
+            company="RansomGuard",
+            department="보안기술연구팀",
+            position="수석 아키텍트",
+            phone="010-1234-5678",
+            email="security@ransomguard.io",
+            address="서울특별시 강남구 테헤란로 123",
+            photo_url=None,
+            bio="RansomGuard 보안 인식 훈련 NFC 스마트 명함입니다.",
+            theme_color="#38bdf8",
+            custom_links=[
+                {"label": "회사 웹사이트", "icon": "fa-solid fa-globe", "url": settings.BASE_URL},
+                {"label": "보안 센터", "icon": "fa-solid fa-shield-halved", "url": f"{settings.BASE_URL}/dashboard"}
+            ]
+        )
+
+    # 2. NFC 태깅 이벤트 기록 (누가 태깅할지 모르므로 토큰 기반 기기 식별 및 IP/UA 기록)
+    try:
+        await record_tracks(
+            db, request, token, ["nfc_tag"],
+            client_ip=client_ip,
+            user_agent=user_agent,
+            equipment_name=eq_name,
+            common_extra={
+                "action": "nfc_tagged",
+                "card_name": getattr(card, "name", ""),
+                "card_company": getattr(card, "company", ""),
+            }
+        )
+    except Exception as e:
+        logger.warning(f"Failed to record NFC tag event: {e}")
+
+    return templates.TemplateResponse(
+        request=request,
+        name="nfc/digital_card.html",
+        context={
+            "card": card,
+            "token": token,
+            "equipment_name": eq_name,
+            "base_url": settings.BASE_URL.rstrip("/"),
+        }
+    )
+
+
+@app.get("/card/{token}/vcard", include_in_schema=False)
+async def download_card_vcard(token: str, db: AsyncSession = Depends(get_db)):
+    """스마트폰 주소록에 즉시 추가할 수 있는 vCard 3.0 (.vcf) 파일 다운로드"""
+    stmt = select(NfcCard).where(NfcCard.device_token == token)
+    card = (await db.execute(stmt)).scalar_one_or_none()
+    name = card.name if card else "디지털명함"
+    company = card.company if card else "RansomGuard"
+    position = card.position if card and card.position else ""
+    department = card.department if card and card.department else ""
+    phone = card.phone if card and card.phone else ""
+    email = card.email if card and card.email else ""
+    address = card.address if card and card.address else ""
+    bio = card.bio if card and card.bio else ""
+
+    vcard_lines = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        f"FN:{name}",
+        f"N:{name};;;;",
+        f"ORG:{company};{department}",
+        f"TITLE:{position}",
+        f"TEL;TYPE=CELL,VOICE:{phone}",
+        f"EMAIL;TYPE=WORK,INTERNET:{email}",
+        f"ADR;TYPE=WORK:;;{address};;;;",
+        f"NOTE:{bio}",
+        "END:VCARD"
+    ]
+    vcard_content = "\r\n".join(vcard_lines) + "\r\n"
+
+    from urllib.parse import quote
+    encoded_filename = quote(f"{name}_contact.vcf")
+    return Response(
+        content=vcard_content.encode("utf-8"),
+        media_type="text/vcard; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_filename}",
+            "Cache-Control": "no-cache"
+        }
+    )
+
+
 def _safe_qr_file(name: str):
     """QR_STORAGE_DIR 내부의 안전한 파일 경로를 반환(경로 탈출 차단). 유효하지 않으면 None."""
     storage = Path(settings.QR_STORAGE_DIR).resolve()
@@ -614,6 +739,7 @@ track_actions = {
     EventType.DUCKY_BEACON.value: "러버더키 연결",
     EventType.USB_DROP.value: "USB 드롭 장치 연결",
     EventType.WIFI_CONNECT.value: "안전하지 않은 Wi-Fi 연결",
+    EventType.NFC_TAG.value: "NFC 디지털 명함 태깅",
 }
 
 @app.get("/result-view", response_class=HTMLResponse, include_in_schema=False)

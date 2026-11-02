@@ -34,6 +34,8 @@ document.addEventListener('DOMContentLoaded', () => {
         loadCampaignDispatches();
       } else if (window.location.pathname === '/wifi') {
         loadWifiEventLogs();
+      } else if (window.location.pathname === '/nfc') {
+        loadNfcTagEvents();
       }
     });
   }
@@ -52,6 +54,8 @@ document.addEventListener('DOMContentLoaded', () => {
           loadOverviewStats();
           // 전체 리로드 대신 새 이벤트만 맨 위에 추가 (로드된 과거 이력/스크롤 위치 보존)
           refreshNewerEvents(false);
+        } else if (currentPath === '/nfc' || currentPath.startsWith('/nfc')) {
+          loadNfcTagEvents();
         } else if (currentPath === '/simulator') {
           refreshNewerEvents(true);
         }
@@ -71,6 +75,8 @@ document.addEventListener('DOMContentLoaded', () => {
     updateEmailTemplatePreview();
   } else if (path === '/wifi' || path.startsWith('/wifi')) {
     loadWifiEventLogs();
+  } else if (path === '/nfc' || path.startsWith('/nfc')) {
+    initNfcCardManager();
   } else if (path === '/simulator' || path.startsWith('/simulator')) {
     loadRecentEvents(true);
   }
@@ -154,7 +160,8 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
     'form_submit': { name: '로그인 폼 제출', icon: 'fa-key', badgeClass: 'badge-form_submit', color: '#f87171' },
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
     'usb_drop': { name: 'USB 드롭 열람', icon: 'fa-floppy-disk', badgeClass: 'badge-usb_drop', color: '#e879f9' },
-    'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-ducky_beacon', color: '#38bdf8' }
+    'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-wifi_connect', color: '#38bdf8' },
+    'nfc_tag': { name: 'NFC 스마트 명함 태깅', icon: 'fa-id-card', badgeClass: 'badge-nfc_tag', color: '#34d399' }
   };
 
   const allTypes = Array.from(new Set([...Object.keys(typeConfig), ...Object.keys(countsMap)]));
@@ -196,7 +203,15 @@ function renderThreatChart(stats) {
   const ctx = document.getElementById('threatDistributionChart');
   if (!ctx) return;
 
-  const newData = [stats.email_open_count, stats.link_click_count, stats.form_submit_count, stats.ducky_beacon_count, stats.usb_drop_count || 0, stats.wifi_connect_count || 0];
+  const newData = [
+    stats.email_open_count,
+    stats.link_click_count,
+    stats.form_submit_count,
+    stats.ducky_beacon_count,
+    stats.usb_drop_count || 0,
+    stats.wifi_connect_count || 0,
+    stats.nfc_tag_count || 0
+  ];
 
   if (threatChart) {
     threatChart.data.datasets[0].data = newData;
@@ -205,10 +220,10 @@ function renderThreatChart(stats) {
     threatChart = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', 'USB 드롭 (열람)', '악성 Wi-Fi 접속'],
+        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', 'USB 드롭 (열람)', '악성 Wi-Fi 접속', 'NFC 명함 (Tag)'],
         datasets: [{
           data: newData,
-          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc', '#e879f9', '#38bdf8'],
+          backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc', '#e879f9', '#38bdf8', '#34d399'],
           borderWidth: 0
         }]
       },
@@ -259,6 +274,10 @@ function _eventItemHTML(evt) {
   else if (macVal) userTagStr = `[MAC: ${macVal}]`;
   if (details.hostname) userTagStr += ` (PC: ${details.hostname})`;
   if (evt.event_type === 'wifi_connect' && details.ssid) userTagStr += ` (SSID: ${details.ssid})`;
+  if (evt.event_type === 'nfc_tag') {
+    const cardTitle = details.card_name ? `[NFC: ${details.card_name}]` : '[NFC 스마트 명함]';
+    userTagStr = userTagStr ? `${userTagStr} ${cardTitle}` : cardTitle;
+  }
   if (details.via_qr) userTagStr += ` [QR유입]`;
   else if (details.email_token || details.template_id) userTagStr += ` [이메일유입]`;
 
@@ -1653,6 +1672,7 @@ const EVENT_LOG_META = {
   ducky_beacon:   { name: 'USB 러버더키 비콘',   icon: 'fa-usb',                color: '#c084fc' },
   usb_drop:       { name: 'USB 드롭 열람',       icon: 'fa-floppy-disk',        color: '#e879f9' },
   wifi_connect:   { name: '악성 Wi-Fi 접속',     icon: 'fa-wifi',               color: '#38bdf8' },
+  nfc_tag:        { name: 'NFC 스마트 명함 태깅', icon: 'fa-id-card',           color: '#34d399' },
 };
 
 /* ducky_beacon로 저장되는 기타/미상 장비 비콘을 장비 유형별로 세분 표시 (usb_drop은 별도 이벤트 타입) */
@@ -1704,7 +1724,10 @@ function renderEventLogRow(evt) {
   if (d.ssid) sub.push(`SSID: ${_evtEsc(d.ssid)}`);
   if (d.bssid) sub.push(`BSSID: ${_evtEsc(d.bssid)}`);
   if (macVal) sub.push(`MAC: ${_evtEsc(macVal)}`);
+  if (d.card_name) sub.push(`명함: ${_evtEsc(d.card_name)}`);
+  if (d.card_company) sub.push(`회사: ${_evtEsc(d.card_company)}`);
   if (evt.event_type === 'ducky_beacon' && d.equipment_name) sub.push(`장비: ${_evtEsc(d.equipment_name)}`);
+  if (evt.event_type === 'nfc_tag' && d.equipment_name) sub.push(`장비: ${_evtEsc(d.equipment_name)}`);
 
   let clickAttr = `style="display:flex; gap:0.75rem; align-items:flex-start; padding:0.7rem 0.85rem; border:1px solid var(--border-color); border-left:4px solid ${meta.color}; border-radius:8px; background:rgba(255,255,255,0.03);"`;
   if (isWifi) {
@@ -1973,3 +1996,558 @@ function closeEventLogModal() {
 
 window.openEventLogModal = openEventLogModal;
 window.closeEventLogModal = closeEventLogModal;
+
+/* =========================================================================
+   12. NFC Digital Business Card Management
+   ========================================================================= */
+
+let _nfcCardsCache = [];
+let _selectedNfcCard = null;
+let _nfcPreviewMode = 'mobile'; // 'mobile' | 'desktop'
+let _nfcEquipmentsCache = [];
+
+async function initNfcCardManager() {
+  await loadNfcCards();
+  await loadNfcTagEvents();
+}
+window.initNfcCardManager = initNfcCardManager;
+
+async function loadNfcCards(selectCardId) {
+  const sel = document.getElementById('nfcCardSelector');
+  if (!sel) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/nfc/cards`);
+    if (!res.ok) throw new Error('Failed to load cards');
+    _nfcCardsCache = await res.json();
+
+    if (_nfcCardsCache.length === 0) {
+      sel.innerHTML = `<option value="">등록된 NFC 명함이 없습니다 (새 명함 생성 필요)</option>`;
+      openNewNfcCardMode();
+      return;
+    }
+
+    sel.innerHTML = _nfcCardsCache.map(c => `
+      <option value="${c.id}">${_evtEsc(c.card_title || c.name)} (${_evtEsc(c.name)} - ${_evtEsc(c.company || 'RansomGuard')})</option>
+    `).join('');
+
+    const targetId = selectCardId || (_selectedNfcCard ? _selectedNfcCard.id : _nfcCardsCache[0].id);
+    sel.value = targetId;
+    onNfcCardSelected(targetId);
+  } catch (err) {
+    console.error('Failed to load NFC cards:', err);
+    if (sel) sel.innerHTML = `<option value="">명함 목록 로드 실패</option>`;
+  }
+}
+window.loadNfcCards = loadNfcCards;
+
+function onNfcCardSelected(cardId) {
+  const idNum = parseInt(cardId, 10);
+  _selectedNfcCard = _nfcCardsCache.find(c => c.id === idNum) || null;
+  const btnDel = document.getElementById('btnDeleteNfcCard');
+
+  if (!_selectedNfcCard) {
+    if (btnDel) btnDel.style.display = 'none';
+    return;
+  }
+
+  if (btnDel) btnDel.style.display = 'inline-flex';
+
+  document.getElementById('editorFormTitle').textContent = `명함 정보 수정: ${_selectedNfcCard.name}`;
+  document.getElementById('editorTokenBadge').textContent = `토큰: ${_selectedNfcCard.device_token || '-'}`;
+
+  // Fill Form Fields
+  document.getElementById('inpCardTitle').value = _selectedNfcCard.card_title || '';
+  document.getElementById('inpName').value = _selectedNfcCard.name || '';
+  document.getElementById('inpEnglishName').value = _selectedNfcCard.english_name || '';
+  document.getElementById('inpCompany').value = _selectedNfcCard.company || '';
+  document.getElementById('inpDepartment').value = _selectedNfcCard.department || '';
+  document.getElementById('inpPosition').value = _selectedNfcCard.position || '';
+  document.getElementById('inpPhone').value = _selectedNfcCard.phone || '';
+  document.getElementById('inpEmail').value = _selectedNfcCard.email || '';
+  document.getElementById('inpAddress').value = _selectedNfcCard.address || '';
+  document.getElementById('inpPhotoUrl').value = _selectedNfcCard.photo_url || '';
+  document.getElementById('inpBio').value = _selectedNfcCard.bio || '';
+  document.getElementById('inpThemeColor').value = _selectedNfcCard.theme_color || '#38bdf8';
+
+  // Tagging URLs & Buttons
+  const tagUrl = _selectedNfcCard.tag_url || `${window.location.origin}/card/${_selectedNfcCard.device_token}`;
+  const displayEl = document.getElementById('nfcTagUrlDisplay');
+  if (displayEl) {
+    displayEl.textContent = tagUrl;
+    displayEl.title = tagUrl;
+  }
+  const btnOpen = document.getElementById('btnOpenNfcCardTab');
+  if (btnOpen) btnOpen.href = tagUrl;
+  const btnVcard = document.getElementById('btnDownloadVcard');
+  if (btnVcard) btnVcard.href = `${window.location.origin}/card/${_selectedNfcCard.device_token}/vcard`;
+
+  // Render Dynamic Links
+  renderLinkRows(_selectedNfcCard.custom_links || []);
+
+  // Update Live Preview
+  updatePreviewFromForm();
+}
+window.onNfcCardSelected = onNfcCardSelected;
+
+function openNewNfcCardMode() {
+  _selectedNfcCard = null;
+  const sel = document.getElementById('nfcCardSelector');
+  if (sel) sel.value = '';
+  const btnDel = document.getElementById('btnDeleteNfcCard');
+  if (btnDel) btnDel.style.display = 'none';
+
+  document.getElementById('editorFormTitle').textContent = '신규 NFC 디지털 명함 생성';
+  document.getElementById('editorTokenBadge').textContent = '토큰: 자동 생성 예정';
+
+  document.getElementById('inpCardTitle').value = '대표 디지털 명함';
+  document.getElementById('inpName').value = '홍길동';
+  document.getElementById('inpEnglishName').value = 'Gildong Hong';
+  document.getElementById('inpCompany').value = 'RansomGuard';
+  document.getElementById('inpDepartment').value = '사이버보안대응팀';
+  document.getElementById('inpPosition').value = '수석 보안 연구원';
+  document.getElementById('inpPhone').value = '010-1234-5678';
+  document.getElementById('inpEmail').value = 'gildong.hong@ransomguard.io';
+  document.getElementById('inpAddress').value = '서울특별시 강남구 테헤란로 123 15층';
+  document.getElementById('inpPhotoUrl').value = '';
+  document.getElementById('inpBio').value = '보안 인식 혁신과 능동형 위협 대응을 선도합니다.';
+  document.getElementById('inpThemeColor').value = '#38bdf8';
+
+  const defaultLinks = [
+    { label: '회사 웹사이트', icon: 'fa-solid fa-globe', url: window.location.origin },
+    { label: 'GitHub', icon: 'fa-brands fa-github', url: 'https://github.com' }
+  ];
+  renderLinkRows(defaultLinks);
+
+  const displayEl = document.getElementById('nfcTagUrlDisplay');
+  if (displayEl) displayEl.textContent = '저장 후 자동 발급됩니다';
+  const btnOpen = document.getElementById('btnOpenNfcCardTab');
+  if (btnOpen) btnOpen.href = '#';
+  const btnVcard = document.getElementById('btnDownloadVcard');
+  if (btnVcard) btnVcard.href = '#';
+
+  updatePreviewFromForm();
+}
+window.openNewNfcCardMode = openNewNfcCardMode;
+
+function renderLinkRows(links) {
+  const container = document.getElementById('linksListContainer');
+  if (!container) return;
+  container.innerHTML = '';
+  (links || []).forEach(l => {
+    addNewLinkRow(l.label, l.icon, l.url);
+  });
+}
+
+function addNewLinkRow(label = '', icon = 'fa-solid fa-link', url = '') {
+  const container = document.getElementById('linksListContainer');
+  if (!container) return;
+
+  const row = document.createElement('div');
+  row.className = 'link-edit-row';
+  row.style.cssText = 'display: flex; gap: 0.45rem; align-items: center; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); padding: 0.45rem; border-radius: 8px;';
+  row.innerHTML = `
+    <select class="form-control form-control-sm link-icon-select" style="width: 110px; font-size: 0.75rem; padding: 0.3rem;" onchange="updatePreviewFromForm()">
+      <option value="fa-solid fa-globe" ${icon === 'fa-solid fa-globe' ? 'selected' : ''}>🌐 웹사이트</option>
+      <option value="fa-brands fa-github" ${icon === 'fa-brands fa-github' ? 'selected' : ''}>🐙 GitHub</option>
+      <option value="fa-brands fa-linkedin" ${icon === 'fa-brands fa-linkedin' ? 'selected' : ''}>💼 LinkedIn</option>
+      <option value="fa-solid fa-rss" ${icon === 'fa-solid fa-rss' ? 'selected' : ''}>📝 블로그</option>
+      <option value="fa-brands fa-x-twitter" ${icon === 'fa-brands fa-x-twitter' ? 'selected' : ''}>🐦 X (트위터)</option>
+      <option value="fa-solid fa-paperclip" ${icon === 'fa-solid fa-paperclip' ? 'selected' : ''}>📎 포트폴리오</option>
+      <option value="fa-solid fa-link" ${icon === 'fa-solid fa-link' ? 'selected' : ''}>🔗 링크</option>
+    </select>
+    <input type="text" class="form-control form-control-sm link-label-input" placeholder="라벨 (예: GitHub)" value="${_evtEsc(label)}" style="width: 120px; font-size: 0.78rem;" oninput="updatePreviewFromForm()">
+    <input type="url" class="form-control form-control-sm link-url-input" placeholder="실제 URL (https://...)" value="${_evtEsc(url)}" style="flex: 1; font-size: 0.78rem;" oninput="updatePreviewFromForm()">
+    <button type="button" class="btn btn-secondary btn-sm" style="color: var(--danger); padding: 0.3rem 0.55rem;" onclick="removeLinkRow(this)" title="링크 삭제">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  `;
+  container.appendChild(row);
+  updatePreviewFromForm();
+}
+window.addNewLinkRow = addNewLinkRow;
+
+function addPresetLink(label, icon, url) {
+  addNewLinkRow(label, icon, url);
+}
+window.addPresetLink = addPresetLink;
+
+function removeLinkRow(btn) {
+  const row = btn.closest('.link-edit-row');
+  if (row) {
+    row.remove();
+    updatePreviewFromForm();
+  }
+}
+window.removeLinkRow = removeLinkRow;
+
+function collectLinksFromForm() {
+  const container = document.getElementById('linksListContainer');
+  if (!container) return [];
+  const rows = container.querySelectorAll('.link-edit-row');
+  const result = [];
+  rows.forEach(r => {
+    const icon = r.querySelector('.link-icon-select').value;
+    const label = r.querySelector('.link-label-input').value.trim();
+    const url = r.querySelector('.link-url-input').value.trim();
+    if (label || url) {
+      result.push({ label: label || '링크', icon: icon || 'fa-solid fa-link', url: url || '#' });
+    }
+  });
+  return result;
+}
+
+function setThemePreset(color) {
+  const el = document.getElementById('inpThemeColor');
+  if (el) {
+    el.value = color;
+    updatePreviewFromForm();
+  }
+}
+window.setThemePreset = setThemePreset;
+
+function setPresetPhoto() {
+  const el = document.getElementById('inpPhotoUrl');
+  if (el) {
+    el.value = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
+    updatePreviewFromForm();
+  }
+}
+window.setPresetPhoto = setPresetPhoto;
+
+function setPreviewMode(mode) {
+  _nfcPreviewMode = mode;
+  const btnMob = document.getElementById('btnModeMobile');
+  const btnDesk = document.getElementById('btnModeDesktop');
+  const resText = document.getElementById('previewResolutionText');
+
+  if (mode === 'mobile') {
+    if (btnMob) { btnMob.style.background = 'var(--primary)'; btnMob.style.color = '#fff'; }
+    if (btnDesk) { btnDesk.style.background = 'transparent'; btnDesk.style.color = 'var(--text-sub)'; }
+    if (resText) resText.textContent = '스마트폰 뷰 (약 380px 너비)';
+  } else {
+    if (btnDesk) { btnDesk.style.background = 'var(--primary)'; btnDesk.style.color = '#fff'; }
+    if (btnMob) { btnMob.style.background = 'transparent'; btnMob.style.color = 'var(--text-sub)'; }
+    if (resText) resText.textContent = '일반 명함 가로형 뷰 (약 680px 너비)';
+  }
+  updatePreviewFromForm();
+}
+window.setPreviewMode = setPreviewMode;
+
+function updatePreviewFromForm() {
+  const name = (document.getElementById('inpName')?.value || '홍길동').trim();
+  const english_name = (document.getElementById('inpEnglishName')?.value || '').trim();
+  const company = (document.getElementById('inpCompany')?.value || 'RansomGuard').trim();
+  const department = (document.getElementById('inpDepartment')?.value || '').trim();
+  const position = (document.getElementById('inpPosition')?.value || '보안 연구원').trim();
+  const phone = (document.getElementById('inpPhone')?.value || '').trim();
+  const email = (document.getElementById('inpEmail')?.value || '').trim();
+  const address = (document.getElementById('inpAddress')?.value || '').trim();
+  const photo_url = (document.getElementById('inpPhotoUrl')?.value || '').trim();
+  const bio = (document.getElementById('inpBio')?.value || '').trim();
+  const theme_color = document.getElementById('inpThemeColor')?.value || '#38bdf8';
+  const custom_links = collectLinksFromForm();
+
+  renderCardPreview({
+    name, english_name, company, department, position,
+    phone, email, address, photo_url, bio, theme_color, custom_links
+  });
+}
+window.updatePreviewFromForm = updatePreviewFromForm;
+
+function renderCardPreview(data) {
+  const target = document.getElementById('previewCardTarget');
+  if (!target) return;
+
+  const accent = data.theme_color || '#38bdf8';
+  const isMobile = _nfcPreviewMode === 'mobile';
+
+  // Links HTML: URL 전체가 아닌 icon 또는 label만 띄움!
+  const linksHtml = (data.custom_links && data.custom_links.length > 0) ? `
+    <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; padding-top: 0.75rem; border-top: 1px dashed rgba(255,255,255,0.1);">
+      ${data.custom_links.map(l => `
+        <a href="${_evtEsc(l.url || '#')}" target="_blank" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); color: #d4d4d8; padding: 0.35rem 0.65rem; border-radius: 8px; font-size: 0.76rem; font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem;">
+          <i class="${_evtEsc(l.icon || 'fa-solid fa-link')}" style="color: ${accent};"></i>
+          <span>${_evtEsc(l.label || '링크')}</span>
+          <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.6rem; color: #71717a;"></i>
+        </a>
+      `).join('')}
+    </div>
+  ` : '';
+
+  if (isMobile) {
+    // -------------------------------------------------------------
+    // MOBILE VIEW:
+    // 상단 사진(블로그 헤더같이 width는 full, 높이는 적당히) + 아래에 정보 및 링크(icon/label만)
+    // -------------------------------------------------------------
+    target.style.maxWidth = '380px';
+    target.style.margin = '0 auto';
+    target.innerHTML = `
+      <div style="width: 100%; border-radius: 18px; overflow: hidden; background: #111114; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 20px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column;">
+        <!-- Mobile Top Photo Banner (width: full, height: moderate) -->
+        <div style="width: 100%; height: 180px; position: relative; background: #0c0c0e; overflow: hidden;">
+          ${data.photo_url ? `
+            <img src="${_evtEsc(data.photo_url)}" alt="${_evtEsc(data.name)}" style="width: 100%; height: 100%; object-fit: cover; object-position: center 25%;">
+          ` : `
+            <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(145deg, #181820, #0c0c0e); color: #71717a;">
+              <i class="fa-solid fa-user-tie" style="font-size: 3rem; color: rgba(255,255,255,0.15); margin-bottom: 0.35rem;"></i>
+              <span style="font-size: 0.75rem; color: #a1a1aa; letter-spacing: 0.05em;">${_evtEsc(data.company)}</span>
+            </div>
+          `}
+          <div style="position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, rgba(17, 17, 20, 0.95) 100%);"></div>
+          <div style="position: absolute; top: 0.75rem; right: 0.75rem; display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; font-weight: 600; color: #fff; background: rgba(0,0,0,0.6); backdrop-filter: blur(6px); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.15);">
+            <i class="fa-solid fa-rss" style="color: ${accent};"></i> NFC
+          </div>
+        </div>
+
+        <!-- Mobile Body Content -->
+        <div style="padding: 1.25rem 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1rem;">
+          <div>
+            <div style="font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; color: #71717a; text-transform: uppercase; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.35rem;">
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: ${accent};"></span>
+              ${_evtEsc(data.company)}
+            </div>
+            <div style="display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;">
+              <h2 style="font-size: 1.5rem; font-weight: 700; color: #fff; margin: 0; letter-spacing: -0.02em;">${_evtEsc(data.name)}</h2>
+              ${data.english_name ? `<span style="font-size: 0.8rem; color: #71717a; text-transform: uppercase;">${_evtEsc(data.english_name)}</span>` : ''}
+            </div>
+            ${data.position ? `
+              <div style="display: inline-flex; align-items: center; margin-top: 0.35rem; font-size: 0.84rem; font-weight: 600; color: ${accent};">
+                ${_evtEsc(data.position)}
+              </div>` : ''}
+            ${data.department ? `<div style="font-size: 0.8rem; color: #a1a1aa; margin-top: 0.15rem;">${_evtEsc(data.department)}</div>` : ''}
+            ${data.bio ? `<p style="font-size: 0.8rem; color: #a1a1aa; line-height: 1.45; margin: 0.5rem 0 0; font-style: italic; border-left: 2px solid rgba(255,255,255,0.1); padding-left: 0.5rem;">"${_evtEsc(data.bio)}"</p>` : ''}
+          </div>
+
+          <!-- Contact items -->
+          <div style="display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.8rem;">
+            ${data.phone ? `<div style="display: flex; align-items: center; gap: 0.5rem; color: #d4d4d8;"><i class="fa-solid fa-phone" style="width: 14px; color: ${accent};"></i><span>${_evtEsc(data.phone)}</span></div>` : ''}
+            ${data.email ? `<div style="display: flex; align-items: center; gap: 0.5rem; color: #d4d4d8;"><i class="fa-solid fa-envelope" style="width: 14px; color: ${accent};"></i><span>${_evtEsc(data.email)}</span></div>` : ''}
+            ${data.address ? `<div style="display: flex; align-items: center; gap: 0.5rem; color: #a1a1aa;"><i class="fa-solid fa-location-dot" style="width: 14px; color: #71717a;"></i><span>${_evtEsc(data.address)}</span></div>` : ''}
+          </div>
+
+          ${linksHtml}
+        </div>
+      </div>
+    `;
+  } else {
+    // -------------------------------------------------------------
+    // DESKTOP VIEW:
+    // 일반적인 명함과 완전 같은 형식 (가로 황금비율, 좌측 인물사진, 우측 정보 및 링크)
+    // -------------------------------------------------------------
+    target.style.maxWidth = '640px';
+    target.style.margin = '0 auto';
+    target.innerHTML = `
+      <div style="width: 100%; min-height: 350px; border-radius: 18px; overflow: hidden; background: #111114; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 25px 50px rgba(0,0,0,0.85); display: flex; flex-direction: row;">
+        <!-- Desktop Left Photo Section -->
+        <div style="width: 240px; position: relative; background: #0c0c0e; border-right: 1px solid rgba(255,255,255,0.08); flex-shrink: 0; overflow: hidden;">
+          ${data.photo_url ? `
+            <img src="${_evtEsc(data.photo_url)}" alt="${_evtEsc(data.name)}" style="width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block;">
+          ` : `
+            <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(145deg, #181820, #0c0c0e); color: #71717a;">
+              <i class="fa-solid fa-user-tie" style="font-size: 3.5rem; color: rgba(255,255,255,0.15); margin-bottom: 0.5rem;"></i>
+              <span style="font-size: 0.78rem; color: #a1a1aa;">${_evtEsc(data.name)}</span>
+            </div>
+          `}
+          <div style="position: absolute; bottom: 0; left: 0; right: 0; padding: 1rem; background: linear-gradient(to top, rgba(9, 9, 11, 0.85) 0%, transparent 100%); display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.7rem; font-weight: 600; color: #e4e4e7; background: rgba(0,0,0,0.6); backdrop-filter: blur(6px); padding: 0.2rem 0.55rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12);">
+              <i class="fa-solid fa-rss" style="color: ${accent}; font-size: 0.72rem;"></i> NFC Card
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop Right Content Section (Classic Business Card Layout) -->
+        <div style="flex: 1; padding: 1.75rem 1.75rem 1.5rem; display: flex; flex-direction: column; justify-content: space-between;">
+          <!-- Top: Company Brand & vCard -->
+          <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+            <div style="font-size: 0.8rem; font-weight: 700; letter-spacing: 0.12em; color: #71717a; text-transform: uppercase; display: flex; align-items: center; gap: 0.4rem;">
+              <span style="width: 6px; height: 6px; border-radius: 50%; background: ${accent};"></span>
+              ${_evtEsc(data.company)}
+            </div>
+            <span style="font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); padding: 0.25rem 0.55rem; border-radius: 6px;">
+              <i class="fa-solid fa-address-card" style="color:${accent};"></i> vCard
+            </span>
+          </div>
+
+          <!-- Middle: Name, Position, Department -->
+          <div style="margin: 1rem 0;">
+            <div style="display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap;">
+              <h2 style="font-size: 1.65rem; font-weight: 700; color: #fff; margin: 0; letter-spacing: -0.02em;">${_evtEsc(data.name)}</h2>
+              ${data.english_name ? `<span style="font-size: 0.82rem; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">${_evtEsc(data.english_name)}</span>` : ''}
+            </div>
+            ${data.position ? `<div style="font-size: 0.88rem; font-weight: 600; color: ${accent}; margin-top: 0.3rem;">${_evtEsc(data.position)}</div>` : ''}
+            ${data.department ? `<div style="font-size: 0.82rem; color: #a1a1aa; margin-top: 0.15rem;">${_evtEsc(data.department)}</div>` : ''}
+            ${data.bio ? `<p style="font-size: 0.78rem; color: #a1a1aa; line-height: 1.45; margin-top: 0.45rem; font-style: italic; border-left: 2px solid rgba(255,255,255,0.1); padding-left: 0.5rem;">"${_evtEsc(data.bio)}"</p>` : ''}
+          </div>
+
+          <!-- Bottom: Contacts & Links -->
+          <div>
+            <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.78rem; margin-bottom: 0.65rem;">
+              ${data.phone ? `<div style="display: flex; align-items: center; gap: 0.5rem; color: #d4d4d8;"><i class="fa-solid fa-phone" style="width: 14px; color: ${accent}; font-size: 0.75rem;"></i><span>${_evtEsc(data.phone)}</span></div>` : ''}
+              ${data.email ? `<div style="display: flex; align-items: center; gap: 0.5rem; color: #d4d4d8;"><i class="fa-solid fa-envelope" style="width: 14px; color: ${accent}; font-size: 0.75rem;"></i><span>${_evtEsc(data.email)}</span></div>` : ''}
+              ${data.address ? `<div style="display: flex; align-items: center; gap: 0.5rem; color: #a1a1aa;"><i class="fa-solid fa-location-dot" style="width: 14px; color: #71717a; font-size: 0.75rem;"></i><span>${_evtEsc(data.address)}</span></div>` : ''}
+            </div>
+            ${linksHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+async function handleSaveNfcCard(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btnSaveNfcCard');
+  if (btn) btn.disabled = true;
+
+  const card_title = document.getElementById('inpCardTitle').value.trim();
+  const name = document.getElementById('inpName').value.trim();
+  const english_name = document.getElementById('inpEnglishName').value.trim() || null;
+  const company = document.getElementById('inpCompany').value.trim() || 'RansomGuard';
+  const department = document.getElementById('inpDepartment').value.trim() || null;
+  const position = document.getElementById('inpPosition').value.trim() || null;
+  const phone = document.getElementById('inpPhone').value.trim() || null;
+  const email = document.getElementById('inpEmail').value.trim() || null;
+  const address = document.getElementById('inpAddress').value.trim() || null;
+  const photo_url = document.getElementById('inpPhotoUrl').value.trim() || null;
+  const bio = document.getElementById('inpBio').value.trim() || null;
+  const theme_color = document.getElementById('inpThemeColor').value || '#38bdf8';
+  const custom_links = collectLinksFromForm();
+
+  const payload = {
+    card_title, name, english_name, company, department, position,
+    phone, email, address, photo_url, bio, theme_color, custom_links
+  };
+
+  try {
+    let res;
+    if (_selectedNfcCard && _selectedNfcCard.id) {
+      // Update
+      res = await fetch(`${API_BASE}/nfc/cards/${_selectedNfcCard.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } else {
+      // Create new
+      res = await fetch(`${API_BASE}/nfc/cards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    }
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || '저장에 실패했습니다.');
+    }
+
+    const saved = await res.json();
+    alert('NFC 디지털 명함이 성공적으로 저장되었습니다!');
+    await loadNfcCards(saved.id);
+  } catch (err) {
+    console.error('Failed to save NFC card:', err);
+    alert(`오류: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.handleSaveNfcCard = handleSaveNfcCard;
+
+async function deleteCurrentNfcCard() {
+  if (!_selectedNfcCard || !_selectedNfcCard.id) return;
+  if (!confirm(`'${_selectedNfcCard.name}'의 NFC 디지털 명함을 정말 삭제하시겠습니까?`)) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/nfc/cards/${_selectedNfcCard.id}`, {
+      method: 'DELETE'
+    });
+    if (!res.ok) throw new Error('삭제 실패');
+    alert('NFC 디지털 명함이 삭제되었습니다.');
+    _selectedNfcCard = null;
+    await loadNfcCards();
+  } catch (err) {
+    console.error('Failed to delete NFC card:', err);
+    alert('삭제 처리 중 오류가 발생했습니다.');
+  }
+}
+window.deleteCurrentNfcCard = deleteCurrentNfcCard;
+
+function copyNfcUrl() {
+  const url = document.getElementById('nfcTagUrlDisplay')?.textContent;
+  if (!url || url.includes('저장 후') || url === '-') {
+    alert('복사할 유효한 NFC 태깅 URL이 없습니다. 먼저 명함을 저장해 주세요.');
+    return;
+  }
+  copyText(url);
+  alert('NFC 태깅 URL이 클립보드에 복사되었습니다.\nNFC 라이팅 도구(NFC Tools 앱 등)에 이 URL을 기록하세요:\n' + url);
+}
+window.copyNfcUrl = copyNfcUrl;
+
+async function loadNfcTagEvents() {
+  const tbody = document.getElementById('nfcEventLogTableBody');
+  if (!tbody) return;
+
+  try {
+    const qs = new URLSearchParams({
+      event_type: 'nfc_tag',
+      include_simulation: 'true',
+      limit: '50'
+    });
+    if (_selectedNfcCard && _selectedNfcCard.device_token) {
+      qs.set('token', _selectedNfcCard.device_token);
+    }
+    const res = await fetch(`${API_BASE}/stats/events?${qs.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch events');
+    const events = await res.json();
+
+    if (!events.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-sub);">
+            <div>수집된 NFC 태깅 이벤트가 아직 없습니다.</div>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = events.map(renderNfcEventRow).join('');
+  } catch (err) {
+    console.error('Failed to load NFC tag events:', err);
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align: center; padding: 1.5rem; color: var(--danger);">
+          이벤트 로그를 불러오지 못했습니다.
+        </td>
+      </tr>
+    `;
+  }
+}
+window.loadNfcTagEvents = loadNfcTagEvents;
+
+function renderNfcEventRow(evt) {
+  const dt = new Date(evt.timestamp).toLocaleString();
+  const eqName = (evt.payload_details && evt.payload_details.equipment_name) || (evt.equipment && evt.equipment.equipment_name) || 'NFC 명함 장비';
+  const token = evt.token || '-';
+  const ip = evt.ip_address || '-';
+  const ua = evt.user_agent || '-';
+
+  return `
+    <tr style="border-bottom: 1px solid var(--border-color); color: #fff;">
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; font-size: 0.8rem; color: var(--text-sub);">${_evtEsc(dt)}</td>
+      <td style="padding: 0.75rem 0.5rem; font-weight: 500;">
+        <span style="display: inline-flex; align-items: center; gap: 0.35rem;">
+          <i class="fa-solid fa-rss" style="color: #38bdf8; font-size: 0.8rem;"></i>
+          ${_evtEsc(eqName)}
+        </span>
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; font-size: 0.78rem; color: var(--secondary);">${_evtEsc(token)}</td>
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; font-size: 0.8rem;">${_evtEsc(ip)}</td>
+      <td style="padding: 0.75rem 0.5rem; font-size: 0.78rem; color: var(--text-sub); max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${_evtEsc(ua)}">${_evtEsc(ua)}</td>
+      <td style="padding: 0.75rem 0.5rem;">
+        <span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; font-size: 0.72rem;">태깅 감지됨</span>
+      </td>
+    </tr>
+  `;
+}

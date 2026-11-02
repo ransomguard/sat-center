@@ -6,6 +6,7 @@ from app.models.equipment import TrainingEquipment, EquipmentType
 from app.models.email_dispatch import EmailDispatch
 from app.models.wifi_pro import WifiProLog
 from app.models.form_submit_log import FormSubmitLog
+from app.models.nfc_card import NfcCard
 
 __all__ = [
     "Department",
@@ -22,4 +23,5 @@ __all__ = [
     "EmailDispatch",
     "WifiProLog",
     "FormSubmitLog",
+    "NfcCard",
 ]

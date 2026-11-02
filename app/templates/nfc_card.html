@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="display: flex; flex-direction: column; gap: 1.5rem;">
+
+    <!-- Top Control Bar -->
+    <div class="glass-card" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem;">
+        <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+            <div>
+                <label style="font-size: 0.8rem; color: var(--text-sub); display: block; margin-bottom: 0.25rem;">편집할 NFC 디지털 명함 선택</label>
+                <select id="nfcCardSelector" class="form-control" style="min-width: 260px; font-weight: 600; color: #fff;" onchange="onNfcCardSelected(this.value)">
+                    <option value="">명함 불러오는 중...</option>
+                </select>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="openNewNfcCardMode()" title="새로운 NFC 디지털 명함 프로필 생성">
+                <i class="fa-solid fa-plus"></i> 새 명함 생성
+            </button>
+            <button class="btn btn-danger btn-sm" id="btnDeleteNfcCard" onclick="deleteCurrentNfcCard()" style="display: none;" title="현재 명함 삭제">
+                <i class="fa-solid fa-trash"></i>
+            </button>
+        </div>
+
+        <!-- Tagging URL & Action Buttons -->
+        <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 0.4rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); padding: 0.4rem 0.8rem; border-radius: 8px;">
+                <span style="font-size: 0.78rem; color: var(--text-sub);">NFC 태깅 URL:</span>
+                <span id="nfcTagUrlDisplay" style="font-family: monospace; font-size: 0.82rem; color: var(--secondary); max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">-</span>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="copyNfcUrl()" title="NFC 태그에 라이팅할 URL 복사">
+                <i class="fa-solid fa-copy"></i> URL 복사
+            </button>
+            <a id="btnOpenNfcCardTab" href="#" target="_blank" class="btn btn-secondary btn-sm" title="새 창에서 실제 디지털 명함 보기">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> 열기
+            </a>
+            <a id="btnDownloadVcard" href="#" class="btn btn-secondary btn-sm" title="vCard 연락처 파일(.vcf) 테스트 다운로드">
+                <i class="fa-solid fa-address-card" style="color: #38bdf8;"></i> vCard
+            </a>
+        </div>
+    </div>
+
+    <!-- 2-Column Grid: Card Editor (Left) & Live Responsive Preview (Right) -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start;">
+        
+        <!-- Left: Card Editor Form -->
+        <div class="glass-card" style="padding: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+                <h4 style="font-size: 1.05rem; color: #fff; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                    <i class="fa-solid fa-pen-to-square" style="color: var(--secondary);"></i>
+                    <span id="editorFormTitle">디지털 명함 정보 커스터마이징</span>
+                </h4>
+                <span id="editorTokenBadge" class="badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); font-family: monospace; font-size: 0.75rem;">
+                    토큰: -
+                </span>
+            </div>
+
+            <form id="nfcEditorForm" onsubmit="handleSaveNfcCard(event)">
+                
+                <!-- Section 1: 기본 식별 정보 -->
+                <div style="margin-bottom: 1.25rem;">
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label>명함 관리 식별명</label>
+                        <input type="text" id="inpCardTitle" class="form-control" placeholder="예: 김보안 팀장 대외용 NFC 명함" required oninput="updatePreviewFromForm()">
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>이름 (국문) <span style="color: var(--danger);">*</span></label>
+                            <input type="text" id="inpName" class="form-control" placeholder="예: 홍길동" required oninput="updatePreviewFromForm()">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>영문명 (선택)</label>
+                            <input type="text" id="inpEnglishName" class="form-control" placeholder="예: Gildong Hong" oninput="updatePreviewFromForm()">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>회사 / 조직명 <span style="color: var(--danger);">*</span></label>
+                            <input type="text" id="inpCompany" class="form-control" placeholder="예: RansomGuard" required oninput="updatePreviewFromForm()">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>부서명</label>
+                            <input type="text" id="inpDepartment" class="form-control" placeholder="예: 보안기술연구소 / 침해대응팀" oninput="updatePreviewFromForm()">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label>직책 / 직급</label>
+                        <input type="text" id="inpPosition" class="form-control" placeholder="예: 수석 보안 아키텍트 / CSO" oninput="updatePreviewFromForm()">
+                    </div>
+                </div>
+
+                <!-- Section 2: 연락처 & 위치 정보 -->
+                <div style="margin-bottom: 1.25rem; border-top: 1px dashed var(--border-color); padding-top: 1rem;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>전화번호</label>
+                            <input type="text" id="inpPhone" class="form-control" placeholder="예: 010-1234-5678" oninput="updatePreviewFromForm()">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>이메일 주소</label>
+                            <input type="email" id="inpEmail" class="form-control" placeholder="예: gildong@ransomguard.io" oninput="updatePreviewFromForm()">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label>회사 / 사무실 주소</label>
+                        <input type="text" id="inpAddress" class="form-control" placeholder="예: 서울특별시 강남구 테헤란로 123 15층" oninput="updatePreviewFromForm()">
+                    </div>
+                </div>
+
+                <!-- Section 3: 미디어, 슬로건 & 포인트 컬러 -->
+                <div style="margin-bottom: 1.25rem; border-top: 1px dashed var(--border-color); padding-top: 1rem;">
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                            <label style="margin: 0;">상단 배너 / 프로필 사진 URL</label>
+                            <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" onclick="setPresetPhoto()">
+                                <i class="fa-solid fa-image"></i> 샘플 사진 적용
+                            </button>
+                        </div>
+                        <input type="url" id="inpPhotoUrl" class="form-control" placeholder="https://images.unsplash.com/photo-..." oninput="updatePreviewFromForm()">
+                        <p style="font-size: 0.74rem; color: var(--text-sub); margin-top: 0.25rem;">
+                            모바일에서는 상단 블로그 헤더(너비 100%)로, 데스크톱에서는 명함 좌측 사진으로 표시됩니다. 비워두면 세련된 모노그램 아바타가 표시됩니다.
+                        </p>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label>한줄 소개 / 슬로건</label>
+                        <input type="text" id="inpBio" class="form-control" placeholder="예: 보안 인식 혁신과 능동형 위협 대응을 선도합니다." oninput="updatePreviewFromForm()">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label>핵심 하이라이트 포인트 컬러</label>
+                        <div style="display: flex; align-items: center; gap: 0.6rem;">
+                            <input type="color" id="inpThemeColor" value="#38bdf8" style="width: 44px; height: 38px; padding: 2px; border-radius: 6px; cursor: pointer; border: 1px solid var(--border-color); background: #000;" onchange="updatePreviewFromForm()">
+                            <div style="display: flex; gap: 0.4rem;">
+                                <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="setThemePreset('#38bdf8')"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#38bdf8; margin-right:4px;"></span>스카이블루</button>
+                                <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="setThemePreset('#10b981')"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981; margin-right:4px;"></span>에메랄드</button>
+                                <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="setThemePreset('#a855f7')"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#a855f7; margin-right:4px;"></span>퍼플</button>
+                                <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="setThemePreset('#f59e0b')"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#f59e0b; margin-right:4px;"></span>앰버</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 4: 커스텀 링크 목록 -->
+                <div style="margin-bottom: 1.5rem; border-top: 1px dashed var(--border-color); padding-top: 1rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                        <div>
+                            <label style="font-weight: 600; color: #fff; margin: 0;">커스텀 링크 목록</label>
+                            <p style="font-size: 0.74rem; color: var(--text-sub); margin: 0.15rem 0 0;">
+                                명함에 표시될 링크입니다. <strong>URL 전체가 노출되지 않고, 아이콘 또는 라벨만</strong> 깔끔하게 뜹니다.
+                            </p>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="addNewLinkRow()">
+                            <i class="fa-solid fa-plus"></i> 링크 추가
+                        </button>
+                    </div>
+
+                    <!-- Preset Quick Add Buttons -->
+                    <div style="display: flex; gap: 0.35rem; margin-bottom: 0.75rem; flex-wrap: wrap;">
+                        <span style="font-size: 0.72rem; color: var(--text-muted); align-self: center;">빠른 추가:</span>
+                        <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" onclick="addPresetLink('GitHub', 'fa-brands fa-github', 'https://github.com')">+ GitHub</button>
+                        <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" onclick="addPresetLink('LinkedIn', 'fa-brands fa-linkedin', 'https://linkedin.com')">+ LinkedIn</button>
+                        <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" onclick="addPresetLink('Website', 'fa-solid fa-globe', 'https://company.com')">+ Website</button>
+                        <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" onclick="addPresetLink('Blog', 'fa-solid fa-rss', 'https://blog.naver.com')">+ Blog</button>
+                    </div>
+
+                    <div id="linksListContainer" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                        <!-- Dynamic Link Rows Injected Here -->
+                    </div>
+                </div>
+
+                <!-- Submit Button -->
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
+                    <button type="submit" class="btn btn-primary" id="btnSaveNfcCard" style="padding: 0.6rem 1.5rem;">
+                        <i class="fa-solid fa-check"></i> 명함 정보 저장하기
+                    </button>
+                </div>
+
+            </form>
+        </div>
+
+        <!-- Right: Live Interactive Responsive Preview -->
+        <div class="glass-card" style="padding: 1.5rem; position: sticky; top: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+                <div>
+                    <h4 style="font-size: 1.05rem; color: #fff; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                        <i class="fa-solid fa-eye" style="color: var(--secondary);"></i>
+                        <span>실시간 반응형 미리보기</span>
+                    </h4>
+                    <p style="font-size: 0.75rem; color: var(--text-sub); margin-top: 0.2rem;">
+                        폼 입력값이 즉시 반영됩니다. 화면 모드를 전환하여 모바일과 데스크톱 뷰를 확인하세요.
+                    </p>
+                </div>
+
+                <!-- View Mode Toggle: Mobile vs Desktop Business Card -->
+                <div style="display: flex; background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 8px; padding: 2px;">
+                    <button type="button" id="btnModeMobile" class="btn btn-sm" style="background: var(--primary); color: #fff; font-size: 0.75rem; padding: 0.3rem 0.75rem; border-radius: 6px;" onclick="setPreviewMode('mobile')">
+                        <i class="fa-solid fa-mobile-screen"></i> 모바일 뷰
+                    </button>
+                    <button type="button" id="btnModeDesktop" class="btn btn-sm" style="background: transparent; color: var(--text-sub); font-size: 0.75rem; padding: 0.3rem 0.75rem; border-radius: 6px;" onclick="setPreviewMode('desktop')">
+                        <i class="fa-solid fa-id-card"></i> 일반 명함 뷰
+                    </button>
+                </div>
+            </div>
+
+            <!-- Preview Wrapper Stage -->
+            <div id="previewStage" style="background: #09090b; border: 1px solid var(--border-color); border-radius: 16px; padding: 1.5rem 1rem; display: flex; justify-content: center; align-items: center; min-height: 480px; overflow-x: auto; box-shadow: inset 0 2px 10px rgba(0,0,0,0.6);">
+                
+                <!-- Dynamic Card Preview Target -->
+                <div id="previewCardTarget" style="width: 100%; transition: all 0.3s ease;">
+                    <!-- Rendered by dashboard.js renderCardPreview() -->
+                </div>
+
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.75rem; font-size: 0.74rem; color: var(--text-muted);">
+                <span><i class="fa-solid fa-circle-info" style="color: var(--secondary);"></i> 링크 클릭 시 실제 URL로 이동합니다.</span>
+                <span id="previewResolutionText">스마트폰 뷰 (380px)</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bottom: NFC Tagging Event Log Feed -->
+    <div class="glass-card" style="padding: 1.5rem; margin-top: 0.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div>
+                <h4 style="font-size: 1.1rem; color: #fff; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                    <i class="fa-solid fa-rss" style="color: #38bdf8;"></i>
+                    <span>NFC 디지털 명함 실시간 태깅 접속 로그</span>
+                </h4>
+                <p style="font-size: 0.8rem; color: var(--text-sub); margin-top: 0.25rem;">
+                    불특정 다수가 스마트폰으로 해당 NFC 카드를 태깅했을 때 수집되는 실시간 접속 이력(`nfc_tag`)입니다.
+                </p>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadNfcTagEvents()">
+                <i class="fa-solid fa-rotate-right"></i> 로그 새로고침
+            </button>
+        </div>
+
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left;">
+                <thead>
+                    <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-sub);">
+                        <th style="padding: 0.75rem 0.5rem;">태깅 감지 시각</th>
+                        <th style="padding: 0.75rem 0.5rem;">인식된 훈련 장비명</th>
+                        <th style="padding: 0.75rem 0.5rem;">장비 식별 토큰</th>
+                        <th style="padding: 0.75rem 0.5rem;">접속 단말 IP</th>
+                        <th style="padding: 0.75rem 0.5rem;">브라우저 / User-Agent</th>
+                        <th style="padding: 0.75rem 0.5rem;">상태</th>
+                    </tr>
+                </thead>
+                <tbody id="nfcEventLogTableBody">
+                    <tr>
+                        <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-sub);">
+                            <div>기록된 NFC 태깅 이벤트가 아직 없습니다.</div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.initNfcCardManager === 'function') {
+        window.initNfcCardManager();
+    }
+});
+</script>
+{% endblock %}
+

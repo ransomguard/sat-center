@@ -91,5 +91,6 @@ class StatsOverview(BaseModel):
     ducky_beacon_count: int
     usb_drop_count: int = 0  # USB 드롭 파일 열람 수집 건수
     wifi_connect_count: int = 0  # 악성/훈련용 Wi-Fi 접속 수집 건수
+    nfc_tag_count: int = 0  # NFC 스마트 디지털 명함 태깅 수집 건수
     unregistered_events_count: int = 0  # 미등록 계정/기기 위협 수집 건수
     event_type_counts: Dict[str, int] = {} # 모든 위협 수집 유형별 동적 집계 맵
