@@ -75,6 +75,9 @@ class Settings(BaseSettings):
 
     TRUSTED_IPS: str = "127.0.0.0/8"  # 쉼표 또는 공백으로 구분된 IP 목록 (ex: "127.0.0.1 192.168.0.0/24")
 
+    GOOGLE_OAUTH_CLIENT_ID: Optional[str] = None
+    GOOGLE_OAUTH_CLIENT_SECRET: Optional[str] = None
+
     @field_validator("TRUSTED_IPS", mode="before")
     @classmethod
     def parse_trusted_ips(cls, v):

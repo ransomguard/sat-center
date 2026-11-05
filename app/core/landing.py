@@ -12,10 +12,12 @@ _LANDING_PAGES: Dict[str, str] = {
     "naver-login": "네이버 로그인",
     "kakao-login": "카카오 로그인",
     "wifi-register": "무료 Wi-Fi 회원가입",
+    "google-oauth": "Google 계정 기기 인증",
 }
 
 _BRAND_OVERRIDE: Dict[str, str] = {
     "wifi-register": "무료 Wi-Fi",
+    "google-oauth": "Google",
 }
 
 

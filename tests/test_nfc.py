@@ -186,18 +186,35 @@ async def test_vcard_download():
 
 @pytest.mark.asyncio
 async def test_nfc_dashboard_page():
-    """대시보드 내 NFC 명함 관리 페이지(/nfc) 접근 권한 검증"""
+    """대시보드 내 NFC 명함 관리 페이지(/nfc-card) 및 로그 페이지(/nfc-logs) 접근 권한 검증"""
     admin_email = await _make_admin("nfc_gate_admin@test.local")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # 미인증 접근 시 /login 리다이렉트
-        res_guest = await ac.get("/nfc", follow_redirects=False)
-        assert res_guest.status_code in (302, 303)
-        assert res_guest.headers["location"] == "/login"
+        res_guest_card = await ac.get("/nfc-card", follow_redirects=False)
+        assert res_guest_card.status_code in (302, 303)
+        assert res_guest_card.headers["location"] == "/login"
 
-        # 관리자 인증 시 200 OK 및 템플릿 렌더링
+        res_guest_logs = await ac.get("/nfc-logs", follow_redirects=False)
+        assert res_guest_logs.status_code in (302, 303)
+        assert res_guest_logs.headers["location"] == "/login"
+
+        # 관리자 인증
         ac.cookies.set("rg_login", admin_email)
-        res_admin = await ac.get("/nfc")
-        assert res_admin.status_code == 200
-        assert "NFC 디지털 명함" in res_admin.text
-        assert "nfcCardSelector" in res_admin.text
-        assert "previewStage" in res_admin.text
+
+        # 1. /nfc-card: 명함 제작/커스텀 관리 에디터 뷰
+        res_card = await ac.get("/nfc-card")
+        assert res_card.status_code == 200
+        assert "NFC 디지털 명함" in res_card.text
+        assert "nfcCardSelector" in res_card.text
+        assert "previewStage" in res_card.text
+
+        # 2. /nfc-logs: NFC 태깅 접속 로그 뷰
+        res_logs = await ac.get("/nfc-logs")
+        assert res_logs.status_code == 200
+        assert "NFC 태깅" in res_logs.text
+        assert "nfcEventLogTableBody" in res_logs.text
+
+        # 3. /nfc: 기존 경로 접근 시 리다이렉트 또는 접속 가능
+        res_redirect = await ac.get("/nfc", follow_redirects=True)
+        assert res_redirect.status_code == 200
+        assert "nfcEventLogTableBody" in res_redirect.text

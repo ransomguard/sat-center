@@ -34,8 +34,10 @@ document.addEventListener('DOMContentLoaded', () => {
         loadCampaignDispatches();
       } else if (window.location.pathname === '/wifi') {
         loadWifiEventLogs();
-      } else if (window.location.pathname === '/nfc') {
+      } else if (window.location.pathname === '/nfc-card') {
         loadNfcTagEvents();
+      } else if (window.location.pathname === '/nfc-logs') {
+        loadNfcEventLogs();
       }
     });
   }
@@ -54,8 +56,10 @@ document.addEventListener('DOMContentLoaded', () => {
           loadOverviewStats();
           // 전체 리로드 대신 새 이벤트만 맨 위에 추가 (로드된 과거 이력/스크롤 위치 보존)
           refreshNewerEvents(false);
-        } else if (currentPath === '/nfc' || currentPath.startsWith('/nfc')) {
+        } else if (currentPath === '/nfc-card' || currentPath.startsWith('/nfc-card')) {
           loadNfcTagEvents();
+        } else if (currentPath === '/nfc-logs' || currentPath.startsWith('/nfc-logs')) {
+          loadNfcEventLogs();
         } else if (currentPath === '/simulator') {
           refreshNewerEvents(true);
         }
@@ -75,8 +79,10 @@ document.addEventListener('DOMContentLoaded', () => {
     updateEmailTemplatePreview();
   } else if (path === '/wifi' || path.startsWith('/wifi')) {
     loadWifiEventLogs();
-  } else if (path === '/nfc' || path.startsWith('/nfc')) {
+  } else if (path === '/nfc-card' || path.startsWith('/nfc-card')) {
     initNfcCardManager();
+  } else if (path === '/nfc-logs' || path.startsWith('/nfc-logs')) {
+    loadNfcEventLogs();
   } else if (path === '/simulator' || path.startsWith('/simulator')) {
     loadRecentEvents(true);
   }
@@ -286,6 +292,7 @@ function _eventItemHTML(evt) {
 
   const isWifi = evt.event_type === 'wifi_connect';
   const isForm = evt.event_type === 'form_submit';
+  const isNfc = evt.event_type === 'nfc_tag';
   let itemClickAttr = '';
   let detailBadge = '';
   if (isWifi) {
@@ -294,6 +301,10 @@ function _eventItemHTML(evt) {
   } else if (isForm) {
     itemClickAttr = `style="cursor: pointer;" title="클릭하여 폼 제출 상세 입력 데이터(이메일/패스워드) 조회" onclick="openFormSubmitModalFromEvent(${Number(evt.id) || 0}, '${_evtEsc(evt.token || '')}', ${evt.user_id != null ? Number(evt.user_id) : 'null'}, '${_evtEsc(details.user_name || details.user_email || '')}')"`;
     detailBadge = `<span style="margin-left: 0.45rem; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; background: rgba(248, 113, 113, 0.14); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.35);"><i class="fa-solid fa-key"></i> 입력 데이터</span>`;
+  } else if (isNfc) {
+    _nfcEventCache[evt.id] = evt;
+    itemClickAttr = `style="cursor: pointer;" title="클릭하여 NFC 태깅 상세 RAW 데이터 조회" onclick="openNfcRawModal(${Number(evt.id) || 0})"`;
+    detailBadge = `<span style="margin-left: 0.45rem; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; background: rgba(52, 211, 153, 0.14); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.35);"><i class="fa-solid fa-code"></i> RAW 데이터</span>`;
   }
 
   return `
@@ -1656,6 +1667,125 @@ async function loadWifiEventLogs() {
   }
 }
 window.loadWifiEventLogs = loadWifiEventLogs;
+
+
+/* =========================================================================
+ * NFC 태깅 접속 이벤트 목록 및 RAW 데이터 모달
+ * ========================================================================= */
+const _nfcEventCache = {};
+
+function _nfcEventRowHTML(evt) {
+  _nfcEventCache[evt.id] = evt;
+
+  const _d = new Date(evt.timestamp);
+  const _p = (n) => String(n).padStart(2, '0');
+  const timeStr = isNaN(_d.getTime())
+    ? _evtEsc(evt.timestamp || '-')
+    : `${_d.getFullYear()}-${_p(_d.getMonth() + 1)}-${_p(_d.getDate())} ${_p(_d.getHours())}:${_p(_d.getMinutes())}:${_p(_d.getSeconds())}`;
+
+  const d = evt.payload_details || {};
+  const who = d.user_name || d.user_email || (evt.user_id ? `user #${evt.user_id}` : '미식별 단말/사용자');
+  const isUnreg = d.user_status === 'unregistered' || (!evt.user_id && (d.raw_email || d.user_email));
+
+  const simTag = evt.is_simulation
+    ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>`
+    : '';
+  const unregTag = isUnreg
+    ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록</span>`
+    : '';
+
+  const cardLabel = d.card_name || d.card_title || d.equipment_name || 'NFC 스마트 명함';
+  const token = evt.token || '-';
+
+  return `
+    <tr style="cursor: pointer; border-bottom: 1px solid var(--border-color); transition: background 0.15s;" onmouseover="this.style.background='rgba(52, 211, 153, 0.06)'" onmouseout="this.style.background='transparent'" onclick="openNfcRawModal(${Number(evt.id) || 0})" title="클릭하여 원본 이벤트 데이터(JSON) 조회">
+      <td style="padding: 0.75rem 0.5rem; font-weight: 600; color: #fff;">
+        ${simTag}${unregTag}${_evtEsc(who)}
+      </td>
+      <td style="padding: 0.75rem 0.5rem;">
+        <div style="font-weight: 600; color: #34d399; display: flex; align-items: center; gap: 0.4rem;">
+          <i class="fa-solid fa-id-card" style="font-size: 0.85rem;"></i>
+          ${_evtEsc(cardLabel)}
+        </div>
+        ${d.card_company ? `<div style="font-size: 0.75rem; color: var(--text-sub);">${_evtEsc(d.card_company)}</div>` : ''}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; color: var(--secondary); font-size: 0.84rem;">
+        ${_evtEsc(token)}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-family: monospace; font-size: 0.82rem; color: var(--text-main);">
+        ${_evtEsc(evt.ip_address || '-')}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; font-size: 0.8rem; color: var(--text-sub); white-space: nowrap;">
+        ${timeStr}
+      </td>
+      <td style="padding: 0.75rem 0.5rem; white-space: nowrap;">
+        <span style="font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; background: rgba(52, 211, 153, 0.14); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.35);">
+          <i class="fa-solid fa-code"></i> RAW 데이터 보기
+        </span>
+      </td>
+    </tr>
+  `;
+}
+
+function openNfcRawModal(evtId) {
+  const modal = document.getElementById('eventLogModal');
+  if (!modal) return;
+
+  const evt = _nfcEventCache[evtId];
+  if (!evt) {
+    alert('이벤트 데이터를 찾을 수 없습니다.');
+    return;
+  }
+
+  const d = evt.payload_details || {};
+  const who = d.user_name || d.user_email || (evt.user_id ? `user #${evt.user_id}` : '미식별 단말/사용자');
+
+  document.getElementById('eventLogModalTitle').textContent = '🏷️ NFC 태깅 상세 이벤트 데이터 (RAW)';
+  document.getElementById('eventLogModalSub').textContent = `이벤트 ID: #${evt.id} · 대상: ${who} · 감지 시각: ${evt.timestamp || '-'}`;
+
+  const body = document.getElementById('eventLogModalBody');
+  const rawJson = JSON.stringify(evt, null, 2);
+
+  body.innerHTML = `
+    <div style="margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
+      <span style="font-size: 0.8rem; color: var(--text-sub);">
+        <i class="fa-solid fa-circle-info"></i> 수집된 이벤트 원본 JSON 문자열입니다.
+      </span>
+      <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(decodeURIComponent('${encodeURIComponent(rawJson)}')).then(() => alert('JSON 데이터가 복사되었습니다!'))" title="JSON 복사">
+        <i class="fa-solid fa-copy"></i> 복사
+      </button>
+    </div>
+    <pre style="background: rgba(15, 23, 42, 0.9); padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border-color); color: #34d399; font-family: monospace; font-size: 0.84rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 0; line-height: 1.55; max-height: 520px;"><code>${_evtEsc(rawJson)}</code></pre>
+  `;
+
+  modal.classList.add('open');
+}
+window.openNfcRawModal = openNfcRawModal;
+
+let _nfcEventLogList = null;
+let _nfcEventLogLoading = false;
+async function loadNfcEventLogs() {
+  if (!document.getElementById('nfcEventLogTableBody') || _nfcEventLogLoading) return;
+  _nfcEventLogLoading = true;
+  try {
+    _nfcEventLogList = createInfiniteList({
+      tbodyId: 'nfcEventLogTableBody',
+      colspan: 6,
+      emptyText: '수집된 NFC 태깅 이벤트가 아직 없습니다.',
+      fetchPage: async (beforeId) => {
+        let url = `${API_BASE}/stats/events?event_type=nfc_tag&limit=30&include_simulation=${getIncludeSimulationState()}`;
+        if (beforeId != null) url += `&before_id=${beforeId}`;
+        const res = await fetch(url);
+        return res.ok ? res.json() : [];
+      },
+      renderRow: (evt) => _nfcEventRowHTML(evt),
+    });
+    if (_nfcEventLogList) await _nfcEventLogList.reset();
+  } finally {
+    _nfcEventLogLoading = false;
+  }
+}
+window.loadNfcEventLogs = loadNfcEventLogs;
 
 
 

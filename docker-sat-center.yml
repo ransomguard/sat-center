@@ -42,6 +42,17 @@ services:
       caddy: "accounts.kakao.com.login.${DOMAIN}"
       caddy.rewrite: "* /landing/kakao-login{uri}"
       caddy.reverse_proxy: "sat-center:8000"
+
+  landing-google-oauth:
+    image: registry.k8s.io/pause:3.10
+    container_name: sat-center-landing-google-oauth
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      caddy: "google-oauth.${DOMAIN}"
+      caddy.rewrite: "* /landing/google-oauth{uri}"
+      caddy.reverse_proxy: "sat-center:8000"
 networks:
   proxy:
     name: proxy

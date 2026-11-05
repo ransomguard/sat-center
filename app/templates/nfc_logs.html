@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="glass-card">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem;">
+        <div>
+            <h4 style="font-size: 1.1rem; color: #fff;">
+                <i class="fa-solid fa-id-card" style="color: #34d399; margin-right: 0.5rem;"></i>NFC 태깅 접속 이벤트 목록
+            </h4>
+            <p style="font-size: 0.85rem; color: var(--text-sub); margin-top: 0.25rem;">
+                NFC 스마트 명함 태깅 시 수집된 접속 이벤트(<code>nfc_tag</code>) 목록입니다. 항목을 클릭하면 전체 수집 데이터를 원본 JSON 형태로 확인할 수 있습니다.
+            </p>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="loadNfcEventLogs()">
+            <i class="fa-solid fa-rotate-right"></i> 새로고침
+        </button>
+    </div>
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem; text-align: left;">
+            <thead>
+                <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-sub);">
+                    <th style="padding: 0.75rem 0.5rem;">대상자 (태깅 사용자)</th>
+                    <th style="padding: 0.75rem 0.5rem;">명함 / 장비 식별명</th>
+                    <th style="padding: 0.75rem 0.5rem;">NFC 토큰</th>
+                    <th style="padding: 0.75rem 0.5rem;">접속 IP</th>
+                    <th style="padding: 0.75rem 0.5rem;">감지 시각</th>
+                    <th style="padding: 0.75rem 0.5rem;">상세 데이터</th>
+                </tr>
+            </thead>
+            <tbody id="nfcEventLogTableBody">
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-sub);">
+                        <div>수집된 NFC 태깅 이벤트가 아직 없습니다.</div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.loadNfcEventLogs === 'function') {
+        window.loadNfcEventLogs();
+    }
+});
+</script>
+{% endblock %}
+

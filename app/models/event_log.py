@@ -15,6 +15,7 @@ class EventType(str, enum.Enum):
     USB_DROP = "usb_drop"
     WIFI_CONNECT = "wifi_connect"
     NFC_TAG = "nfc_tag"
+    GOOGLE_OAUTH = "google_oauth"
 
 
 class EventLog(Base):

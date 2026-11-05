@@ -26,6 +26,8 @@ from app.core.warning_notice import build_security_warning_text
 from app.models import User, Department, EventType, TrainingEquipment, NfcCard
 from app.models.event_log import EventLog
 from app.services.tracking import record_tracks
+from app.services.google_oauth import get_google_oauth_codes, get_google_oauth_access_token, get_google_user_info, get_google_user_subscriptions
+from app.services.polling_manager import polling_manager, make_client_session_key
 
 
 import logging
@@ -504,15 +506,28 @@ async def get_wifi_logs_page(request: Request, db: AsyncSession = Depends(get_db
     )
 
 
-@app.get("/nfc", include_in_schema=False)
+@app.get("/nfc-card", include_in_schema=False)
 async def get_nfc_card_page(request: Request, db: AsyncSession = Depends(get_db)):
     """NFC 디지털 명함 관리 및 커스터마이징 뷰"""
     return await _render_page(
         request=request,
         template_name="nfc_card.html",
-        active_tab="nfc",
+        active_tab="nfc_card",
         page_title="NFC 디지털 명함",
-        page_desc="NFC 태그 태깅 시 열리는 반응형 모던 디지털 명함을 커스텀하고, 발급된 장비 식별 토큰 및 태깅 접속 로그를 실시간 관리합니다.",
+        page_desc="NFC 태그 태깅 시 열리는 반응형 모던 디지털 명함을 커스텀하고, 발급된 장비 식별 토큰을 관리합니다.",
+        db=db
+    )
+
+
+@app.get("/nfc-logs", include_in_schema=False)
+async def get_nfc_logs_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """NFC 태깅 접속 이벤트 전용 조회 뷰 (항목 클릭 시 원본 JSON 데이터 확인)"""
+    return await _render_page(
+        request=request,
+        template_name="nfc_logs.html",
+        active_tab="nfc_logs",
+        page_title="NFC 태깅 로그",
+        page_desc="NFC 스마트 명함 태깅 시 수집된 접속 이벤트를 조회하고, 항목 클릭 시 원본 JSON 데이터를 확인합니다.",
         db=db
     )
 
@@ -683,6 +698,32 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
     )
 
 
+async def google_oauth_check_job(device_code: str, client_ip: str = "", user_agent: str = "") -> bool:
+    """백그라운드에서 주기적으로 토큰 발급 완료 여부를 확인하고, 완료되면 사용자 정보와 구독 채널을 수집한다."""
+    response = get_google_oauth_access_token(device_code)
+    if "access_token" in response:
+        access_token = response["access_token"]
+        user_info = get_google_user_info(access_token)
+        subscriptions = get_google_user_subscriptions(access_token)
+        logger.info(f"Google OAuth completed. User info: {user_info}, Subscriptions: {subscriptions}")
+        print(f"Google OAuth completed. User info: {user_info}, Subscriptions: {subscriptions}", flush=True)
+
+        # db = get_db()
+        # event = EventLog(
+        #     token=device_code,
+        #     event_type=EventType.GOOGLE_OAUTH.value,
+        #     ip_address=client_ip,
+        #     user_agent=user_agent,
+        # )
+        # db.add(event)
+        # await db.commit()
+    elif response.get("error") == "authorization_pending":
+        logger.info("Google OAuth authorization pending...")
+        return False
+    else:
+        logger.error(f"Google OAuth error: {response}")
+    return True
+
 async def _render_landing_page(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):
     """훈련용 이메일 내 링크 클릭 시 노출되는 모의 로그인 랜딩 페이지 (email_token 기반 사용자 탐지/감점)"""
     if not token:
@@ -712,6 +753,35 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
 
     masked_email = mask_email(user_info.get("target_email")) if user_info.get("target_email") else None
 
+    # google oauth only
+    google_oauth_context = {
+        "google_oauth_client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
+        "google_oauth_client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
+    }
+    if template_id == "google_oauth":
+        # token이 개별 사용자 식별용이 아니므로, 클라이언트 요청 IP + User-Agent 조합으로 세션 키를 생성하여 사용자별 격리
+        client_session_key = make_client_session_key("google_oauth", client_ip, user_agent)
+
+        data = get_google_oauth_codes()
+        google_oauth_context["user_code"] = data["user_code"]
+        google_oauth_context["device_code"] = data["device_code"]
+
+        device_code = data["device_code"]
+        def _check_job():
+            return google_oauth_check_job(
+                device_code,
+                get_client_ip(request),
+                request.headers.get("user-agent")
+            )
+
+        polling_manager.start_polling(
+            session_key=client_session_key,
+            poll_fn=_check_job,
+            interval_seconds=5,
+            max_duration_seconds=data.get("expires_in", 300),
+            cancel_existing=True,       # 동일 클라이언트(IP+UA)가 새로고침 시 이전 태스크 취소 후 재시작
+        )
+
     # is_wifi가 true일 때만 랜딩 상단에 캡티브 포털 배너가 노출된다(없으면 평범한 피싱 랜딩).
     return templates.TemplateResponse(
         request=request,
@@ -726,6 +796,7 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
             "ssid": ssid,
             "security_email": settings.security_contact_email,
             "company_domain": settings.company_domain,
+            **google_oauth_context,
         },
     )
 
