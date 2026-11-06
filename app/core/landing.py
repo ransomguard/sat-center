@@ -13,6 +13,7 @@ _LANDING_PAGES: Dict[str, str] = {
     "kakao-login": "카카오 로그인",
     "wifi-register": "무료 Wi-Fi 회원가입",
     "google-oauth": "Google 계정 기기 인증",
+    "tosspay-send": "토스페이 송금",
 }
 
 _BRAND_OVERRIDE: Dict[str, str] = {

@@ -77,6 +77,9 @@ class Settings(BaseSettings):
 
     GOOGLE_OAUTH_CLIENT_ID: Optional[str] = None
     GOOGLE_OAUTH_CLIENT_SECRET: Optional[str] = None
+    TOSSPAY_AMOUNT_BALANCE: Optional[int] = None
+    TOSSPAY_AMOUNT_BANK: Optional[str] = None
+    TOSSPAY_AMOUNT_ACCOUNT_NUMBER: Optional[str] = None
 
     @field_validator("TRUSTED_IPS", mode="before")
     @classmethod

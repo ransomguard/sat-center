@@ -754,17 +754,21 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
     masked_email = mask_email(user_info.get("target_email")) if user_info.get("target_email") else None
 
     # google oauth only
-    google_oauth_context = {
+    extra_context = {
         "google_oauth_client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
         "google_oauth_client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
+
+        "tosspay_amount_balance": settings.TOSSPAY_AMOUNT_BALANCE,
+        "tosspay_amount_bank": settings.TOSSPAY_AMOUNT_BANK,
+        "tosspay_amount_account_number": settings.TOSSPAY_AMOUNT_ACCOUNT_NUMBER,
     }
     if template_id == "google_oauth":
         # token이 개별 사용자 식별용이 아니므로, 클라이언트 요청 IP + User-Agent 조합으로 세션 키를 생성하여 사용자별 격리
         client_session_key = make_client_session_key("google_oauth", client_ip, user_agent)
 
         data = get_google_oauth_codes()
-        google_oauth_context["user_code"] = data["user_code"]
-        google_oauth_context["device_code"] = data["device_code"]
+        extra_context["user_code"] = data["user_code"]
+        extra_context["device_code"] = data["device_code"]
 
         device_code = data["device_code"]
         async def _check_job():
@@ -796,7 +800,7 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
             "ssid": ssid,
             "security_email": settings.security_contact_email,
             "company_domain": settings.company_domain,
-            **google_oauth_context,
+            **extra_context,
         },
     )
 

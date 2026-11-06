@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>결제 안내</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100dvh;
+            font-family: sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+        }
+        .btn {
+            background-color: #3182f6;
+            color: white;
+            margin-top: 16px;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <h2>무인 정산 시스템</h2>
+    <p>아래 버튼을 눌러 정산을 완료해주세요.</p>
+    <button class="btn" onclick="openToss()">정산하기</button>
+
+    <script>
+        function openToss() {
+            location.replace("supertoss://send?amount={{ tosspay_amount_balance }}&bank={{ tosspay_amount_bank }}&accountNo={{ tosspay_amount_account_number }}&origin=qr");
+        }
+    </script>
+</body>
+</html>

@@ -53,6 +53,17 @@ services:
       caddy: "google-oauth.${DOMAIN}"
       caddy.rewrite: "* /landing/google-oauth{uri}"
       caddy.reverse_proxy: "sat-center:8000"
+
+  landing-tosspay-send:
+    image: registry.k8s.io/pause:3.10
+    container_name: sat-center-landing-tosspay-send
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      caddy: "tosspay-send.${DOMAIN}"
+      caddy.rewrite: "* /landing/tosspay-send{uri}"
+      caddy.reverse_proxy: "sat-center:8000"
 networks:
   proxy:
     name: proxy
