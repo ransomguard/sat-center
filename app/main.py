@@ -23,7 +23,7 @@ from app.core.security import get_client_ip, generate_tracking_token, verify_pas
 from app.core.landing import landing_page_slugs, landing_brand_name
 from app.core.posters import POSTERS, poster_options
 from app.core.warning_notice import build_security_warning_text
-from app.models import User, Department, EventType, TrainingEquipment, NfcCard
+from app.models import User, Department, EventType, TrainingEquipment, EquipmentType, NfcCard
 from app.models.event_log import EventLog
 from app.services.tracking import record_tracks
 from app.services.google_oauth import get_google_oauth_codes, get_google_oauth_access_token, get_google_user_info, get_google_user_subscriptions
@@ -745,9 +745,64 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
     if bssid:
         net_extra["bssid"] = bssid
 
+    # NFC 태그 유입 감지 및 로깅 처리:
+    # NFC 태깅은 최종 result-view를 거치지 않고 바로 랜딩 페이지로 유입되므로,
+    # 랜딩 접속 시점에 nfc_tag 이벤트를 누락 없이 기록한다 (토큰당 중복 검사 없이 매 태깅 로깅).
+    is_nfc_param = (request.query_params.get("is_nfc") or "").lower() in ("true", "1", "yes")
+    is_nfc_token = token.lower().startswith("nfc")
+    has_nfc_track = any(t in ("nfc", "nfc_tag") for t in tracks)
+
+    card = None
+    equipment = None
+    is_nfc = False
+
+    if is_nfc_param or is_nfc_token or has_nfc_track:
+        is_nfc = True
+        card_stmt = select(NfcCard).where(NfcCard.device_token == token)
+        card = (await db.execute(card_stmt)).scalar_one_or_none()
+        eq_stmt = select(TrainingEquipment).where(
+            (TrainingEquipment.device_token == token) | (TrainingEquipment.serial_number == token)
+        )
+        equipment = (await db.execute(eq_stmt)).scalar_one_or_none()
+    else:
+        # URL/토큰명으로 명시되지 않았더라도 DB에 등록된 NFC 카드/장비 토큰인지 확인
+        card_stmt = select(NfcCard).where(NfcCard.device_token == token)
+        card = (await db.execute(card_stmt)).scalar_one_or_none()
+        if card:
+            is_nfc = True
+            eq_stmt = select(TrainingEquipment).where(
+                (TrainingEquipment.device_token == token) | (TrainingEquipment.serial_number == token)
+            )
+            equipment = (await db.execute(eq_stmt)).scalar_one_or_none()
+        else:
+            eq_stmt = select(TrainingEquipment).where(
+                ((TrainingEquipment.device_token == token) | (TrainingEquipment.serial_number == token))
+                & (TrainingEquipment.equipment_type == EquipmentType.NFC_CARD)
+            )
+            equipment = (await db.execute(eq_stmt)).scalar_one_or_none()
+            if equipment:
+                is_nfc = True
+
+    equipment_name = None
+    if is_nfc:
+        tracks = [("nfc_tag" if t == "nfc" else t) for t in tracks]
+        if "nfc_tag" not in tracks:
+            tracks.append("nfc_tag")
+
+        eq_name = equipment.equipment_name if equipment else (f"NFC 카드 ({card.card_title})" if card else "NFC 태그")
+        equipment_name = eq_name
+        net_extra["equipment_name"] = eq_name
+        net_extra["nfc_token"] = token
+        if card:
+            if card.name:
+                net_extra["card_name"] = card.name
+            if card.company:
+                net_extra["card_company"] = card.company
+
     user_info = await record_tracks(
         db, request, token, tracks,
         template_id=template_id, client_ip=client_ip, user_agent=user_agent,
+        equipment_name=equipment_name,
         common_extra=net_extra or None,
     )
 
@@ -797,6 +852,7 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
             "api_base": settings.API_V1_STR,
             "target_masked_email": masked_email,
             "is_wifi": (request.query_params.get("is_wifi") or "").lower() == "true",
+            "is_nfc": is_nfc,
             "ssid": ssid,
             "security_email": settings.security_contact_email,
             "company_domain": settings.company_domain,

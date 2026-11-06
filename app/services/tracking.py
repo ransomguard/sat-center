@@ -21,6 +21,7 @@ from app.services.qr_service import (
 # tracks(액션 문자열) -> EventType. track 문자열은 EventType 값과 동일하게 사용한다.
 # (예: "email_open" -> EMAIL_OPEN, "link_click" -> LINK_CLICK)
 _TRACK_TO_EVENT = {e.value: e for e in EventType}
+_TRACK_TO_EVENT["nfc"] = EventType.NFC_TAG
 # 타임스탬프 정렬용 표준 순서 (개봉 < 스캔/장치 < 클릭 < 폼제출)
 _TRACK_ORDER = [
     EventType.EMAIL_OPEN.value,
@@ -231,7 +232,7 @@ async def _is_duplicate(
     event_id: Optional[str],
 ) -> bool:
     """dedup 전략별 중복 이벤트 존재 여부 검사."""
-    if dedup == "none":
+    if dedup == "none" or evt == EventType.NFC_TAG:
         return False
 
     if dedup == "event_id":

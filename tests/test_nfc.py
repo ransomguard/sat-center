@@ -218,3 +218,75 @@ async def test_nfc_dashboard_page():
         res_redirect = await ac.get("/nfc", follow_redirects=True)
         assert res_redirect.status_code == 200
         assert "nfcEventLogTableBody" in res_redirect.text
+
+
+@pytest.mark.asyncio
+async def test_nfc_landing_page_logging():
+    """NFC 태그로 모의 로그인 랜딩 페이지 진입 시 nfc_tag 자동 로깅 및 다중 태깅(중복 허용) 검증"""
+    token = "nfc_landing_test_card_01"
+
+    # 1. NFC 장비 및 카드 등록
+    async with AsyncSessionLocal() as session:
+        eq = TrainingEquipment(
+            equipment_name="현관 게이트 태그용 NFC",
+            equipment_type=EquipmentType.NFC_CARD,
+            device_token=token,
+            description="훈련용 NFC 명함 카드",
+        )
+        session.add(eq)
+        await session.flush()
+
+        card = NfcCard(
+            equipment_id=eq.id,
+            device_token=token,
+            card_title="보안팀 대표 명함",
+            name="이순신",
+            company="해상보안연구소",
+            department="사이버작전과",
+        )
+        session.add(card)
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # 1차 랜딩 페이지 접속 (tracks 파라미터 없이 오직 token만 전달)
+        res1 = await ac.get(f"/landing/naver-login?token={token}")
+        assert res1.status_code == 200
+
+        # DB에서 nfc_tag 이벤트 확인
+        async with AsyncSessionLocal() as session:
+            stmt = select(EventLog).where(
+                EventLog.token == token,
+                EventLog.event_type == EventType.NFC_TAG,
+            )
+            logs = (await session.execute(stmt)).scalars().all()
+            assert len(logs) == 1
+            log1 = logs[0]
+            assert log1.payload_details.get("equipment_name") == "현관 게이트 태그용 NFC"
+            assert log1.payload_details.get("card_name") == "이순신"
+            assert log1.payload_details.get("card_company") == "해상보안연구소"
+
+        # 2차 랜딩 페이지 접속 (동일 토큰, 동일 클라이언트 IP -> 중복 제외 없이 매 태깅마다 로깅되어야 함)
+        res2 = await ac.get(f"/landing/naver-login?token={token}")
+        assert res2.status_code == 200
+
+        async with AsyncSessionLocal() as session:
+            stmt = select(EventLog).where(
+                EventLog.token == token,
+                EventLog.event_type == EventType.NFC_TAG,
+            )
+            logs = (await session.execute(stmt)).scalars().all()
+            assert len(logs) == 2, "NFC 태깅은 토큰/IP 중복 제외 없이 매 태깅마다 기록되어야 합니다."
+
+        # 3. is_nfc=true 쿼리 파라미터 유입 테스트 (토큰 접두사가 nfc가 아니더라도)
+        custom_token = "gate_access_token_999"
+        res3 = await ac.get(f"/landing/naver-login?token={custom_token}&is_nfc=true")
+        assert res3.status_code == 200
+
+        async with AsyncSessionLocal() as session:
+            stmt = select(EventLog).where(
+                EventLog.token == custom_token,
+                EventLog.event_type == EventType.NFC_TAG,
+            )
+            logs = (await session.execute(stmt)).scalars().all()
+            assert len(logs) == 1
+
