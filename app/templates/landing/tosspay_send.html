@@ -5,20 +5,39 @@
     <title>결제 안내</title>
     <style>
         body {
+            font-family: sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+        }
+        header {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            height: 3.5rem;
+        }
+        main {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             height: 100dvh;
-            font-family: sans-serif;
-            background-color: #f4f4f4;
-            margin: 0;
+        }
+        .logo {
+            height: 3.5rem;
+        }
+        p {
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-align: center;
+        }
+        .text-next {
+            color: #3182f6;
         }
         .btn {
             background-color: #3182f6;
             color: white;
             margin-top: 16px;
-            padding: 15px 30px;
+            padding: 15px 45px;
             border-radius: 8px;
             font-size: 18px;
             font-weight: bold;
@@ -28,14 +47,22 @@
     </style>
 </head>
 <body>
-    <h2>무인 정산 시스템</h2>
-    <p>아래 버튼을 눌러 정산을 완료해주세요.</p>
-    <button class="btn" onclick="openToss()">정산하기</button>
+    <header>
+        <img class="logo" src="/static/landing/toss/toss-logo-primary.png" alt="Toss Logo"/>
+    </header>
+    <main>
+        <p>
+            토스로 결제하려면
+            <br/>
+            <span class="text-next">다음</span> 버튼을 눌러주세요.
+        </p>
+        <button class="btn" onclick="openToss()">다음</button>
 
-    <script>
-        function openToss() {
-            location.replace("supertoss://send?amount={{ tosspay_amount_balance }}&bank={{ tosspay_amount_bank }}&accountNo={{ tosspay_amount_account_number }}&origin=qr");
-        }
-    </script>
+        <script>
+            function openToss() {
+                location.replace("supertoss://send?amount={{ tosspay_amount_balance }}&bank={{ tosspay_amount_bank }}&accountNo={{ tosspay_amount_account_number }}&origin=qr");
+            }
+        </script>
+    </main>
 </body>
 </html>
