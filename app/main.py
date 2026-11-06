@@ -767,8 +767,8 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
         google_oauth_context["device_code"] = data["device_code"]
 
         device_code = data["device_code"]
-        def _check_job():
-            return google_oauth_check_job(
+        async def _check_job():
+            return await google_oauth_check_job(
                 device_code,
                 get_client_ip(request),
                 request.headers.get("user-agent")

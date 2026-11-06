@@ -110,6 +110,10 @@ class PollingManager:
                     else:
                         is_finished = await asyncio.to_thread(poll_fn)
 
+                    # 동기 래퍼 내에서 비동기 코루틴 객체를 그대로 반환한 경우에도 안전하게 await
+                    if inspect.iscoroutine(is_finished):
+                        is_finished = await is_finished
+
                     if is_finished:
                         logger.debug(f"[PollingManager] {session_key} 작업 완료로 폴링 루프 종료.")
                         break
