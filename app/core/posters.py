@@ -17,6 +17,7 @@ POSTERS: Dict[str, str] = {
     "kakao-sso": "카카오 간편로그인 전환 포스터",
     "wifi-event": "무료 Wi-Fi 이벤트 포스터",
     "android-apk-download": "스마트폰 보안 앱 설치 포스터",
+    "starbucks-charge": "스타벅스 계좌이체 충전 할인 포스터",
 }
 
 

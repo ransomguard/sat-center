@@ -419,6 +419,38 @@
                 ctx.beginPath();
                 ctx.arc(wcx, wcy - size * 0.02, size * 0.08, 0, Math.PI * 2);
                 ctx.fill();
+            } else if (brandType === 'starbucks') {
+                // 스타벅스 그린 배경 + 화이트 링 & 별 심볼
+                var sbGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+                sbGrad.addColorStop(0, '#00704A');
+                sbGrad.addColorStop(1, '#00422B');
+                ctx.fillStyle = sbGrad;
+                _roundRect(ctx, x, y, size, size, r);
+                ctx.fill();
+
+                var scx = x + size / 2;
+                var scy = y + size / 2;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.lineWidth = Math.max(2, Math.round(size * 0.05));
+                ctx.beginPath();
+                ctx.arc(scx, scy, size * 0.36, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 5각 별
+                ctx.fillStyle = '#ffffff';
+                var outerR = size * 0.24;
+                var innerR = size * 0.10;
+                ctx.beginPath();
+                for (var idx = 0; idx < 10; idx++) {
+                    var rad = (idx % 2 === 0) ? outerR : innerR;
+                    var ang = (Math.PI / 5) * idx - Math.PI / 2;
+                    var px = scx + Math.cos(ang) * rad;
+                    var py = scy + Math.sin(ang) * rad;
+                    if (idx === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
             } else {
                 // 기본 보안 방패 로고
                 var sGrad = ctx.createLinearGradient(x, y, x + size, y + size);

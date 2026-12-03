@@ -96,6 +96,32 @@ async def test_android_apk_download_poster_registration_and_render():
 
 
 @pytest.mark.asyncio
+async def test_starbucks_charge_poster_registration_and_render():
+    """starbucks-charge 전용 포스터가 등록되어 QR 생성/포스터 뷰에서 정상 동작하는지 검증"""
+    assert is_valid_poster("starbucks-charge")
+    poster_slugs = [opt["slug"] for opt in poster_options()]
+    assert "starbucks-charge" in poster_slugs
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        gen = await ac.post(
+            "/api/v1/qr/generate",
+            json={"poster": "starbucks-charge", "page": "tosspay-send"},
+        )
+        assert gen.status_code == 201
+        body = gen.json()
+        assert body["poster"] == "starbucks-charge"
+        assert body["page"] == "tosspay-send"
+
+        res_poster = await ac.get(
+            f"/poster/starbucks-charge?page=tosspay-send&token={body['token']}"
+        )
+        assert res_poster.status_code == 200
+        assert "스타벅스 카드 간편 충전" in res_poster.text
+        assert "20% 즉시 할인" in res_poster.text
+        assert "starbucks" in res_poster.text
+
+
+@pytest.mark.asyncio
 async def test_android_apk_download_landing_render_and_tracking():
     """스마트폰 보안 앱 설치 랜딩 페이지 렌더링 및 0B APK 다운로드 스크립트 포함 검증"""
     test_token = "qr_android_apk_token_001"
