@@ -17,8 +17,8 @@ from app.core.config import settings
 from app.core.database import init_db, get_db, AsyncSessionLocal
 from app.core.security import mask_email
 from app.api.v1.router import api_v1_router
-from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_smtp_configured
-from app.core.qr import qr_target_url, qr_connection_options
+from app.core.mailer import DEFAULT_TEMPLATE_ID, get_available_templates, is_smtp_configured, lookalike_base_for_landing
+from app.core.qr import QR_RESULT_VIEW_PAGE, qr_target_url, qr_connection_options
 from app.core.security import get_client_ip, generate_tracking_token, verify_password, generate_temp_password, hash_password, normalize_email, default_email_domain
 from app.core.landing import landing_page_slugs, landing_brand_name
 from app.core.posters import POSTERS, poster_options
@@ -365,6 +365,14 @@ async def _render_page(
             "email_templates": get_available_templates(),
             "default_template_id": DEFAULT_TEMPLATE_ID,
             "landing_pages": qr_connection_options(),
+            "landing_base_urls": {
+                opt["slug"]: (
+                    f"{settings.BASE_URL.rstrip('/')}/result-view"
+                    if opt["slug"] == QR_RESULT_VIEW_PAGE
+                    else lookalike_base_for_landing(opt["slug"])
+                )
+                for opt in qr_connection_options()
+            },
             "posters": poster_options(),
             "base_url": settings.BASE_URL,
             # 사용자 추가 시 이메일 생략(@ 없음) 확인용 기본 도메인
@@ -662,24 +670,29 @@ async def get_qr_file(name: str):
 
 
 @app.get("/poster/{slug}", include_in_schema=False)
-async def get_poster(request: Request, slug: str, page: str = "", token: str = "", qr: str = ""):
+async def get_poster(request: Request, slug: str, page: str = "", token: str = "", qr: str = "", mode: str = "qr"):
     """
-    QR 홍보 포스터 뷰. QR 소스는 둘 중 하나:
-    - 랜딩 모드: page(+token)로 만든 접속 URL을 qrcode.js로 즉시 생성
-    - 저장 QR 모드: 서버에 올린 QR 이미지(qr=<파일명>)를 그대로 삽입
+    홍보 포스터 뷰 (QR 모드 / NFC 태그 모드 공용).
+    - QR 모드(기본):
+      - 랜딩 모드: page(+token)로 만든 접속 URL을 qrcode.js로 즉시 생성
+      - 저장 QR 모드: 서버에 올린 QR 이미지(qr=<파일명>)를 그대로 삽입
+    - NFC 모드(mode=nfc):
+      - QR 코드 대신 스마트폰 NFC 태그 영역을 렌더링하여 인쇄 후 물리 NFC 스티커를 부착해 사용
     """
     if slug not in POSTERS:
         raise HTTPException(status_code=404)
 
+    is_nfc_poster = (mode or "").strip().lower() == "nfc"
     qr_img = ""
     url = ""
-    if qr:
-        if not _safe_qr_file(qr):
-            raise HTTPException(status_code=404)
-        qr_img = f"/qr-files/{qr}"
-    elif page and token:
-        # result-view 선택 시에만 download_notice_file=true가 붙는다 (헬퍼가 분기 처리)
-        url = qr_target_url(page, token)
+    if not is_nfc_poster:
+        if qr:
+            if not _safe_qr_file(qr):
+                raise HTTPException(status_code=404)
+            qr_img = f"/qr-files/{qr}"
+        elif page and token:
+            # result-view 선택 시에만 download_notice_file=true가 붙는다 (헬퍼가 분기 처리)
+            url = qr_target_url(page, token)
 
     context = {
         "url": url,
@@ -687,6 +700,8 @@ async def get_poster(request: Request, slug: str, page: str = "", token: str = "
         "page": page,
         "token": token,
         "poster": slug,
+        "mode": "nfc" if is_nfc_poster else "qr",
+        "is_nfc_poster": is_nfc_poster,
         # 포스터 문구용 사칭 브랜드명(네이버/카카오). 연결 랜딩 페이지에서 유도.
         "company_name": landing_brand_name(page) or "사내 통합",
     }

@@ -1,51 +1,232 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="glass-card">
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem;">
-        <div>
-            <h4 style="font-size: 1.1rem; color: #fff;">
-                <i class="fa-solid fa-id-card" style="color: #34d399; margin-right: 0.5rem;"></i>NFC 태깅 접속 이벤트 목록
+<div class="page-tabs-bar">
+    <button type="button" class="page-tab-btn active" id="btnNfcTabPoster" onclick="switchNfcTab('poster')">
+        <i class="fa-solid fa-rss"></i> NFC 포스터 제작
+    </button>
+    <button type="button" class="page-tab-btn" id="btnNfcTabLogs" onclick="switchNfcTab('logs')">
+        <i class="fa-solid fa-clock-rotate-left"></i> NFC 태깅 로그
+        <span class="page-tab-badge">수집 이력</span>
+    </button>
+</div>
+
+<!-- Tab 1: NFC 태그용 포스터 제작 및 인쇄 -->
+<div id="nfcTabPoster" class="tab-content active" style="display: flex; flex-direction: column; gap: 1.5rem;">
+    <div class="glass-card">
+        <div class="section-title" style="margin-bottom: 1rem;">
+            <h4 style="font-size: 1rem; color: #fff;">
+                <i class="fa-solid fa-rss" style="color: #34d399; margin-right: 0.5rem;"></i>NFC 포스터 설정
             </h4>
-            <p style="font-size: 0.85rem; color: var(--text-sub); margin-top: 0.25rem;">
-                NFC 스마트 명함 태깅 시 수집된 접속 이벤트(<code>nfc_tag</code>) 목록입니다. 항목을 클릭하면 전체 수집 데이터를 원본 JSON 형태로 확인할 수 있습니다.
-            </p>
         </div>
-        <button class="btn btn-secondary btn-sm" onclick="loadNfcEventLogs()">
-            <i class="fa-solid fa-rotate-right"></i> 새로고침
-        </button>
+        <div style="display:flex; gap:1.5rem; align-items:flex-start; flex-wrap:wrap;">
+            <div class="form-group" style="flex:1; min-width:260px; margin-bottom:0;">
+                <label>홍보 포스터</label>
+                <select autocomplete="off" id="nfcPosterSelect" class="form-control" onchange="updateNfcPosterPreview()">
+                    {% for p in posters %}
+                    <option value="{{ p.slug }}">{{ p.label }} ({{ p.slug }})</option>
+                    {% endfor %}
+                </select>
+                <p style="font-size: 0.75rem; color: var(--text-sub); margin: 0.5rem 0 0;">
+                    인쇄 후 중앙 NFC 영역 뒷면에 물리 NFC 태그 스티커를 부착해 사용합니다.
+                </p>
+            </div>
+
+            <div class="form-group" style="flex:1; min-width:260px; margin-bottom:0;">
+                <label>연결 랜딩 페이지 (브랜드 문구 · NFC URL 안내)</label>
+                <select autocomplete="off" id="nfcPageSelect" class="form-control" onchange="updateNfcPosterPreview()">
+                    {% for p in landing_pages %}
+                    <option value="{{ p.slug }}">{{ p.label }} ({{ p.slug }})</option>
+                    {% endfor %}
+                </select>
+                <div style="display:flex; align-items:center; gap:0.5rem; margin-top:0.5rem;">
+                    <input id="nfcWriteUrlInput" type="text" readonly class="form-control" style="font-family:monospace; font-size:0.78rem; padding:0.4rem 0.6rem;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyNfcWriteUrl()" style="white-space:nowrap;">
+                        <i class="fa-regular fa-copy"></i> URL 복사
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
-    <div style="overflow-x: auto;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem; text-align: left;">
-            <thead>
-                <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-sub);">
-                    <th style="padding: 0.75rem 0.5rem;">대상자 (태깅 사용자)</th>
-                    <th style="padding: 0.75rem 0.5rem;">명함 / 장비 식별명</th>
-                    <th style="padding: 0.75rem 0.5rem;">NFC 토큰</th>
-                    <th style="padding: 0.75rem 0.5rem;">접속 IP</th>
-                    <th style="padding: 0.75rem 0.5rem;">감지 시각</th>
-                    <th style="padding: 0.75rem 0.5rem;">상세 데이터</th>
-                </tr>
-            </thead>
-            <tbody id="nfcEventLogTableBody">
-                <tr>
-                    <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-sub);">
-                        <div>수집된 NFC 태깅 이벤트가 아직 없습니다.</div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+
+    <div class="glass-card" style="display:flex; flex-direction:column;">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+            <div>
+                <h4 style="font-size:1rem; margin:0;">
+                    <i class="fa-solid fa-image" style="color: var(--secondary); margin-right: 0.5rem;"></i>NFC 포스터 미리보기 & 인쇄
+                </h4>
+                <p style="font-size:0.78rem; color:var(--text-sub); margin:0.25rem 0 0;">
+                    인쇄 시 A4·A3·B4 등 어떤 용지든 자동으로 용지 비율에 맞춰 여백 없이 출력됩니다.
+                </p>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <a id="nfcPosterLink" class="btn btn-secondary btn-sm" href="#" target="_blank" rel="noopener">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i> 포스터 새 탭
+                </a>
+                <button type="button" class="btn btn-primary btn-sm" onclick="printNfcPosterFromDashboard()">
+                    <i class="fa-solid fa-print"></i> 포스터 인쇄 (여백 없음)
+                </button>
+            </div>
+        </div>
+
+        <iframe
+            id="nfcPosterPreviewIframe"
+            title="NFC 포스터 미리보기"
+            style="width:100%; height:840px; border:1px solid var(--border-color); border-radius:12px; background:#eef2f7; overflow:hidden;"
+            scrolling="no"
+            onload="resizeNfcPosterIframe(this)">
+        </iframe>
+    </div>
+</div>
+
+<!-- Tab 2: NFC 태깅 접속 이벤트 목록 -->
+<div id="nfcTabLogs" class="tab-content" style="display: none;">
+    <div class="glass-card">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem;">
+            <div>
+                <h4 style="font-size: 1.1rem; color: #fff;">
+                    <i class="fa-solid fa-rss" style="color: #34d399; margin-right: 0.5rem;"></i>NFC 태깅 접속 이벤트 목록
+                </h4>
+                <p style="font-size: 0.85rem; color: var(--text-sub); margin-top: 0.25rem;">
+                    NFC 태깅 시 수집된 접속 이벤트(<code>nfc_tag</code>) 목록입니다. 항목을 클릭하면 전체 수집 데이터를 원본 JSON 형태로 확인할 수 있습니다.
+                </p>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadNfcEventLogs()">
+                <i class="fa-solid fa-rotate-right"></i> 새로고침
+            </button>
+        </div>
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem; text-align: left;">
+                <thead>
+                    <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-sub);">
+                        <th style="padding: 0.75rem 0.5rem;">대상자 (태깅 사용자)</th>
+                        <th style="padding: 0.75rem 0.5rem;">장비 식별명</th>
+                        <th style="padding: 0.75rem 0.5rem;">NFC 토큰</th>
+                        <th style="padding: 0.75rem 0.5rem;">접속 IP</th>
+                        <th style="padding: 0.75rem 0.5rem;">감지 시각</th>
+                        <th style="padding: 0.75rem 0.5rem;">상세 데이터</th>
+                    </tr>
+                </thead>
+                <tbody id="nfcEventLogTableBody">
+                    <tr>
+                        <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-sub);">
+                            <div>수집된 NFC 태깅 이벤트가 아직 없습니다.</div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+const NFC_LANDING_BASE_URLS = {{ landing_base_urls | tojson }};
+
+function switchNfcTab(tabName) {
+    const posterTab = document.getElementById('nfcTabPoster');
+    const logsTab = document.getElementById('nfcTabLogs');
+    const btnPoster = document.getElementById('btnNfcTabPoster');
+    const btnLogs = document.getElementById('btnNfcTabLogs');
+
+    if (tabName === 'logs') {
+        posterTab.style.display = 'none';
+        logsTab.style.display = 'block';
+        btnPoster.classList.remove('active');
+        btnLogs.classList.add('active');
+        if (typeof window.loadNfcEventLogs === 'function') {
+            window.loadNfcEventLogs();
+        }
+    } else {
+        logsTab.style.display = 'none';
+        posterTab.style.display = 'flex';
+        btnLogs.classList.remove('active');
+        btnPoster.classList.add('active');
+        setTimeout(() => resizeNfcPosterIframe(document.getElementById('nfcPosterPreviewIframe')), 50);
+    }
+}
+
+function _buildNfcPosterUrl() {
+    const poster = document.getElementById('nfcPosterSelect').value;
+    const page = document.getElementById('nfcPageSelect').value;
+    const qs = new URLSearchParams({ mode: 'nfc' });
+    if (page) qs.set('page', page);
+    return `/poster/${encodeURIComponent(poster)}?${qs.toString()}`;
+}
+
+function updateNfcPosterPreview() {
+    const posterUrl = _buildNfcPosterUrl();
+    const iframe = document.getElementById('nfcPosterPreviewIframe');
+    const link = document.getElementById('nfcPosterLink');
+    const page = document.getElementById('nfcPageSelect').value;
+    const urlInput = document.getElementById('nfcWriteUrlInput');
+
+    if (iframe) iframe.src = posterUrl;
+    if (link) link.href = posterUrl;
+    if (urlInput) {
+        const base = (NFC_LANDING_BASE_URLS && NFC_LANDING_BASE_URLS[page]) || '';
+        const sep = base.includes('?') ? '&' : '?';
+        urlInput.value = base ? `${base}${sep}tracks=nfc_tag&token=nfc_${page}` : '';
+    }
+}
+
+function copyNfcWriteUrl() {
+    const urlInput = document.getElementById('nfcWriteUrlInput');
+    if (!urlInput || !urlInput.value) return;
+    navigator.clipboard.writeText(urlInput.value).then(() => {
+        alert('NFC 태그 기록용 URL이 클립보드에 복사되었습니다:\n' + urlInput.value);
+    }).catch(() => {
+        urlInput.select();
+        document.execCommand('copy');
+    });
+}
+
+function resizeNfcPosterIframe(iframe) {
+    if (!iframe) return;
+    try {
+        const doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
+        if (!doc || !doc.body) return;
+        const wrap = doc.querySelector('.poster-wrap');
+        const box = doc.querySelector('.poster');
+        let h = 0;
+        if (wrap && wrap.offsetHeight > 0) {
+            h = wrap.offsetHeight + 16;
+        } else if (box && box.offsetHeight > 0) {
+            h = box.offsetHeight + 80;
+        } else {
+            h = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+        }
+        if (h < 800) h = 820;
+        iframe.style.height = (h + 4) + 'px';
+    } catch (e) {}
+}
+
+function printNfcPosterFromDashboard() {
+    const iframe = document.getElementById('nfcPosterPreviewIframe');
+    if (iframe && iframe.contentWindow) {
+        try {
+            iframe.contentWindow.postMessage({ type: 'PRINT_POSTER' }, '*');
+            return;
+        } catch (e) {}
+    }
+    const link = document.getElementById('nfcPosterLink');
+    if (link && link.href && link.href !== '#') {
+        window.open(link.href, '_blank', 'noopener');
+    }
+}
+
+window.addEventListener('message', (ev) => {
+    if (ev.data && ev.data.type === 'POSTER_LOADED') {
+        resizeNfcPosterIframe(document.getElementById('nfcPosterPreviewIframe'));
+    }
+});
+
 document.addEventListener('DOMContentLoaded', () => {
+    updateNfcPosterPreview();
     if (typeof window.loadNfcEventLogs === 'function') {
         window.loadNfcEventLogs();
     }
 });
 </script>
 {% endblock %}
-

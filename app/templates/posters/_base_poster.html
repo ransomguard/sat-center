@@ -126,6 +126,44 @@
             font-size: 1.15rem;
             margin-top: 2px;
         }
+        .poster__nfc-target {
+            width: 268px;
+            height: 268px;
+            border-radius: 50%;
+            border: 4px dashed #94a3b8;
+            background: radial-gradient(circle, #ffffff 0%, #f1f5f9 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #0f172a;
+            position: relative;
+        }
+        .poster__nfc-target::before {
+            content: "";
+            position: absolute;
+            inset: 14px;
+            border-radius: 50%;
+            border: 2px solid rgba(15, 23, 42, 0.12);
+        }
+        .poster__nfc-icon {
+            width: 96px;
+            height: 96px;
+            color: #0f172a;
+        }
+        .poster__nfc-badge {
+            font-size: 1.15rem;
+            font-weight: 900;
+            letter-spacing: 0.14em;
+            color: #0f172a;
+        }
+        .poster__nfc-hint {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #475569;
+            letter-spacing: 0.04em;
+        }
         .poster__foot {
             padding: 10px 32px 24px;
             text-align: center;
@@ -214,6 +252,20 @@
                 height: min(42vh, 60vw) !important;
                 object-fit: contain !important;
             }
+            .poster__nfc-target {
+                width: min(38vh, 54vw) !important;
+                height: min(38vh, 54vw) !important;
+            }
+            .poster__nfc-icon {
+                width: min(14vh, 20vw) !important;
+                height: min(14vh, 20vw) !important;
+            }
+            .poster__nfc-badge {
+                font-size: min(2.8vh, 3.2vw) !important;
+            }
+            .poster__nfc-hint {
+                font-size: min(1.8vh, 2.0vw) !important;
+            }
             .poster__qr p {
                 font-size: min(2.6vh, 2.8vw) !important;
                 margin-top: 1.4vh !important;
@@ -245,11 +297,30 @@
             <div class="poster__head">
                 <div class="poster__badge">{% block badge %}{% endblock %}</div>
                 <div class="poster__title">{% block poster_title %}{% endblock %}</div>
-                <p class="poster__sub">{% block sub %}{% endblock %}</p>
+                {% set _raw_sub %}{% block sub %}{% endblock %}{% endset %}
+                {% if is_nfc_poster %}
+                <p class="poster__sub">{{ _raw_sub | replace("QR 코드를 스캔", "NFC에 스마트폰을 태그") | replace("QR을 스캔", "NFC에 스마트폰을 태그") | replace("QR 스캔", "NFC 태그") | safe }}</p>
+                {% else %}
+                <p class="poster__sub">{{ _raw_sub | safe }}</p>
+                {% endif %}
             </div>
             <div class="poster__qr">
+                {% if is_nfc_poster %}
+                <div class="poster__nfc-target" aria-label="NFC 태그 영역">
+                    <svg class="poster__nfc-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="10" y="14" width="22" height="36" rx="4" />
+                        <line x1="18" y1="44" x2="24" y2="44" />
+                        <path d="M38 25c3.2 2.4 5 5 5 7s-1.8 4.6-5 7" />
+                        <path d="M44 19c5.2 4 8 8.2 8 13s-2.8 9-8 13" />
+                    </svg>
+                    <span class="poster__nfc-badge">NFC</span>
+                    <span class="poster__nfc-hint">TAP HERE</span>
+                </div>
+                <p>{% block nfc_caption %}스마트폰을 여기에 태그하세요{% endblock %}</p>
+                {% else %}
                 <img id="posterQr" alt="{% block qr_alt %}QR 코드{% endblock %}">
                 <p>{% block qr_caption %}QR 스캔 후 로그인{% endblock %}</p>
+                {% endif %}
             </div>
             <div class="poster__foot">{% block foot %}{% endblock %}</div>
         </div>
@@ -285,6 +356,13 @@
 
         // 초고해상도 브랜디드 QR 생성 (800x800 + CorrectLevel.H + 중앙 맞춤 로고)
         (function () {
+            var isNfcPoster = {{ (is_nfc_poster or false) | tojson }};
+            if (isNfcPoster) {
+                if (isEmbedded) {
+                    try { window.parent.postMessage({ type: 'POSTER_LOADED' }, '*'); } catch (e) {}
+                }
+                return;
+            }
             var qrImg = {{ (qr_img or '') | tojson }};
             var url = {{ (url or '') | tojson }};
             var brandType = {{ (self.qr_logo_type() if self.qr_logo_type is defined else 'security') | trim | tojson }};
