@@ -14,6 +14,7 @@ from typing import Optional, Dict, Any, List
 from jinja2 import Environment, FileSystemLoader
 
 from app.core.config import settings
+from app.core.landing import landing_compose_base_url
 from app.core.security import mask_email
 from app.schemas import EmailTemplateID
 
@@ -92,14 +93,18 @@ def get_available_templates() -> List[str]:
 def lookalike_base_for_landing(page_slug: str) -> str:
     """
     랜딩 페이지 slug에 대응하는 '사이트별 룩얼라이크 서브도메인' 베이스 URL을 반환한다.
-    메일 템플릿이 쓰는 next_url(예: https://nid.naver.com.nidlogin.login.<DOMAIN>)과 동일한 구조.
-    (QR 접속 URL도 현재 서버 주소 대신 이 룩얼라이크 호스트를 쓰도록 공용으로 사용한다.)
-    매칭되는 템플릿이 없으면 base_url 기준으로 preview URL을 반환한다.
+    1. Docker Compose 파일(docker-compose.yml 및 include 파일)의 랜딩 컨테이너에 연결된 도메인 자동 탐지
+    2. 메일 템플릿이 쓰는 next_url(예: https://nid.naver.com.nidlogin.login.<DOMAIN>) 폴백
+    3. 매칭되는 도메인이 없으면 base_url 기준으로 preview URL(/landing/<slug>)을 반환한다.
     """
+    compose_base = landing_compose_base_url(page_slug)
+    if compose_base:
+        return compose_base
+
     preview_path = f"/landing/{page_slug}"
     tmpl = next((t for t in AVAILABLE_TEMPLATES if t.get("preview_path") == preview_path), None)
     if not tmpl:
-        return f"{settings.BASE_URL}{preview_path}"
+        return f"{settings.BASE_URL.rstrip('/')}{preview_path}"
     return (tmpl["next_url"] % {"DOMAIN": settings.DOMAIN}).rstrip("/")
 
 
