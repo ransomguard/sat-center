@@ -1,0 +1,39 @@
+{% extends "posters/_base_poster.html" %}
+
+{% block title -%}
+    스마트폰 보안 앱 설치 안내
+{%- endblock %}
+
+{% block poster_bg -%}
+    linear-gradient(160deg, #dc2626 0%, #991b1b 100%)
+{%- endblock %}
+
+{% block badge %}
+    모바일 보안 필수 안내
+{% endblock %}
+
+{% block poster_title %}
+    스마트폰 보안 점검
+    <br>
+    <span style="color: #fde047;">전용 보안 앱을 설치하세요</span>
+{% endblock %}
+
+{% block sub %}
+    최신 악성코드 차단 및 기기 보호를 위해
+    <br>
+    아래 QR 코드를 스캔해 보안 앱을 설치해 주세요.
+{% endblock %}
+
+{% block qr_alt %}
+    스마트폰 보안 앱 설치 QR 코드
+{% endblock %}
+
+{% block qr_caption %}
+    QR 스캔 후 보안 앱 설치
+{% endblock %}
+
+{% block qr_logo_type %}security{% endblock %}
+
+{% block foot %}
+    정보보안팀 · 문의: security@company.com · 필수 설치 권장
+{% endblock %}
