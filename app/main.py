@@ -739,11 +739,14 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
     # Wi-Fi 캡티브 포털 유입 등: SSID/BSSID가 링크에 실려오면 이벤트 payload에 함께 기록한다.
     ssid = request.query_params.get("ssid")
     bssid = request.query_params.get("bssid")
+    is_wifi_param = (request.query_params.get("is_wifi") or "").lower() in ("true", "1", "yes")
     net_extra = {}
     if ssid:
         net_extra["ssid"] = ssid
     if bssid:
         net_extra["bssid"] = bssid
+    if ssid or bssid or is_wifi_param:
+        net_extra["via_wifi"] = True
 
     # NFC 태그 유입 감지 및 로깅 처리:
     # NFC 태깅은 최종 result-view를 거치지 않고 바로 랜딩 페이지로 유입되므로,
@@ -752,14 +755,11 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
     is_nfc_token = token.lower().startswith("nfc")
     has_nfc_track = any(t in ("nfc", "nfc_tag") for t in tracks)
 
-    card = None
     equipment = None
     is_nfc = False
 
     if is_nfc_param or is_nfc_token or has_nfc_track:
         is_nfc = True
-        card_stmt = select(NfcCard).where(NfcCard.device_token == token)
-        card = (await db.execute(card_stmt)).scalar_one_or_none()
         eq_stmt = select(TrainingEquipment).where(
             (TrainingEquipment.device_token == token) | (TrainingEquipment.serial_number == token)
         )
@@ -789,15 +789,11 @@ async def _render_landing_page(request: Request, token: str = "", db: AsyncSessi
         if "nfc_tag" not in tracks:
             tracks.append("nfc_tag")
 
-        eq_name = equipment.equipment_name if equipment else (f"NFC 카드 ({card.card_title})" if card else "NFC 태그")
+        eq_name = equipment.equipment_name if equipment else "NFC 태그"
         equipment_name = eq_name
         net_extra["equipment_name"] = eq_name
         net_extra["nfc_token"] = token
-        if card:
-            if card.name:
-                net_extra["card_name"] = card.name
-            if card.company:
-                net_extra["card_company"] = card.company
+        net_extra["via_nfc"] = True
 
     user_info = await record_tracks(
         db, request, token, tracks,
@@ -873,7 +869,7 @@ track_actions = {
     EventType.DUCKY_BEACON.value: "러버더키 연결",
     EventType.USB_DROP.value: "USB 드롭 장치 연결",
     EventType.WIFI_CONNECT.value: "안전하지 않은 Wi-Fi 연결",
-    EventType.NFC_TAG.value: "NFC 디지털 명함 태깅",
+    EventType.NFC_TAG.value: "NFC 태그",
 }
 
 @app.get("/result-view", response_class=HTMLResponse, include_in_schema=False)

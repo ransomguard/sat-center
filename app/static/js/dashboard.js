@@ -167,7 +167,7 @@ function renderDynamicThreatTypes(countsMap, totalEvents) {
     'ducky_beacon': { name: 'USB 러버더키 비콘', icon: 'fa-usb', badgeClass: 'badge-ducky_beacon', color: '#c084fc' },
     'usb_drop': { name: 'USB 드롭 열람', icon: 'fa-floppy-disk', badgeClass: 'badge-usb_drop', color: '#e879f9' },
     'wifi_connect': { name: '악성 Wi-Fi 접속', icon: 'fa-wifi', badgeClass: 'badge-wifi_connect', color: '#38bdf8' },
-    'nfc_tag': { name: 'NFC 스마트 명함 태깅', icon: 'fa-id-card', badgeClass: 'badge-nfc_tag', color: '#34d399' }
+    'nfc_tag': { name: 'NFC 태그', icon: 'fa-rss', badgeClass: 'badge-nfc_tag', color: '#34d399' }
   };
 
   const allTypes = Array.from(new Set([...Object.keys(typeConfig), ...Object.keys(countsMap)]));
@@ -226,7 +226,7 @@ function renderThreatChart(stats) {
     threatChart = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', 'USB 드롭 (열람)', '악성 Wi-Fi 접속', 'NFC 명함 (Tag)'],
+        labels: ['이메일 개봉 (Pixel)', '링크 클릭 (Click)', '폼 제출 (Form)', 'USB 러버더키 (Beacon)', 'USB 드롭 (열람)', '악성 Wi-Fi 접속', 'NFC 태그 (Tag)'],
         datasets: [{
           data: newData,
           backgroundColor: ['#22d3ee', '#fbbf24', '#f87171', '#c084fc', '#e879f9', '#38bdf8', '#34d399'],
@@ -280,12 +280,17 @@ function _eventItemHTML(evt) {
   else if (macVal) userTagStr = `[MAC: ${macVal}]`;
   if (details.hostname) userTagStr += ` (PC: ${details.hostname})`;
   if (evt.event_type === 'wifi_connect' && details.ssid) userTagStr += ` (SSID: ${details.ssid})`;
-  if (evt.event_type === 'nfc_tag') {
-    const cardTitle = details.card_name ? `[NFC: ${details.card_name}]` : '[NFC 스마트 명함]';
-    userTagStr = userTagStr ? `${userTagStr} ${cardTitle}` : cardTitle;
+
+  // 유입 경로 태그 판별 (진짜 이메일 유입과 NFC, QR, Wi-Fi 명확히 구별)
+  if (details.via_nfc || evt.event_type === 'nfc_tag' || details.nfc_token) {
+    userTagStr += ` [NFC유입]`;
+  } else if (details.via_qr) {
+    userTagStr += ` [QR유입]`;
+  } else if (details.via_wifi || evt.event_type === 'wifi_connect' || details.ssid) {
+    userTagStr += ` [Wi-Fi유입]`;
+  } else if (details.via_email || (details.email_token && (details.detection_method === 'email_landing' || details.detection_method === 'email_token_dispatch_tracking' || details.campaign_id))) {
+    userTagStr += ` [이메일유입]`;
   }
-  if (details.via_qr) userTagStr += ` [QR유입]`;
-  else if (details.email_token || details.template_id) userTagStr += ` [이메일유입]`;
 
   const simTag = evt.is_simulation ? `<span class="badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #475569; margin-right: 4px;">TEST SIM</span>` : '';
   const unregTag = isUnregistered ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; margin-right: 4px;">미등록 시도</span>` : '';
@@ -1802,7 +1807,7 @@ const EVENT_LOG_META = {
   ducky_beacon:   { name: 'USB 러버더키 비콘',   icon: 'fa-usb',                color: '#c084fc' },
   usb_drop:       { name: 'USB 드롭 열람',       icon: 'fa-floppy-disk',        color: '#e879f9' },
   wifi_connect:   { name: '악성 Wi-Fi 접속',     icon: 'fa-wifi',               color: '#38bdf8' },
-  nfc_tag:        { name: 'NFC 스마트 명함 태깅', icon: 'fa-id-card',           color: '#34d399' },
+  nfc_tag:        { name: 'NFC 태그',             icon: 'fa-rss',                color: '#34d399' },
 };
 
 /* ducky_beacon로 저장되는 기타/미상 장비 비콘을 장비 유형별로 세분 표시 (usb_drop은 별도 이벤트 타입) */

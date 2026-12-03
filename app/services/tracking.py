@@ -183,6 +183,7 @@ async def record_tracks(
             payload["equipment_name"] = eqn
         if dispatch:
             payload["email_token"] = token
+            payload["via_email"] = True
         if qr:
             payload.update(qr_payload_tag(qr))
         if campaign_id:
