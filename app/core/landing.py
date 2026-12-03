@@ -14,11 +14,13 @@ _LANDING_PAGES: Dict[str, str] = {
     "wifi-register": "무료 Wi-Fi 회원가입",
     "google-oauth": "Google 계정 기기 인증",
     "tosspay-send": "토스페이 송금",
+    "android-apk-download": "스마트폰 보안 앱 설치",
 }
 
 _BRAND_OVERRIDE: Dict[str, str] = {
     "wifi-register": "무료 Wi-Fi",
     "google-oauth": "Google",
+    "android-apk-download": "스마트폰 보안",
 }
 
 

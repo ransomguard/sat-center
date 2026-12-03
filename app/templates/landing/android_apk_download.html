@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트폰 보안 앱 설치 안내</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+            background: linear-gradient(160deg, #f0f6ff 0%, #e6eefb 100%);
+            color: #1e293b;
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 420px;
+            background: #ffffff;
+            border-radius: 20px;
+            padding: 36px 28px 32px;
+            box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            text-align: center;
+        }
+
+        .icon-wrap {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 20px;
+            border-radius: 20px;
+            background: linear-gradient(135deg, #eb2525 0%, #d81d1d 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 20px rgba(37, 99, 235, 0.24);
+        }
+
+        .icon-wrap svg {
+            width: 38px;
+            height: 38px;
+            fill: none;
+            stroke: #ffffff;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: #eff6ff;
+            color: #d81d1d;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            letter-spacing: -0.01em;
+        }
+
+        h1 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1.35;
+            margin-bottom: 12px;
+            word-break: keep-all;
+        }
+
+        .desc {
+            font-size: 14.5px;
+            color: #475569;
+            line-height: 1.65;
+            margin-bottom: 24px;
+            word-break: keep-all;
+        }
+
+        .checklist {
+            list-style: none;
+            text-align: left;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 16px 18px;
+            margin-bottom: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .checklist li {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13.5px;
+            color: #334155;
+            line-height: 1.4;
+        }
+
+        .check-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #dbeafe;
+            color: #eb2525;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .install-btn {
+            width: 100%;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #eb2525 0%, #d81d1d 100%);
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 700;
+            padding: 15px 20px;
+            cursor: pointer;
+            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.25);
+            transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .install-btn:hover {
+            box-shadow: 0 10px 22px rgba(37, 99, 235, 0.32);
+        }
+
+        .install-btn:active {
+            transform: scale(0.985);
+        }
+
+        .file-meta {
+            margin-top: 12px;
+            font-size: 12.5px;
+            color: #64748b;
+            word-break: break-all;
+        }
+
+        .file-meta strong {
+            color: #334155;
+            font-weight: 600;
+        }
+
+        .status-msg {
+            margin-top: 14px;
+            font-size: 13px;
+            color: #d81d1d;
+            font-weight: 600;
+            min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+                <path d="M12 3l7 3v5c0 4.97-3.05 9.16-7 10-3.95-.84-7-5.03-7-10V6l7-3z" />
+                <path d="M9.5 12.2l1.8 1.8 3.6-3.8" />
+            </svg>
+        </div>
+
+        <span class="badge">모바일 보안 권장</span>
+        <h1>스마트폰 보안을 위해<br>보안 앱을 설치해 주세요</h1>
+        <p class="desc">
+            최신 악성코드 차단 및 기기 보호를 위해 전용 보안 앱 설치가 필요합니다.
+            아래 버튼을 눌러 설치 파일을 다운로드해 주세요.
+        </p>
+
+        <ul class="checklist">
+            <li><span class="check-dot">✓</span><span>실시간 악성 앱 및 피싱 위협 탐지</span></li>
+            <li><span class="check-dot">✓</span><span>기기 보안 상태 점검 및 최신 보안 패치 적용</span></li>
+            <li><span class="check-dot">✓</span><span>네트워크 연결 보안 강화</span></li>
+        </ul>
+
+        <button type="button" id="downloadApkBtn" class="install-btn">
+            보안 앱 설치하기
+        </button>
+
+        <div class="file-meta">
+            설치 파일: <strong id="apkFilenameDisplay">MobileSecurity.apk</strong>
+        </div>
+        <div id="downloadStatus" class="status-msg" role="status" aria-live="polite"></div>
+    </main>
+
+    <script>
+        (function () {
+            const DEFAULT_NAME = "MobileSecurity";
+
+            function resolveApkFilename() {
+                const params = new URLSearchParams(window.location.search);
+                const raw = (params.get("filename") || params.get("file") || params.get("name") || "").trim();
+                const cleaned = raw
+                    .replace(/[\\/:*?"<>|\x00-\x1f]/g, "")
+                    .replace(/^\.+/, "")
+                    .trim();
+
+                const base = cleaned || DEFAULT_NAME;
+                return /\.apk$/i.test(base) ? base : base + ".apk";
+            }
+
+            const apkFilename = resolveApkFilename();
+            const displayEl = document.getElementById("apkFilenameDisplay");
+            const statusEl = document.getElementById("downloadStatus");
+            const btnEl = document.getElementById("downloadApkBtn");
+
+            if (displayEl) {
+                displayEl.textContent = apkFilename;
+            }
+
+            if (btnEl) {
+                btnEl.addEventListener("click", function () {
+                    const emptyBlob = new Blob([], { type: "application/vnd.android.package-archive" });
+                    const blobUrl = URL.createObjectURL(emptyBlob);
+                    const link = document.createElement("a");
+                    link.href = blobUrl;
+                    link.download = apkFilename;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(function () {
+                        URL.revokeObjectURL(blobUrl);
+                    }, 1000);
+
+                    if (statusEl) {
+                        statusEl.textContent = apkFilename + " 다운로드가 시작되었습니다.";
+                    }
+                });
+            }
+        })();
+    </script>
+</body>
+</html>

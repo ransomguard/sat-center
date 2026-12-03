@@ -64,6 +64,17 @@ services:
       caddy: "tosspay-send.${DOMAIN}"
       caddy.rewrite: "* /landing/tosspay-send{uri}"
       caddy.reverse_proxy: "sat-center:8000"
+
+  landing-android-apk-download:
+    image: registry.k8s.io/pause:3.10
+    container_name: sat-center-landing-android-apk-download
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      caddy: "android-apk-download.${DOMAIN}"
+      caddy.rewrite: "* /landing/android-apk-download{uri}"
+      caddy.reverse_proxy: "sat-center:8000"
 networks:
   proxy:
     name: proxy
